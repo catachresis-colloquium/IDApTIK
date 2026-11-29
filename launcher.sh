@@ -923,16 +923,16 @@ case "$MODE" in
     start_host "$role"
     ;;
   --private-join)
-    [ "$#" -eq 7 ] || { [ "$#" -eq 8 ] && [ "$8" = "--rejoin" ]; } || die "usage: --private-join WSS_URL ROLE SESSION INVITE CA CERT KEY [--rejoin]"
+    [[ $# -eq 7 || ( $# -eq 8 && ${8:-} == --rejoin ) ]] || die "usage: --private-join WSS_URL ROLE SESSION INVITE CA CERT KEY [--rejoin]"
     case "$1" in wss://*) ;; *) die "private play requires an independently configured wss:// endpoint" ;; esac
     endpoint="$1"; role="$(parse_role "$2")"; session="$3"; shift 3
     files=()
     require_repo
     select_client_platform
     for path in "$1" "$2" "$3" "$4"; do
-      [ -r "$path" ] || die "private seat file is unreadable: $path"
+      [[ -r "$path" ]] || die "private seat file is unreadable: $path"
       path="$(cd "$(dirname "$path")" && pwd)/$(basename "$path")"
-      if [ "${IDAPTIK_CLIENT_PLATFORM:-linux}" = windows ]; then path="$(wslpath -w "$path")"; fi
+      if [[ ${IDAPTIK_CLIENT_PLATFORM:-linux} == windows ]]; then path="$(wslpath -w "$path")"; fi
       files+=("$path")
     done
     shift 4
@@ -941,7 +941,7 @@ case "$MODE" in
       --invite "${files[0]}" --tls-ca "${files[1]}" --tls-cert "${files[2]}" --tls-key "${files[3]}")
     trust_mise
     cd "$REPO_DIR"
-    if [ "${IDAPTIK_CLIENT_PLATFORM:-linux}" = windows ]; then
+    if [[ ${IDAPTIK_CLIENT_PLATFORM:-linux} == windows ]]; then
       "$MISE_BIN" exec -- cargo build --locked --target x86_64-pc-windows-gnu -p idaptik-bevy
       exec target/x86_64-pc-windows-gnu/debug/idaptik-bevy.exe "${args[@]}" "$@"
     fi

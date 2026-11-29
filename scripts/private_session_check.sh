@@ -115,6 +115,6 @@ for pid in "$a" "$b"; do
 done
 for seat in infiltrator hacker; do
   if [[ -n $image ]]; then docker exec "idaptik-$seat-$$" test ! -e /seat/interrupted.json
-  else test ! -e "$seat/interrupted.json"; fi
+  else [[ ! -e "$seat/interrupted.json" ]]; fi
 done
 echo 'PASS: previous epoch refused, unexpected host cancellation fails both seats without completed artifacts'

@@ -127,6 +127,8 @@ B	crates/idaptik-ffi/src/lib.rs	the C ABI; modelled in Idris2 (#117), conformanc
 B	crates/idaptik-net/src/envelope.rs	wire envelope encoding
 B	crates/idaptik-net/src/error.rs	wire error taxonomy
 B	crates/idaptik-net/src/lib.rs	net crate root
+B	crates/idaptik-net/src/host.rs	private TLS seat admission and credential persistence
+B	crates/idaptik-net/src/resync_parts.rs	bounded snapshot transport over the private game channel
 B	crates/idaptik-net/src/live.rs	live session transport
 B	crates/idaptik-net/src/lockstep.rs	two-seat lockstep; gated by the session-loopback CI job
 B	crates/idaptik-net/src/phoenix.rs	Phoenix channel framing

@@ -10,7 +10,6 @@ use crate::{
 use burble_client::{TextTransport, WebSocketTransport, private_game::Invite};
 use idaptik_tui::script::ScriptFile;
 use std::{
-    fs,
     io::Write,
     path::{Path, PathBuf},
     time::Duration,
@@ -47,11 +46,12 @@ impl SessionTransport for WebSocketTransport {
 fn file_error(e: std::io::Error) -> NetError {
     NetError::Session(format!("private seat file: {e}"))
 }
-fn required(path: &Option<PathBuf>) -> Result<Vec<u8>, NetError> {
-    fs::read(
+async fn required(path: &Option<PathBuf>) -> Result<Vec<u8>, NetError> {
+    tokio::fs::read(
         path.as_ref()
             .ok_or_else(|| NetError::Session("missing TLS configuration".into()))?,
     )
+    .await
     .map_err(file_error)
 }
 
@@ -97,7 +97,7 @@ pub async fn play<F: LiveFrontend>(
         let socket = PlainWebSocketTransport::connect(&url).await?;
         return run_live_seat(&mut PhoenixClient::new(socket), cfg, script, frontend).await;
     };
-    let invite: Invite = serde_json::from_slice(&fs::read(path).map_err(file_error)?)
+    let invite: Invite = serde_json::from_slice(&tokio::fs::read(path).await.map_err(file_error)?)
         .map_err(|_| NetError::Session("invalid private seat invitation".into()))?;
     if invite.game != "idaptik"
         || invite.session_id != cfg.session_id
@@ -111,9 +111,16 @@ pub async fn play<F: LiveFrontend>(
     token_file.push(".rejoin");
     let token_file = PathBuf::from(token_file);
     let previous = if cfg.rejoin {
-        Some(fs::read_to_string(&token_file).map_err(file_error)?)
+        Some(
+            tokio::fs::read_to_string(&token_file)
+                .await
+                .map_err(file_error)?,
+        )
     } else {
-        if token_file.try_exists().map_err(file_error)? {
+        if tokio::fs::try_exists(&token_file)
+            .await
+            .map_err(file_error)?
+        {
             return Err(NetError::Session(
                 "this invite has a rejoin credential; use --rejoin or a new invite".into(),
             ));
@@ -121,9 +128,9 @@ pub async fn play<F: LiveFrontend>(
         None
     };
     let (ca, cert, key) = (
-        required(&options.tls_ca)?,
-        required(&options.tls_cert)?,
-        required(&options.tls_key)?,
+        required(&options.tls_ca).await?,
+        required(&options.tls_cert).await?,
+        required(&options.tls_key).await?,
     );
     let (mut client, claim) = tokio::time::timeout(Duration::from_secs(15), async {
         let socket = invite.connect(endpoint, &ca, &cert, &key).await?;
@@ -133,6 +140,9 @@ pub async fn play<F: LiveFrontend>(
     })
     .await
     .map_err(|_| NetError::Timeout("private TLS admission"))??;
-    save_token(&token_file, &claim.rejoin_token, cfg.rejoin)?;
+    let rejoining = cfg.rejoin;
+    tokio::task::spawn_blocking(move || save_token(&token_file, &claim.rejoin_token, rejoining))
+        .await
+        .map_err(|e| NetError::Session(format!("saving rejoin credential: {e}")))??;
     run_joined_live_seat(&mut client, cfg, script, frontend, claim.last_seq).await
 }
