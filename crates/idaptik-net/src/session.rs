@@ -31,7 +31,7 @@ use idaptik_core::scenario::RuntimeSnapshot;
 use idaptik_core::scenario::event::Event;
 use idaptik_tui::headless;
 use idaptik_tui::script::ScriptFile;
-use serde_json::{Value, json};
+use serde_json::Value;
 use std::time::Duration;
 use tokio::time::Instant;
 
@@ -93,12 +93,7 @@ pub async fn run_scripted_seat<T: SessionTransport>(
     let hello = Hello::new(cfg.role, script, schedule.len() as u64);
 
     // -- Join, then the hello barrier (WaitingForPeer) -----------------------
-    client
-        .join(
-            &format!("game:{}", cfg.session_id),
-            json!({ "role": cfg.role.as_str(), "game": "idaptik" }),
-        )
-        .await?;
+    client.join_legacy_game(&cfg.session_id, cfg.role).await?;
     push_control(client, &hello).await?;
 
     let peer_hello = match wait_for_peer_hello(client, cfg, &hello).await? {
