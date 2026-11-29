@@ -647,5 +647,23 @@ mod tests {
             ghost_lobby(),
             "the Nickel-authored scenario drifted from the Rust-authored definition"
         );
+        let raw = std::fs::read_to_string("/tmp/ghost_lobby_powered_raw.json")
+            .expect("powered Nickel export");
+        let powered: ScenarioDefinition =
+            serde_json::from_str(&raw).expect("parse powered Nickel scenario");
+        let report = powered.validate();
+        assert!(
+            report.passed(),
+            "powered fixture rejected: {:?}",
+            report.ok()
+        );
+        assert_eq!(
+            powered.power,
+            Some(crate::scenario::power::test_floor::power_test_floor())
+        );
+        assert_eq!(
+            powered.signal,
+            Some(crate::scenario::signal::ghost_lobby_wiring::ghost_lobby_wiring())
+        );
     }
 }

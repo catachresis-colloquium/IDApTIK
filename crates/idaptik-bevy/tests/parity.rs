@@ -149,3 +149,35 @@ fn the_same_seed_and_script_reproduce_the_same_run() {
     assert_eq!(first_events, second_events);
     assert_eq!(first_snapshot, second_snapshot);
 }
+
+#[test]
+fn powered_floor_replays_the_tui_script_and_renders_its_inspection() {
+    use idaptik_core::scenario::power::test_floor::powered_ghost_lobby;
+    use idaptik_tui::{headless, script::ScriptFile};
+    let script: ScriptFile = serde_json::from_str(include_str!(
+        "../../idaptik-tui/tests/fixtures/powered_inspect.json"
+    ))
+    .unwrap();
+    let (reference, log) = headless::simulate(&script).unwrap();
+    let mut app = App::new();
+    SimDriverPlugin::install_floor(
+        &mut app,
+        powered_ghost_lobby(),
+        RunConfig::standard(),
+        script.seed,
+    );
+    for tick in 0..script.max_ticks {
+        for line in script.commands.iter().filter(|line| line.at == tick) {
+            for token in line.press.iter().flatten() {
+                let cmd = idaptik_tui::script::press_command(token).unwrap();
+                app.world_mut().resource_mut::<CommandQueue>().push(cmd);
+            }
+        }
+        app.world_mut().run_schedule(FixedUpdate);
+    }
+    let state = app.world().resource::<SimState>();
+    assert_eq!(state.event_log, log);
+    assert_eq!(state.sim.snapshot(), reference.snapshot());
+    assert!(state.log.iter().any(|line| line.text
+        == "Kitchen lighting is off — no supply (feed-a is severed). [lighting 2/20 on feed-a]"));
+}

@@ -151,12 +151,12 @@ that, routing would be a way to skip the restart policy a level states.
 | What it does | severs the conductor feeding a feed | moves one load onto another feed |
 | Who may | the infiltrator, standing in the feed's room — **never** the hacker | either seat that can reach the load's panel |
 | Cost | busy ticks and noise | bandwidth (hacker) or busy ticks (infiltrator) |
-| Reversible | **no**; the run has no splice | yes, and it also reconnects a disconnected load |
-| Consequence | feed dead for the run, its breaker tripped on `ConductorCut`, every load on it `Unavailable` | its new feed's rating decides; a rewire that overrates a feed trips its protection |
+| Reversible | a physical repair clears the cut | yes, and it also reconnects a disconnected load |
+| Consequence | feed dead until repaired, its breaker tripped on `ConductorCut`, every load on it `Unavailable` | its new feed's rating decides; a rewire that overrates a feed trips its protection |
 | Counter-play | `Route` the loads onto the other feed | route them back, or reset the protection |
 
 The asymmetry is the point: a cut cannot be undone remotely, so the *logical*
-verb is the only answer to the *physical* one. In the signal network the
+verb lets the hacker restore a load from another feed. In the signal network the
 equivalent pair is `Wire`/`Cut`, which act on control rather than supply; the
 installer's builtin wires there are the analogue of a cable that cannot be pulled.
 
@@ -191,25 +191,29 @@ its camera and darkens its room. The signal runtime receives the inert set throu
 its `Readout`, so **no wire can make an inert device work** — the signal network
 still owns what a device does; power owns whether it can.
 
+### Follow-up from issue #192
+
+The local frontends expose the existing powered floor and use its inspect
+command and event log. The scripted runner can export the same sentences.
+The scenario contract validates authored power networks and rejects the
+documented negative fixtures. Physical repair clears a cut while leaving the
+breaker open. Splicing moves a load by hand at the destination feed. The
+[designer’s reference](../electrical-infrastructure.md) records access and costs.
+
 ## Not decided here
 
-1. **Repairs and splices.** A cut conductor is permanent for the run. A costed
-   `Repair` (spare cable, hands, time) is the obvious next verb.
+1. **Consumable spare cable.** Repair and splice now charge hands and noise. Inventory costs are open.
 2. **Voltage, inrush, motor start, selective coordination.** Deliberately absent.
 3. **Netplay role table.** burble's relay routes by `cmd` tag; its role table
    needs `Power` before power works over the network, exactly as `Signal` did.
-4. **Nickel schema** (`config/power-schema.ncl`) and `bad_*.ncl` fixtures for
-   `just config-scenario-check`.
-5. **Frontends.** No TUI view and no Bevy overlay for the boards yet; the
-   `PowerEvent` stream and `LoadReport` are the surface they will read.
-6. **Real wiring for real floors.** The fixture is a test floor, not level design.
+4. **Canonical floor selection.** Players can opt into the powered Ghost Lobby in both local frontends. Changing the default floor remains a level-design decision.
 
 ## Consequences
 
 - The hacker gains selective, legible control of the building's supply —
   isolate a board, ride a UPS window, trip protection on purpose — and cannot use
   any of it to make a dead device obey.
-- The infiltrator gains physical sabotage with a permanent consequence, and a
+- The infiltrator gains physical sabotage that takes hands and time to undo, and a
   reason to walk into the plant room.
 - A device being off becomes a sentence a player can read, which is the difference
   between a puzzle and a bug report.

@@ -390,7 +390,7 @@ pub fn power_test_floor() -> PowerNetworkDef {
 /// stays bare, so its golden and every recorded replay are untouched.
 pub fn powered_ghost_lobby() -> ScenarioDefinition {
     let mut def = ghost_lobby_wired();
-    def.name = format!("{} — power test floor", def.name);
+    def.name = format!("{} — powered", def.name);
     def.power = Some(power_test_floor());
     def
 }

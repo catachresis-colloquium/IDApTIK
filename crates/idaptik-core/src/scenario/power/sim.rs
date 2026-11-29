@@ -128,10 +128,18 @@ impl PowerReadout {
 #[serde(tag = "cmd", rename_all = "snake_case")]
 pub enum PowerCommand {
     /// **Physical sabotage.** Cut the conductor feeding `feed`. Infiltrator
-    /// only, at the cable, and never undone: the breaker trips on the fault, the
+    /// only, at the cable: the breaker trips on the fault, the
     /// feed's loads go dark, and no panel in the building can splice it. The
     /// logical answer is a [`PowerCommand::Route`] onto another feed.
     CutCable { by: Seat, feed: FeedId },
+    /// Mend a cut feed by hand. Its breaker still needs a deliberate reset.
+    Repair { by: Seat, feed: FeedId },
+    /// Attach a reachable load to a reachable feed by hand.
+    Splice {
+        by: Seat,
+        load: LoadId,
+        feed: FeedId,
+    },
     /// **Logical rewiring.** Move `load` onto `feed`. Reversible, capacity
     /// checked by protection rather than refused, and it reconnects a
     /// [`Condition::Disconnected`] load.
@@ -168,6 +176,8 @@ impl PowerCommand {
         let by = self.seat();
         match self {
             PowerCommand::CutCable { .. } => cut_cost(def, by),
+            PowerCommand::Repair { .. } => repair_cost(def),
+            PowerCommand::Splice { .. } => splice_cost(def),
             PowerCommand::Route { .. } => route_cost(def, by),
             PowerCommand::Isolate { .. } => isolate_cost(def, by),
             PowerCommand::SwitchSource { .. } => source_cost(def, by),
@@ -181,6 +191,8 @@ impl PowerCommand {
     pub fn seat(&self) -> Seat {
         match self {
             PowerCommand::CutCable { by, .. }
+            | PowerCommand::Repair { by, .. }
+            | PowerCommand::Splice { by, .. }
             | PowerCommand::Route { by, .. }
             | PowerCommand::Isolate { by, .. }
             | PowerCommand::SwitchSource { by, .. }
@@ -215,6 +227,8 @@ pub enum PowerDenyReason {
     RemotePanel { element: String },
     /// This conductor is already severed.
     AlreadyCut { feed: FeedId },
+    /// Repair requires a cut conductor.
+    NotCut { feed: FeedId },
     /// The load is already on that feed.
     SameFeed { load: LoadId },
     /// The breaker will not close while the fault that opened it stands.
@@ -234,7 +248,7 @@ pub enum PowerDenyReason {
 #[serde(rename_all = "snake_case")]
 pub enum Fault {
     None,
-    /// The conductor has been severed. Permanent: this run has no splice.
+    /// The conductor has been severed. Only a physical repair clears it.
     ConductorCut,
     /// The feed was worked past its rating. Clears when the rating is respected;
     /// the breaker still needs a deliberate reset.
@@ -247,7 +261,7 @@ pub enum Fault {
 /// 1. [`OffReason::Damaged`] — the device itself is broken.
 /// 2. [`OffReason::Disconnected`] — the device is wired to nothing.
 /// 3. [`OffReason::Interlock`] — a local safety is holding it.
-/// 4. [`OffReason::Unavailable`] — its supply is gone for the rest of the run.
+/// 4. [`OffReason::Unavailable`] — its supply is unavailable until repair.
 /// 5. [`OffReason::Isolated`] — its protection is open.
 /// 6. [`OffReason::Unpowered`] — its supply is off but recoverable.
 /// 7. [`OffReason::Restarting`] — supply is back and it is warming up.
@@ -330,13 +344,25 @@ impl LoadReport {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "event", rename_all = "snake_case")]
 pub enum PowerEvent {
-    /// A conductor was cut by hand: physical, permanent, loud.
+    /// A conductor was cut by hand: physical and loud.
     CableCut {
         feed: FeedId,
         by: Seat,
         cost: WorkCost,
         /// How many loads went dark with it.
         loads_lost: usize,
+    },
+    Repaired {
+        feed: FeedId,
+        by: Seat,
+        cost: WorkCost,
+    },
+    Spliced {
+        load: LoadId,
+        from: FeedId,
+        to: FeedId,
+        by: Seat,
+        cost: WorkCost,
     },
     /// A load was rewired onto another feed: logical, reversible, priced.
     Routed {
@@ -440,6 +466,8 @@ impl PowerEvent {
     pub fn seat(&self) -> Option<Seat> {
         match self {
             PowerEvent::CableCut { by, .. }
+            | PowerEvent::Repaired { by, .. }
+            | PowerEvent::Spliced { by, .. }
             | PowerEvent::Routed { by, .. }
             | PowerEvent::Isolated { by, .. }
             | PowerEvent::Reset { by, .. }
@@ -455,6 +483,8 @@ impl PowerEvent {
     pub fn cost(&self) -> Option<WorkCost> {
         match self {
             PowerEvent::CableCut { cost, .. }
+            | PowerEvent::Repaired { cost, .. }
+            | PowerEvent::Spliced { cost, .. }
             | PowerEvent::Routed { cost, .. }
             | PowerEvent::Isolated { cost, .. }
             | PowerEvent::Reset { cost, .. }
@@ -791,7 +821,7 @@ impl PowerState {
         // device answers them: the UPS window is precisely the time a dead feed,
         // an open breaker or a severed conductor stops mattering.
         if !self.backup_delivering(def, &ldef.id) {
-            // 4. Supply that is gone for good.
+            // 4. Supply lost to a cut.
             let cut = def
                 .feed_index(&s.feed)
                 .and_then(|fi| self.feeds.get(fi))
@@ -879,6 +909,8 @@ impl PowerState {
         let by = cmd.seat();
         let result = match cmd {
             PowerCommand::CutCable { feed, .. } => self.cut_cable(def, by, feed, access),
+            PowerCommand::Repair { feed, .. } => self.repair(def, by, feed, access),
+            PowerCommand::Splice { load, feed, .. } => self.splice(def, by, load, feed, access),
             PowerCommand::Route { load, feed, .. } => self.route(def, by, load, feed, access),
             PowerCommand::Isolate { breaker, open, .. } => {
                 self.isolate(def, by, breaker, *open, access)
@@ -901,19 +933,7 @@ impl PowerState {
         feed: &FeedId,
         access: &PowerAccess,
     ) -> Result<Vec<PowerEvent>, PowerDenyReason> {
-        if by != Seat::Infiltrator {
-            return Err(PowerDenyReason::NotPhysical);
-        }
-        if !access.can(by, feed.as_str()) {
-            return Err(PowerDenyReason::NoAccess {
-                element: feed.0.clone(),
-            });
-        }
-        let Some(fi) = def.feed_index(feed) else {
-            return Err(PowerDenyReason::NoAccess {
-                element: feed.0.clone(),
-            });
-        };
+        let fi = Self::physical_feed(def, by, feed, access)?;
         let mut loads_lost = 0usize;
         for l in &self.loads {
             if &l.feed == feed {
@@ -947,6 +967,76 @@ impl PowerState {
         }])
     }
 
+    fn physical_feed(
+        def: &PowerNetworkDef,
+        by: Seat,
+        feed: &FeedId,
+        access: &PowerAccess,
+    ) -> Result<usize, PowerDenyReason> {
+        if by != Seat::Infiltrator {
+            return Err(PowerDenyReason::NotPhysical);
+        }
+        def.feed_index(feed)
+            .filter(|_| access.can(by, feed.as_str()))
+            .ok_or_else(|| PowerDenyReason::NoAccess {
+                element: feed.0.clone(),
+            })
+    }
+
+    fn repair(
+        &mut self,
+        def: &PowerNetworkDef,
+        by: Seat,
+        feed: &FeedId,
+        access: &PowerAccess,
+    ) -> Result<Vec<PowerEvent>, PowerDenyReason> {
+        let fi = Self::physical_feed(def, by, feed, access)?;
+        let fs = self
+            .feeds
+            .get_mut(fi)
+            .ok_or_else(|| PowerDenyReason::NoAccess {
+                element: feed.0.clone(),
+            })?;
+        if !fs.cut {
+            return Err(PowerDenyReason::NotCut { feed: feed.clone() });
+        }
+        let breaker = def
+            .breaker_of(feed)
+            .and_then(|i| self.breakers.get_mut(i))
+            .ok_or_else(|| PowerDenyReason::NoAccess {
+                element: feed.0.clone(),
+            })?;
+        fs.cut = false;
+        if breaker.fault == Fault::ConductorCut {
+            breaker.fault = Fault::None;
+        }
+        Ok(vec![PowerEvent::Repaired {
+            feed: feed.clone(),
+            by,
+            cost: repair_cost(def),
+        }])
+    }
+
+    fn splice(
+        &mut self,
+        def: &PowerNetworkDef,
+        by: Seat,
+        load: &LoadId,
+        to: &FeedId,
+        access: &PowerAccess,
+    ) -> Result<Vec<PowerEvent>, PowerDenyReason> {
+        Self::physical_feed(def, by, to, access)?;
+        let li = self.device_panel(def, by, load, access)?;
+        let from = self.move_load(li, load, to)?;
+        Ok(vec![PowerEvent::Spliced {
+            load: load.clone(),
+            from,
+            to: to.clone(),
+            by,
+            cost: splice_cost(def),
+        }])
+    }
+
     fn route(
         &mut self,
         def: &PowerNetworkDef,
@@ -961,6 +1051,22 @@ impl PowerState {
                 element: to.0.clone(),
             });
         }
+        let from = self.move_load(li, load, to)?;
+        Ok(vec![PowerEvent::Routed {
+            load: load.clone(),
+            from,
+            to: to.clone(),
+            by,
+            cost: route_cost(def, by),
+        }])
+    }
+
+    fn move_load(
+        &mut self,
+        li: usize,
+        load: &LoadId,
+        to: &FeedId,
+    ) -> Result<FeedId, PowerDenyReason> {
         let Some(s) = self.loads.get_mut(li) else {
             return Err(PowerDenyReason::NoAccess {
                 element: load.0.clone(),
@@ -985,13 +1091,7 @@ impl PowerState {
         // rewire would be a way to skip the restart policy the floor states.
         s.restart_left = 0;
         s.energized = false;
-        Ok(vec![PowerEvent::Routed {
-            load: load.clone(),
-            from,
-            to: to.clone(),
-            by,
-            cost: route_cost(def, by),
-        }])
+        Ok(from)
     }
 
     /// The one gate every device-level verb passes through: the seat must be
@@ -1427,6 +1527,26 @@ fn cut_cost(def: &PowerNetworkDef, by: Seat) -> WorkCost {
     }
 }
 
+// Physical repair uses two cable-work intervals. A splice adds a rewire
+// interval to cable work. Both use the floor's authored tool noise.
+fn repair_cost(def: &PowerNetworkDef) -> WorkCost {
+    let cut = cut_cost(def, Seat::Infiltrator);
+    WorkCost {
+        busy_ticks: cut.busy_ticks.saturating_mul(2).max(1),
+        ..cut
+    }
+}
+
+fn splice_cost(def: &PowerNetworkDef) -> WorkCost {
+    let cut = cut_cost(def, Seat::Infiltrator);
+    WorkCost {
+        busy_ticks: cut
+            .busy_ticks
+            .saturating_add(def.tuning.infiltrator.route_busy_ticks),
+        ..cut
+    }
+}
+
 fn route_cost(def: &PowerNetworkDef, by: Seat) -> WorkCost {
     let c = costs(def, by);
     WorkCost {
@@ -1574,6 +1694,15 @@ pub enum PowerOp {
         by: Seat,
         feed: PowerIndex,
     },
+    Repair {
+        by: Seat,
+        feed: PowerIndex,
+    },
+    Splice {
+        by: Seat,
+        load: PowerIndex,
+        feed: PowerIndex,
+    },
     Route {
         by: Seat,
         load: PowerIndex,
@@ -1605,6 +1734,8 @@ impl PowerOp {
     pub fn seat(&self) -> Seat {
         match self {
             PowerOp::CutCable { by, .. }
+            | PowerOp::Repair { by, .. }
+            | PowerOp::Splice { by, .. }
             | PowerOp::Route { by, .. }
             | PowerOp::Isolate { by, .. }
             | PowerOp::SwitchSource { by, .. }
@@ -1641,6 +1772,16 @@ impl PowerOp {
         };
         Ok(match *self {
             PowerOp::CutCable { by, feed: f } => PowerCommand::CutCable { by, feed: feed(f)? },
+            PowerOp::Repair { by, feed: f } => PowerCommand::Repair { by, feed: feed(f)? },
+            PowerOp::Splice {
+                by,
+                load: l,
+                feed: f,
+            } => PowerCommand::Splice {
+                by,
+                load: load(l)?,
+                feed: feed(f)?,
+            },
             PowerOp::Route {
                 by,
                 load: l,

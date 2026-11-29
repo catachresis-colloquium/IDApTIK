@@ -35,13 +35,21 @@ pub struct HeadlessOutput {
 /// challenge-set floors. An unknown name is an error, never a silent
 /// fallback: a script that asks for a floor must get that floor.
 pub fn scenario_for(script: &ScriptFile) -> Result<ScenarioDefinition, String> {
-    match script.scenario.as_deref() {
+    named_scenario(script.scenario.as_deref())
+}
+
+/// Resolve a floor name for interactive, export and scripted runs.
+pub fn named_scenario(name: Option<&str>) -> Result<ScenarioDefinition, String> {
+    match name {
         None | Some("ghost-lobby") => Ok(ghost_lobby()),
+        Some("ghost-lobby-powered") => {
+            Ok(idaptik_core::scenario::power::test_floor::powered_ghost_lobby())
+        }
         Some("ghost-lobby-wired") => Ok(ghost_lobby_wired()),
         Some("ghost-lobby-rooftop") => Ok(ghost_lobby_rooftop()),
         Some("pump-house") => Ok(pump_house()),
         Some(other) => Err(format!(
-            "unknown scenario {other:?} (one of: ghost-lobby, ghost-lobby-wired, ghost-lobby-rooftop, pump-house)"
+            "unknown scenario {other:?} (one of: ghost-lobby, ghost-lobby-wired, ghost-lobby-powered, ghost-lobby-rooftop, pump-house)"
         )),
     }
 }

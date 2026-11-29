@@ -19,6 +19,8 @@ pub enum Intent {
     TogglePause,
     /// Restart from the same seed.
     Restart,
+    /// Inspect the next reachable electrical load.
+    Inspect,
     /// Show a frontend hint.
     Hint,
     /// Quit the frontend.
@@ -90,6 +92,7 @@ pub fn map_key(ev: KeyEvent) -> Vec<Intent> {
         // player reaches for a hundred times a run, pause perhaps twice.
         KeyCode::Tab if is_press => vec![Intent::TogglePause],
         KeyCode::Char('r') | KeyCode::Char('R') if is_press => vec![Intent::Restart],
+        KeyCode::Char('i') | KeyCode::Char('I') if is_press => vec![Intent::Inspect],
         KeyCode::Char('h') | KeyCode::Char('H') if is_press => vec![Intent::Hint],
         KeyCode::Esc if is_press => vec![Intent::Quit],
         // Shift is a modifier for sprint: treat its own key events as sprint.

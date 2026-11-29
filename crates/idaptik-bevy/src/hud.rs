@@ -106,7 +106,11 @@ fn hud_text(size: f32) -> (TextFont, TextColor) {
 
 /// Spawn the HUD tree: status + meters top-left, log tail and key hints at the
 /// bottom, the (initially empty) result overlay in the centre.
-pub fn setup_hud(mut commands: Commands) {
+pub fn setup_hud(
+    mut commands: Commands,
+    sim: Res<SimState>,
+    local_input: Option<Res<crate::driver::CommandQueue>>,
+) {
     commands
         .spawn((
             GhostLobbyHudMarker,
@@ -196,6 +200,13 @@ pub fn setup_hud(mut commands: Commands) {
         GuardBrainText,
     ));
 
+    let controls = "A/D move  Shift sprint  W/Space jump  S crouch/hide  E interact  Q throw  \
+             mouse: the hacker  H deck  B both/floor/van  Tab pause  R restart  Esc quit";
+    let power_hint = if local_input.is_some() && sim.sim.definition().power.is_some() {
+        "  I inspect next load"
+    } else {
+        ""
+    };
     commands.spawn((
         GhostLobbyHudMarker,
         crate::deck::InPane::hud(Some(10.0), None, Some(10.0), Some(8.0)),
@@ -205,10 +216,7 @@ pub fn setup_hud(mut commands: Commands) {
             left: Val::Px(10.0),
             ..Default::default()
         },
-        Text::new(
-            "A/D move  Shift sprint  W/Space jump  S crouch/hide  E interact  Q throw  \
-             mouse: the hacker  H deck  B both/floor/van  Tab pause  R restart  Esc quit",
-        ),
+        Text::new(format!("{controls}{power_hint}")),
         TextFont::from_font_size(11.0),
         TextColor(crate::palette::DUST),
     ));

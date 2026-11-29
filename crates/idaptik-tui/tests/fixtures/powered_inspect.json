@@ -1,0 +1,10 @@
+{
+  "seed": 123456,
+  "scenario": "ghost-lobby-powered",
+  "max_ticks": 130,
+  "commands": [
+    {"at": 1, "press": ["power:infiltrator:inspect:0"]},
+    {"at": 2, "press": ["power:infiltrator:cut:0"]},
+    {"at": 128, "press": ["power:infiltrator:inspect:0"]}
+  ]
+}

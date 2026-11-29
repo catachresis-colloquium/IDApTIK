@@ -156,6 +156,59 @@ fn parameterised(name: &str) -> Option<Command> {
             node: NetNodeIndex(index),
         });
     }
+    if let Some(args) = name.strip_prefix("power:") {
+        use idaptik_core::scenario::power::sim::{PowerIndex, PowerOp};
+        use idaptik_core::scenario::signal::sim::Seat;
+        let fields: Vec<_> = args.split(':').collect();
+        let (by, args) = fields.split_first()?;
+        let by = match *by {
+            "infiltrator" => Seat::Infiltrator,
+            "hacker" => Seat::Hacker,
+            _ => return None,
+        };
+        let index = |s: &str| s.parse::<u16>().ok().map(PowerIndex);
+        let op = match args {
+            ["cut", feed] => PowerOp::CutCable {
+                by,
+                feed: index(feed)?,
+            },
+            ["repair", feed] => PowerOp::Repair {
+                by,
+                feed: index(feed)?,
+            },
+            ["splice", load, feed] => PowerOp::Splice {
+                by,
+                load: index(load)?,
+                feed: index(feed)?,
+            },
+            ["route", load, feed] => PowerOp::Route {
+                by,
+                load: index(load)?,
+                feed: index(feed)?,
+            },
+            ["open" | "reset", breaker] => PowerOp::Isolate {
+                by,
+                breaker: index(breaker)?,
+                open: args[0] == "open",
+            },
+            ["on" | "off", load] => PowerOp::SetCommand {
+                by,
+                load: index(load)?,
+                on: args[0] == "on",
+            },
+            ["source-on" | "source-off", source] => PowerOp::SwitchSource {
+                by,
+                source: index(source)?,
+                on: args[0] == "source-on",
+            },
+            ["inspect", load] => PowerOp::Inspect {
+                by,
+                load: index(load)?,
+            },
+            _ => return None,
+        };
+        return Some(Command::Power { op });
+    }
     let rest = name.strip_prefix("mole:")?;
     let op = match rest.split(':').collect::<Vec<_>>().as_slice() {
         ["dig"] => MoleOp::Dig,
