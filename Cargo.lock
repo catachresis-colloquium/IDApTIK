@@ -2129,7 +2129,7 @@ checksum = "72f5acc6cb2ba439de613abc23857ec3d78374d8ed5ac84e9d11336e87da8649"
 [[package]]
 name = "burble-client"
 version = "2.0.0"
-source = "git+https://github.com/metadatastician/burble?rev=7c399c43bacb481e115939978bef4f206e0edfaf#7c399c43bacb481e115939978bef4f206e0edfaf"
+source = "git+https://github.com/metadatastician/burble?rev=dc0d68c425c929ff3567002c152ce1a052f0f996#dc0d68c425c929ff3567002c152ce1a052f0f996"
 dependencies = [
  "futures-util",
  "rustls",

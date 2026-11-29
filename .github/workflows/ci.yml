@@ -813,7 +813,7 @@ jobs:
     timeout-minutes: 45
     env:
       # Pinned private admission and the local legacy relay.
-      BURBLE_REF: 7c399c43bacb481e115939978bef4f206e0edfaf
+      BURBLE_REF: dc0d68c425c929ff3567002c152ce1a052f0f996
     steps:
       - name: Checkout
         run: |
@@ -849,7 +849,7 @@ jobs:
       - name: just evil-weevil-relay-check (model vs pinned GameChannel)
         run: just evil-weevil-relay-check
       - name: Private TLS admission, peer loss and deterministic rejoin
-        run: bash scripts/private_session_check.sh
+        run: just private-session-check
 
   config-scenario-check:
     name: config-scenario-check (Nickel negative fixtures + round-trip)

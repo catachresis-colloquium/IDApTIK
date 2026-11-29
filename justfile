@@ -293,6 +293,11 @@ smoke:
 loopback-check SCRIPT="fixtures/session_relay/capture_script.json" LIVE="fixtures/session_relay/live_script.json":
     bash scripts/loopback_check.sh {{SCRIPT}} {{LIVE}}
 
+# Verify the authenticated production host, including peer and host loss.
+private-session-check:
+    @source scripts/lib/private-session-check.bash && private_session_check
+
+
 # Regenerate the C header for the FFI crate (needs the cbindgen CLI:
 # `cargo install cbindgen`).
 ffi-header:

@@ -23,7 +23,7 @@ Use a host certificate for that name and a separate client-authentication
 certificate for each player. Players keep their private keys. Give the operator
 the public certificates and send each player only their own generated invite.
 The operator command and environment are in the
-[Burble private host guide](https://github.com/metadatastician/burble/blob/7c399c43bacb481e115939978bef4f206e0edfaf/docs/developer/private-game-host.adoc).
+[Burble private host guide](https://github.com/metadatastician/burble/blob/dc0d68c425c929ff3567002c152ce1a052f0f996/docs/developer/private-game-host.adoc).
 
 On each computer, set the expected endpoint independently of the invitation.
 For a session named `mission`, the infiltrator starts the GUI with
@@ -51,7 +51,7 @@ provides the route, forward only the production TLS port and preserve the
 certificate name and port in the configured endpoint. Keep the legacy test
 relay on loopback.
 
-To run the acceptance check, use `bash scripts/private_session_check.sh` with
+To run the acceptance check, use `just private-session-check` with
 the pinned Burble checkout in `../burble`. To give each client its own network
 namespace, set `IDAPTIK_PRIVATE_CLIENT_IMAGE` to a local Linux image with a
 compatible glibc and `IDAPTIK_PRIVATE_TEST_BIND` to a private IP reachable

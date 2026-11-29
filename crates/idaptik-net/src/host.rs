@@ -144,5 +144,12 @@ pub async fn play<F: LiveFrontend>(
     tokio::task::spawn_blocking(move || save_token(&token_file, &claim.rejoin_token, rejoining))
         .await
         .map_err(|e| NetError::Session(format!("saving rejoin credential: {e}")))??;
-    run_joined_live_seat(&mut client, cfg, script, frontend, claim.last_seq).await
+    run_joined_live_seat(
+        &mut client,
+        cfg,
+        script,
+        frontend,
+        claim.last_seq.unwrap_or(0),
+    )
+    .await
 }
