@@ -94,10 +94,13 @@ The current test-profile multiplayer is **local-only**: after
 `READY FOR LOCAL JOINER ONLY`, run the printed `--join 127.0.0.1:PORT` command
 in another terminal on this computer, selecting the other role. Each seat
 has its own process, log and readiness record. No internet route or Tailscale
-login is required, and remote targets are refused before connecting. Secure
-remote hosting remains gated on Burble's authenticated admission and exclusive
-seats ([Burble #254](https://github.com/metadatastician/burble/issues/254));
-an HTTP response or passing legacy loopback does not establish those guarantees.
+login is required, and remote targets are refused before connecting. The Rust clients request
+`legacy-json-v1` and require the relay to confirm the protocol, game and role.
+For two computers on a private network, IDApTIK still needs a separate TLS
+hosting profile and a client that uses scoped tickets and rejoin credentials.
+Burble implemented in-memory admission in [#256](https://github.com/metadatastician/burble/pull/256).
+The binary protocol and durable session receipts remain tracked in
+[Burble #254](https://github.com/metadatastician/burble/issues/254).
 
 On WSL2, `./launcher.sh --solo --windows-client` builds and runs the native
 Windows client instead of the WSLg one; use it when a WSLg window dies during
