@@ -343,8 +343,8 @@ config-check:
 # ValidationError variants).
 config-scenario-check:
     nickel export config/ghost_lobby_scenario.ncl --format json > /tmp/ghost_lobby_scenario_raw.json
+    nickel export config/scenario-fixtures/good_power.ncl --format json > /tmp/ghost_lobby_powered_raw.json
     cargo test -q -p idaptik-core nickel_scenario_round_trips_and_validates -- --ignored
-    nickel export config/scenario-fixtures/good_power.ncl >/dev/null
     @for f in config/scenario-fixtures/bad_*.ncl; do \
         if out="$(nickel export "$f" 2>&1)"; then \
             echo "FAIL: $f exported but the contract should reject it"; exit 1; \

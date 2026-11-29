@@ -164,7 +164,13 @@ impl GhostLobbySim {
             });
             return;
         }
-        if by == Seat::Infiltrator && self.hands_busy() > 0.0 {
+        if by == Seat::Infiltrator
+            && !matches!(
+                cmd,
+                crate::scenario::power::sim::PowerCommand::Inspect { .. }
+            )
+            && self.hands_busy() > 0.0
+        {
             self.events.push(Event::Power {
                 power: PowerEvent::Denied {
                     by,
@@ -812,6 +818,17 @@ mod tests {
         }
         assert!(sim.state.vacuum.active, "it is still asked to clean");
         let stalled = sim.state.vacuum.x;
+
+        assert!(sim.hands_busy() > 0.0);
+        let op = sim
+            .next_power_inspection(Seat::Infiltrator, &mut 0)
+            .expect("reachable load");
+        let report = step(&mut sim, &[Command::Power { op }]);
+        assert!(
+            power_events(&report)
+                .iter()
+                .any(|e| matches!(e, PowerEvent::Inspected { .. }))
+        );
 
         // Opening and closing a board are both hand work, and the hands are
         // already full from the isolation.
