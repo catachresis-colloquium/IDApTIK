@@ -481,6 +481,12 @@ fn state_storage_and_recovery_follow_the_adr0015_policy_table() {
             P::UseInstalledContentOrRefuse,
             R::FetchExactContentDigest,
         ),
+        // ADR-0015, state-class table: a derived cache has "no authoritative
+        // owner" and, in P2P, "no required store" — the peers hold nothing
+        // between them that is not recomputable, so there is no hot store to
+        // name. Hosted and federated sessions keep a local ETS or an optional
+        // Dragonfly. The same sentence governs media playout, which is why the
+        // two rows are split the same way.
         (
             S::DerivedCache,
             vec![PeerToPeer],
