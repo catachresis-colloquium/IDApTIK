@@ -104,11 +104,11 @@ to before the slice.
 
 Two facts the next session should know:
 
-- Billy cannot badge through a closed door: the constraint bounce-back plus
-  `door_wait` resetting on every unblocked tick form a limit cycle, so the
-  badge timer never accumulates at any Billy speed. Every golden embeds this,
-  so it is canonical behaviour for now — but it silently confines patrol
-  coverage to one door region, and deserves its own decision (bug or feature).
+- ~~Billy cannot badge through a closed door~~ — decided a bug and fixed in
+  #75 (2026-08-04): the badge wait now survives the constraint bounce-back,
+  so a closed door delays Billy by `badge_delay` rather than walling him in
+  (`tests/billy_doors.rs`). Only a door a signal wire has *locked* still
+  stops him (ADR-0012).
 - ~~The next unchecked item is the bounded adaptive intervention; the
   `VsmDirector::observe`/`apply` policy envelope already exists and is tested,
   it just is not driven from sim state yet.~~ **Done on 2026-10-25:**
