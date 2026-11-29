@@ -35,6 +35,11 @@ use crate::wiring::Wiring;
 pub const SCREEN_AT: Vec2 = Vec2::new(0.0, -6000.0);
 /// Where the hacker's deck schematic is drawn, for the deck camera.
 pub const DECK_AT: Vec2 = Vec2::new(0.0, -9000.0);
+/// How faint the room names are on a schematic: phosphor at this alpha over
+/// the glass. Read by the deck-glass contrast test in `palette.rs`, so a
+/// change here moves that verdict instead of slipping past it.
+pub const ROOM_NAME_ALPHA: f32 = 0.55;
+
 /// The deck's phosphor-black glass.
 pub const DECK_GLASS: Color = Color::srgb(0.027, 0.067, 0.051);
 
@@ -260,7 +265,7 @@ fn spawn_view_text(commands: &mut Commands, sim: &SimState, view: &ScreenView) {
             Transform::from_translation(at.extend(8.0)),
         )
     };
-    let dim = palette::PHOSPHOR.with_alpha(0.55);
+    let dim = palette::PHOSPHOR.with_alpha(ROOM_NAME_ALPHA);
     commands.spawn(text(
         format!(
             "{}   trace {:.0}%   hops {}   bandwidth {:.0}",
@@ -296,11 +301,7 @@ fn spawn_view_text(commands: &mut Commands, sim: &SimState, view: &ScreenView) {
     }
     for d in &view.devices {
         let (y, color) = device_row(d.kind, floor);
-        let c = if d.status == "LOCKED" || d.status == "NO POWER" {
-            palette::ALARM
-        } else {
-            color
-        };
+        let c = device_label_colour(&d.status, color);
         commands.spawn(text(
             format!("{}\n{}", d.node, d.status),
             12.0,
@@ -320,7 +321,26 @@ fn spawn_view_text(commands: &mut Commands, sim: &SimState, view: &ScreenView) {
         person(e, "INF", palette::SIGNAL);
     }
     if let Some(e) = &view.billy {
-        person(e, "GUARD", palette::ALARM);
+        // The guard is a threat, and the schematic marks it with an
+        // alarm-red ring; the words are bone so they stay readable.
+        person(e, "GUARD", THREAT_TEXT);
+    }
+}
+
+/// The colour threat labels are set in. Alarm red is the brand's threat
+/// colour, but as text it is 4.27:1 on the glass, under WCAG's 4.5:1, so the
+/// threat is carried by an alarm-red mark (the device square, the guard
+/// ring) and the words beside it are bone (16.83:1).
+pub const THREAT_TEXT: Color = palette::BONE;
+
+/// The colour of a device's label on the schematic: its row colour, or
+/// [`THREAT_TEXT`] for a `LOCKED` or `NO POWER` device, whose square is
+/// drawn alarm red.
+pub fn device_label_colour(status: &str, row: Color) -> Color {
+    if status == "LOCKED" || status == "NO POWER" {
+        THREAT_TEXT
+    } else {
+        row
     }
 }
 

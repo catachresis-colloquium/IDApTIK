@@ -9,6 +9,8 @@
 resolver = "2"
 members = [
     "crates/idaptik-kernel",
+    "crates/idaptik-brand",
+    "crates/idaptik-proof-ledger",
     "crates/idaptik-core",
     "crates/idaptik-ffi",
     "crates/idaptik-tui",
@@ -24,10 +26,11 @@ version = "0.1.0"
 edition = "2024"
 license = "AGPL-3.0-or-later"
 authors = ["IDApTIK contributors"]
-repository = "https://github.com/metadatastician/IDApTIK"
+repository = "https://github.com/catachresis-colloquium/IDApTIK"
 
 [workspace.dependencies]
 idaptik-kernel = { path = "crates/idaptik-kernel", version = "0.1.0" }
+idaptik-brand = { path = "crates/idaptik-brand", version = "0.1.0" }
 idaptik-core = { path = "crates/idaptik-core", version = "0.1.0" }
 idaptik-tui = { path = "crates/idaptik-tui", version = "0.1.0" }
 idaptik-weevil = { path = "crates/idaptik-weevil", version = "0.1.0" }
@@ -38,7 +41,7 @@ libm = "0.2"
 # Durable session storage (crates/idaptik-persist). Pure Rust, single file,
 # MIT/Apache-2.0 — both licences already allowed in deny.toml, so this adds no
 # supply-chain exception.
-redb = "2.6"
+redb = "5.0"
 ratatui = "0.30"
 crossterm = "0.29"
 clap = { version = "4", features = ["derive"] }
@@ -53,7 +56,7 @@ bevy_winit = { version = "0.20.0", default-features = false, features = ["waylan
 # The client-side session transport (ADR-0006 §2): async runtime + WebSocket.
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "time", "sync"] }
 idaptik-net = { path = "crates/idaptik-net", version = "0.1.0" }
-burble-client = { git = "https://github.com/metadatastician/burble", rev = "ef6756cf1591406d434c5c04c3c018e935836e4c", version = "2.0.0" }
+burble-client = { git = "https://github.com/metadatastician/burble", rev = "db2f4f3f017829181ed67ebc449e0700cb2541ee", version = "2.0.0" }
 tokio-tungstenite = "0.30"
 futures-util = "0.3"
 

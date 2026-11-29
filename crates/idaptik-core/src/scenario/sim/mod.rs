@@ -181,7 +181,15 @@ impl GhostLobbySim {
                 found: snap.format,
             }]);
         }
-        def.ok()?;
+        // The fresh run validates the definition and gives the shape the
+        // snapshot must have: the tick indexes these vectors by definition
+        // index, so a short one would panic there rather than fail here.
+        let fresh = Self::new(def.clone(), snap.cfg, snap.seed)?;
+        if let Some(field) = shape_mismatch(&fresh.state, &snap.state) {
+            return Err(vec![ValidationError::SnapshotStateMismatch {
+                field: field.into(),
+            }]);
+        }
         let preset = def
             .difficulty
             .get(&snap.cfg.difficulty)
@@ -1715,6 +1723,35 @@ impl GhostLobbySim {
     }
 }
 
+/// The first definition-indexed sub-state whose length differs between two
+/// states. Signal links are left out: wiring adds links at run time.
+fn shape_mismatch(want: &RuntimeState, got: &RuntimeState) -> Option<&'static str> {
+    let signal = |s: &RuntimeState| s.signal.as_ref().map(|s| s.devices.len());
+    let power = |s: &RuntimeState| {
+        s.power.as_ref().map(|p| {
+            [
+                p.sources.len(),
+                p.feeds.len(),
+                p.breakers.len(),
+                p.loads.len(),
+                p.hazards.len(),
+            ]
+        })
+    };
+    [
+        ("doors", want.doors.len() != got.doors.len()),
+        (
+            "camera_looped",
+            want.camera_looped.len() != got.camera_looped.len(),
+        ),
+        ("signal", signal(want) != signal(got)),
+        ("power", power(want) != power(got)),
+    ]
+    .into_iter()
+    .find(|(_, bad)| *bad)
+    .map(|(field, _)| field)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2303,7 +2340,13 @@ mod tests {
 
     #[test]
     fn the_perception_reports_the_decoy_as_a_decoy() {
-        let sim = crisis_sim();
+        let mut sim = crisis_sim();
+        // Perception is room-local and a fresh crisis sim leaves the vacuum
+        // powered down where it parks (the office, far from the crisis
+        // position in the break room), so stand the decoy in Billy's room and
+        // switch it on before asking what the guard perceives.
+        sim.state.vacuum.active = true;
+        sim.state.vacuum.x = 100.0;
         // The vacuum is the controlled deception: real to perception, labelled
         // as a decoy, and separate from the world's truth about it.
         let perc = sim.guard_perception();

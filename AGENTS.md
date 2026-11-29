@@ -12,6 +12,13 @@ Read `coordination.k9`, `IDApTIK_chora.deed`, `README.md`, `GOVERNANCE.md`,
 editing. The deed records descriptive project state; K9 components hold
 contractile policy; `coordination.k9` is the root agent-instructions protocol.
 
+Data-format routing: kyq is the estate gate interface for exactly TOML, Dhall,
+KYAML and I-JSON/JCS. Preserve TOML/Dhall; migrate YAML/YML content to KYAML and
+JSON variants to the estate I-JSON/JCS profile through kyq. Wider projection
+belongs to kyX. See `docs/standards-conformance.md` for the current kyq build
+blocker and explicit transitional enforcement; never count a placeholder as a
+passing gate or describe Kubernetes as kyq's entire scope.
+
 Invariants (see `coordination.k9` and the K9 contractiles):
 
 - Licence layers are deliberate: engine/code is AGPL-3.0-or-later, game
@@ -34,7 +41,13 @@ Invariants (see `coordination.k9` and the K9 contractiles):
 - Contributions come in under DCO 1.1 — sign commits with `git commit -s`
   (see `CONTRIBUTING.md`).
 
-Do not edit generated files directly; none are currently declared. Do not
+Do not edit generated files directly. Four are declared (in `.gitattributes`):
+`crates/idaptik-brand/tokens.json` and `crates/idaptik-brand/src/generated.rs`,
+both rendered from `config/brand-tokens.ncl` by `just brand-regen` and checked
+by `just brand-check`; and `docs/status/proof-ledger.json` and
+`docs/status/PROOF-STATUS.adoc`, rendered from `config/proof-ledger.ncl` by
+`just proof-ledger-regen` and checked by `just proof-ledger-check`. Change the
+Nickel, regenerate, commit the source and what it renders. Do not
 change licences, upstream coined names, or evidence-status labels (in
 `docs/PROJECT-ASSURANCE-PROFILE.adoc`) as a side effect of an unrelated change.
 
@@ -116,8 +129,9 @@ Two further confusions worth pre-empting:
   bool. Not driven by any shipped floor yet (issue #192).
 - **Water, gas and airflow** (`scenario/infrastructure/`, ADR-0013) and
   consequences-as-observations (`scenario/infra.rs`, ADR-0014): integer-only
-  derivations, not a fluid solver; the infrastructure runtime is not yet called
-  from the game tick.
+  derivations, not a fluid solver; the infrastructure runtime is called every tick
+  (`scenario/sim/mod.rs:727`) but inert on the canonical floor, which sets
+  `infra: None` (`ghost_lobby.rs:603`).
 - **The hosted companion.** Moletaire is no longer a seam: `Command::Mole`,
   `MoleHostState` on `RuntimeState`, `scenario/sim/mole.rs`.
 - **Durable storage** (`crates/idaptik-persist`): a store *beside* the tick for
@@ -140,6 +154,35 @@ are load-bearing, not decorative.
 A check that cannot fail is not a check. Do not add a test that reports success
 without running anything, and do not add a gate that exits 0 when its tool is
 missing — an absent toolchain is a failure, not a skip.
+
+## Proofs follow the estate proof policy
+
+Which prover carries which obligation is decided by the estate's
+`3-practice/PROOF-POLICY.adoc` in `metadatastician/standards` (read at
+`9bdf864cc7f2c8e24b4df84bf00d04158eee3ad5`); that file is normative and
+this is only a summary of it:
+
+- First-party **Rust** is verified with **Creusot**, whose contracts are
+  written in **Pearlite**, and with **Verus**. Both verifiers are planned by
+  default. Where one has not run, the proof-status record says why and what
+  happens next; an unrun verifier is never reported as a pass.
+- **Idris2** carries interface, ABI and wire-format contracts
+  (`crates/idaptik-ffi/abi`). **Agda**, rechecked in Rocq and Lean, carries
+  theory that would be true of any implementation.
+- Status words are the closed set `proven`, `proven-with-postulates`,
+  `tested-only`, `argued`, `open`. Proof Witness Grades (`PWG-…`) apply to
+  theory theorems only, never to Creusot or Verus results.
+
+In this repository the Creusot scope is `crates/idaptik-kernel`, proved by
+`.github/workflows/creusot-proof.yml`; the classification and debt ledgers are
+`crates/CREUSOT-CLASSIFICATION.tsv` and `crates/CREUSOT-PROOF-DEBT.tsv`, and
+the proof sessions are committed under `verif/`. Every proof obligation the
+repository speaks about, with its status and receipt, is a row of the machine
+proof ledger `config/proof-ledger.ncl`, rendered to
+`docs/status/PROOF-STATUS.adoc`; add or change a row there in the same change
+as the proof. Callers outside the kernel
+are not verified, so they check a kernel function's precondition themselves
+(see `crates/idaptik-brand/src/srgb.rs`).
 
 ## Building
 

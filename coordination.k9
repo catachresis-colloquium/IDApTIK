@@ -5,7 +5,7 @@ metadata:
   schema: k9-coordination
   schema_version: 1.2.0
   generated_by: manual
-  last_updated: 2026-10-25
+  last_updated: 2026-11-04
 
 project:
   name: "IDApTIK"
@@ -35,6 +35,14 @@ build_commands:
     purpose: "Run the required Burble-backed two-seat relay and recovery gate; this is not a skip-if-missing check."
 
 invariants:
+  - id: scenario-content-id-authority
+    rule: "Define scenario content ID newtypes once in crates/idaptik-core/src/scenario/ids.rs; retain domain separation and existing serialized strings. Reconcile current main before restoring an apparently missing type."
+    reason: "Issue #171 lost electrical IDs during integration, and independent restorations then duplicated them."
+    severity: critical
+  - id: current-base-integration-evidence
+    rule: "Require successful compilation and tests against the current integration base before merging; source-only or obsolete-head success is insufficient."
+    reason: "A textual merge can remove required declarations or introduce duplicate ones. See docs/verification/issue-171-electrical-ids.md for the tested source policy and pending administrative enforcement."
+    severity: critical
   - id: descriptive-state-home
     rule: "Keep descriptive project facts in IDApTIK_chora.deed, contractile policies in the six K9 components, and agent instructions in this root coordination.k9 protocol."
     reason: "These formats have distinct standards, semantics, validators, and discovery paths."
@@ -62,6 +70,10 @@ invariants:
   - id: implementation-evidence
     rule: "Describe peer-to-peer transport, hosted authority, federation routing, and GSA runtime integration as unimplemented until code and tests prove otherwise."
     reason: "The current live multiplayer path is relay-only and both clients simulate."
+    severity: critical
+  - id: legacy-session-boundary
+    rule: "Keep the fixed-secret test relay and its launcher clients local-only. Reject unsupported targets before network operations. HTTP reachability and local process ownership are not authenticated admission, exclusive server-side seats, durable commits, peer delivery, or applied state."
+    reason: "Issue #211 and Burble #254 require separate evidence for each capability before remote hosting is released."
     severity: critical
   - id: license-review
     rule: "Preserve the repository's code, documentation, and workflow license boundaries; ask before changing licensing terms."

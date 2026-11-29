@@ -9,7 +9,7 @@ use crate::record::{
 };
 use crate::schema::{self, BLOBS, CHECKPOINTS, COMMANDS, META, SESSIONS};
 use idaptik_core::scenario::{Buttons, Command, GhostLobbySim, RuntimeSnapshot, fold};
-use redb::{Database, ReadableTable};
+use redb::{Database, ReadableDatabase, ReadableTable};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -129,9 +129,7 @@ impl Store {
     ///
     /// A record that will not decode is reported rather than skipping the whole
     /// enumeration: one unreadable session must not hide the other twenty.
-    pub fn list_sessions(
-        &self,
-    ) -> Result<Vec<(SessionId, Result<SessionRecord, String>)>, PersistError> {
+    pub fn list_sessions(&self) -> Result<Vec<SessionListing>, PersistError> {
         let txn = self.db.begin_read()?;
         let sessions = txn.open_table(SESSIONS)?;
         let mut out = Vec::new();
@@ -180,13 +178,13 @@ impl Store {
         {
             let mut sessions = txn.open_table(SESSIONS)?;
             let mut rec = read_session(&sessions, id)?;
-            if let Some(last) = rec.last_seq {
-                if seq <= last {
-                    return Err(PersistError::SeqRegression {
-                        last,
-                        attempted: seq,
-                    });
-                }
+            if let Some(last) = rec.last_seq
+                && seq <= last
+            {
+                return Err(PersistError::SeqRegression {
+                    last,
+                    attempted: seq,
+                });
             }
             let batch = CommandBatch {
                 epoch,
@@ -376,11 +374,11 @@ impl Store {
 
         // Commands with `seq >= checkpoint_at` are the ones the checkpoint has
         // not applied. `at` is a count, so it doubles as the first unapplied
-        // sequence number.
+        // sequence number: replay resumes at `seq == checkpoint_at` (see
+        // `CheckpointRecord::at`), not one past it.
         let commands = txn.open_table(COMMANDS)?;
         let mut replayed = 0usize;
-        let range = commands
-            .range((id.as_str(), checkpoint_seq.saturating_add(1))..=(id.as_str(), u64::MAX))?;
+        let range = commands.range((id.as_str(), checkpoint_at)..=(id.as_str(), u64::MAX))?;
         for entry in range {
             let (_k, v) = entry?;
             let batch: CommandBatch =
@@ -517,27 +515,27 @@ impl Store {
                 issues.push(VerifyIssue::NonZeroStart { first: seq });
             }
             expected = Some(seq.saturating_add(1));
-            if let Some(prev) = last_epoch {
-                if batch.epoch < prev {
-                    issues.push(VerifyIssue::EpochRegressed {
-                        seq,
-                        from: prev,
-                        to: batch.epoch,
-                    });
-                }
+            if let Some(prev) = last_epoch
+                && batch.epoch < prev
+            {
+                issues.push(VerifyIssue::EpochRegressed {
+                    seq,
+                    from: prev,
+                    to: batch.epoch,
+                });
             }
             last_epoch = Some(batch.epoch);
         }
 
         for (&at, cp) in &cps {
-            if let Some((_, batch)) = batches.range(..at).next_back() {
-                if cp.tick < batch.tick {
-                    issues.push(VerifyIssue::TickBehindLog {
-                        at,
-                        recorded: cp.tick,
-                        logged: batch.tick,
-                    });
-                }
+            if let Some((_, batch)) = batches.range(..at).next_back()
+                && cp.tick < batch.tick
+            {
+                issues.push(VerifyIssue::TickBehindLog {
+                    at,
+                    recorded: cp.tick,
+                    logged: batch.tick,
+                });
             }
         }
 

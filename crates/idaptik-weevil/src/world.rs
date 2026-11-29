@@ -10,14 +10,47 @@
 //! The architecture is the same as the real integration: the world owns truth,
 //! physics, collision and action application; the kernel owns memory and
 //! proposes intents. Whatever this model does, the game does authoritatively.
+//!
+//! # What a contact knows (slice 2)
+//!
+//! The kernel's ABI 1.2 holds one belief about another mind: *exposure*, "a
+//! target knows where I am" (evil-weevil ADR-0014). To show whether that
+//! belief is right, the world needs its own rule for what a contact knows.
+//! The rule is the world's, evaluated on every tick from the corridor's own
+//! state, and the kernel's belief never enters it, so the two can differ:
+//!
+//! > **A scripted contact has a `memory`, a count of ticks that the designer
+//! > sets for each contact (default 0). The contact knows where the guard is
+//! > on tick `t` exactly when a tick `s` exists with `t - memory <= s <= t`
+//! > on which it observed the guard (its scripted `observes` schedule), or
+//! > the guard's attack on it was applied.**
+//!
+//! Nothing else gives knowledge. A contact that saw the guard keeps the
+//! knowledge for `memory` ticks after the last tick of evidence, and then no
+//! longer knows. A later observation or attack starts the window again. With
+//! `memory` 0 a contact knows only on a tick of evidence. The rule is
+//! [`knows_within`], over each contact's evidence and its `memory`. The world
+//! evaluates it once per tick and records the answer in
+//! [`TickTruth::knowers`], which [`knows`] reads, and it is used everywhere a
+//! contact's knowledge is stated or counted. "Applied" means the host
+//! accepted the kernel's `ATTACK` on that contact while it was present in the
+//! corridor; the blow reveals the striker on the tick it lands. The kernel
+//! counts its own attack as evidence too, but it keeps the belief for its
+//! own lifetime, and the world keeps it for the contact's memory. The kernel
+//! never learns the contact's memory: its cue is still set only on the ticks
+//! of the `observes` schedule.
 
 use crate::error::Result;
 use crate::fx::{Fx2, from_fx, to_fx};
 use crate::host::{AgentState, WeevilHost};
+use crate::host::{MindRecord, ModelRecord};
 use crate::intent::{Action, Intent};
 use crate::observation::{Contact, ContactSource, Observation};
-use crate::profile::Profile;
-use crate::replay::{AppliedEffect, ContactRecord, ObservationRecord, ReplayEntry, ReplayRecorder};
+use crate::profile::{Profile, ScriptedContact};
+use crate::replay::{
+    AppliedEffect, ContactRecord, IntentRecord, ObservationRecord, ReplayEntry, ReplayRecorder,
+};
+use std::collections::BTreeMap;
 
 /// One entity in the world.
 #[derive(Debug, Clone, Copy)]
@@ -60,6 +93,42 @@ pub struct HostWorld {
     player_x: f64,
     /// ABI fx units per world unit, mirrored from the profile.
     profile_scale: f64,
+    /// A scripted cast ([`crate::profile::CorridorScript`]). When it is set it
+    /// IS the cast: there is no default player and no decoy.
+    scripted: Option<Vec<ScriptedContact>>,
+    /// The scripted contacts that hit the guard on the current tick.
+    hits_this_tick: Vec<u32>,
+    /// A `cues` script: mind runs go through the 1.2 model record.
+    cues: bool,
+    /// An `approach` script: the kernel fixtures' movement rule.
+    approach: bool,
+    /// Each scripted contact's evidence about the guard so far: the ticks on
+    /// which it observed the guard or the guard's attack on it was applied,
+    /// in tick order. The world's rule ([`knows_within`]) reads it.
+    evidence: BTreeMap<u32, Vec<u64>>,
+}
+
+/// The kernel fixtures' closing rule (evil-weevil ADR-0014 §7): while the agent
+/// advances or stalks, the range closes by `speed × 2048 / 65536`, that is by
+/// the proposed speed over 32. `2048` is the fixtures' `CLOSE_STEP`, a
+/// constant of their world, not of the kernel.
+pub const APPROACH_DIVISOR: f64 = 32.0;
+
+/// The world's rule for what a contact knows (see the module docs), over the
+/// contact's evidence: `evidence` holds the ticks on which it observed the
+/// guard or the guard's attack on it was applied. On `tick` it knows where
+/// the guard is exactly when some `s` in `evidence` has
+/// `tick - memory <= s <= tick`. Integers only, and no subtraction that can
+/// wrap.
+pub fn knows_within(evidence: &[u64], tick: u64, memory: u64) -> bool {
+    evidence.iter().any(|&s| s <= tick && tick - s <= memory)
+}
+
+/// Whether `contact` knows where the guard is on the tick `truth` records.
+/// The world evaluated [`knows_within`] for that tick and kept the answer in
+/// [`TickTruth::knowers`]; this reads it.
+pub fn knows(truth: &TickTruth, contact: u32) -> bool {
+    truth.knowers.contains(&contact)
 }
 
 /// The guard's host-side state.
@@ -122,8 +191,20 @@ impl HostWorld {
             player_visible: vec![10, 11, 12, 13, 14, 15],
             player_x: 60.0,
             profile_scale: 1.0,
+            scripted: None,
+            hits_this_tick: Vec::new(),
+            cues: false,
+            approach: false,
+            evidence: BTreeMap::new(),
         };
         w.profile_scale = profile.host.fx_per_world_unit;
+        if let Some(script) = &profile.host.script {
+            w.player_visible.clear();
+            w.decoy = None;
+            w.scripted = Some(script.contacts.clone());
+            w.cues = script.cues;
+            w.approach = script.approach;
+        }
         w
     }
 
@@ -153,6 +234,39 @@ impl HostWorld {
             self.player = None;
             self.last_seen_ago += 1;
         }
+        // Scripted hits land before the guard observes, so the snapshot of this
+        // tick carries the drop in health, as the kernel's fixture does.
+        self.hits_this_tick.clear();
+        let tick = self.tick;
+        let mut damage = 0.0;
+        for c in self.scripted.iter().flatten() {
+            if !present(c, tick) {
+                continue;
+            }
+            for h in c.hits.iter().filter(|h| h.tick == tick) {
+                damage += h.damage;
+                self.hits_this_tick.push(c.id);
+            }
+        }
+        self.guard.health = (self.guard.health - damage).max(0.0);
+    }
+
+    /// The scripted contact with this id, if it is in the corridor this tick.
+    fn scripted_present(&self, id: u32) -> Option<&ScriptedContact> {
+        self.scripted
+            .iter()
+            .flatten()
+            .find(|c| c.id == id && present(c, self.tick))
+    }
+
+    /// The contact the host attributes this tick's damage to: the first
+    /// scripted contact that hit the guard and that the guard perceives. A hit
+    /// from a contact the guard cannot see is damage with no attribution.
+    pub fn damage_source(&self, obs: &Observation) -> Option<u32> {
+        self.hits_this_tick
+            .iter()
+            .copied()
+            .find(|id| obs.contacts.iter().any(|c| c.id == *id))
     }
 
     /// Whether a closed door lies strictly between two x positions.
@@ -163,7 +277,7 @@ impl HostWorld {
     }
 
     /// The room index containing `x`.
-    fn room_at(&self, x: f64) -> usize {
+    pub fn room_at(&self, x: f64) -> usize {
         self.rooms
             .iter()
             .position(|(l, w)| x >= *l && x < l + w)
@@ -244,6 +358,25 @@ impl HostWorld {
                 age_ticks: 0,
             });
         }
+        for c in self.scripted.iter().flatten() {
+            if present(c, self.tick) && self.room_at(self.guard.x) == self.room_at(c.x) {
+                let dist = (c.x - self.guard.x).abs();
+                contacts.push(Contact {
+                    id: c.id,
+                    // A scripted contact is a person standing in the corridor:
+                    // the closest source the closed vocabulary has.
+                    source: ContactSource::Player,
+                    bearing: Fx2 {
+                        x: to_fx(if c.x >= self.guard.x { 1.0 } else { -1.0 }),
+                        y: 0,
+                    },
+                    distance: to_fx(dist * profile.host.fx_per_world_unit),
+                    threat: to_fx(c.threat),
+                    confidence: 1.0,
+                    age_ticks: 0,
+                });
+            }
+        }
         Observation {
             agent_id: 0,
             tick: self.tick,
@@ -286,8 +419,16 @@ impl HostWorld {
         (to_fx(speed_world), false)
     }
 
+    /// Whether a mind run of this world goes through the 1.2 model record.
+    pub fn gives_cues(&self) -> bool {
+        self.cues
+    }
+
     /// Apply a validated intent. This is the host's authoritative application.
     pub fn apply(&mut self, intent: &Intent, profile: &Profile) -> AppliedEffect {
+        if self.approach {
+            return self.apply_approach(intent, profile);
+        }
         // The movement limit is a *world* limit, so it is applied AFTER the
         // fx→world conversion. Clamping the kernel's fx speed against the fx
         // form of the limit instead compares the kernel's 1.0-fx advance
@@ -379,7 +520,59 @@ impl HostWorld {
             moved,
             speed_applied: applied,
             blocked,
-            reason,
+            reason: reason.to_owned(),
+        }
+    }
+
+    /// [`HostWorld::apply`] under the kernel fixtures' world rule: the guard
+    /// closes on the kernel's target while it advances or stalks, by the
+    /// proposed speed over [`APPROACH_DIVISOR`] (within the profile's movement
+    /// limit), and it moves on no other action. An attack is applied where
+    /// the guard stands.
+    fn apply_approach(&mut self, intent: &Intent, profile: &Profile) -> AppliedEffect {
+        let hold = |reason: &str| AppliedEffect {
+            moved: false,
+            speed_applied: 0,
+            blocked: false,
+            reason: reason.to_owned(),
+        };
+        let target = self.resolve_target(intent, profile);
+        match intent.action {
+            Action::Advance | Action::TakeCover => {
+                let Some(x) = target else {
+                    return hold("approach-no-target");
+                };
+                let step = (from_fx(intent.speed.max(0))
+                    / APPROACH_DIVISOR
+                    / profile.host.fx_per_world_unit)
+                    .min(profile.host.max_speed_world);
+                let before = self.guard.x;
+                let (applied, blocked) = if step > 0.0 {
+                    self.move_toward(x, step)
+                } else {
+                    (0, false)
+                };
+                AppliedEffect {
+                    moved: (self.guard.x - before).abs() > f64::EPSILON,
+                    speed_applied: applied,
+                    blocked,
+                    reason: if intent.action == Action::TakeCover {
+                        "stalk-approach"
+                    } else {
+                        "advance-approach"
+                    }
+                    .to_owned(),
+                }
+            }
+            Action::Attack => match target {
+                Some(_) => hold("attack"),
+                None => hold("attack-invalid-target"),
+            },
+            Action::Reload => {
+                self.guard.ammo = 3.0;
+                hold("reload")
+            }
+            _ => hold("hold"),
         }
     }
 
@@ -400,19 +593,54 @@ impl HostWorld {
         {
             return Some(d.x);
         }
+        if let Some(c) = self.scripted_present(id) {
+            return Some(c.x);
+        }
         None
     }
 
     /// One headless tick: advance the script, observe, ask the kernel, validate,
-    /// apply, and record.
+    /// apply, and record. Returns the world's truth at the instant the guard
+    /// observed, before the host applied anything.
     pub fn step(
         &mut self,
         host: &mut WeevilHost,
         profile: &Profile,
         recorder: &mut ReplayRecorder,
-    ) -> Result<()> {
+    ) -> Result<TickTruth> {
+        self.step_with(host, profile, recorder, false)
+            .map(|(truth, _)| truth)
+    }
+
+    /// [`HostWorld::step`], through `ee_tick` or, with `mind`, through the ABI 1.1
+    /// `ee_tick_mind`, which also returns the tick's mind record. The mind tick
+    /// is told which perceived contact this tick's damage came from.
+    pub fn step_with(
+        &mut self,
+        host: &mut WeevilHost,
+        profile: &Profile,
+        recorder: &mut ReplayRecorder,
+        mind: bool,
+    ) -> Result<(TickTruth, Option<MindRecord>)> {
+        self.step_full(host, profile, recorder, mind)
+            .map(|(truth, record, _)| (truth, record))
+    }
+
+    /// [`HostWorld::step_with`], also returning the tick's model record when a
+    /// mind run of a `cues` script went through the 1.2 entrance. The cue is
+    /// given for every contact the world says observes the guard on this tick
+    /// and the guard perceives: the host cannot report a gaze it cannot see.
+    pub fn step_full(
+        &mut self,
+        host: &mut WeevilHost,
+        profile: &Profile,
+        recorder: &mut ReplayRecorder,
+        mind: bool,
+    ) -> Result<(TickTruth, Option<MindRecord>, Option<ModelRecord>)> {
         self.advance_script();
         let obs = self.observation(profile);
+        let mut truth = self.truth();
+        truth.visible = obs.contacts.iter().map(|c| c.id).collect();
         let agent_before = host.agent(obs.agent_id).unwrap_or(AgentState {
             rng_state: 0,
             tick_last: 0,
@@ -424,14 +652,28 @@ impl HostWorld {
             mode: 0,
             flags: 0,
         });
-        let outcome = host.tick(&obs)?;
+        let cues: Vec<u32> = truth
+            .observers
+            .iter()
+            .copied()
+            .filter(|id| truth.visible.contains(id))
+            .collect();
+        let (intent, record, model) = if mind && self.cues {
+            let m = host.tick_model(&obs, self.damage_source(&obs), &cues)?;
+            (m.intent, Some(m.record), Some(m.model))
+        } else if mind {
+            let m = host.tick_mind(&obs, self.damage_source(&obs))?;
+            (m.intent, Some(m.record), None)
+        } else {
+            (host.tick(&obs)?.intent, None, None)
+        };
 
         // Host-side validation of the proposal. The kernel's speed is advisory
         // and the host's movement limit is applied when the effect is applied,
         // so the only speed condition worth refusing on is a negative one.
-        let accepted = self.target_is_live(outcome.intent.target_id) && outcome.intent.speed >= 0;
+        let accepted = self.target_is_live(intent.target_id) && intent.speed >= 0;
         let applied = if accepted {
-            self.apply(&outcome.intent, profile)
+            self.apply(&intent, profile)
         } else {
             AppliedEffect {
                 moved: false,
@@ -441,25 +683,147 @@ impl HostWorld {
             }
         };
 
+        // The world's record of a blow: the host accepted the kernel's attack
+        // on a scripted contact that is in the corridor, and applied it.
+        if accepted
+            && intent.action == Action::Attack
+            && applied.reason == "attack"
+            && self.scripted_present(intent.target_id).is_some()
+        {
+            truth.struck.push(intent.target_id);
+        }
+        self.know(&mut truth);
+
         recorder.record(ReplayEntry {
             tick: self.tick,
             agent_id: obs.agent_id,
             observation: ObservationRecord::from(&obs),
             agent_before,
-            intent: IntentRecord::from(&outcome.intent),
+            intent: IntentRecord::from(&intent),
             accepted,
             applied,
             note: String::new(),
         });
-        Ok(())
+        Ok((truth, record, model))
+    }
+
+    /// Apply the world's rule on the tick `truth` records: add this tick's
+    /// observations and applied attacks to each contact's evidence, then
+    /// fill [`TickTruth::knowers`] with every scripted contact that knows
+    /// where the guard is by [`knows_within`] and its own `memory`. Called
+    /// once per tick, after the tick's attack is applied.
+    fn know(&mut self, truth: &mut TickTruth) {
+        for id in truth.observers.iter().chain(&truth.struck) {
+            let ticks = self.evidence.entry(*id).or_default();
+            if ticks.last() != Some(&truth.tick) {
+                ticks.push(truth.tick);
+            }
+        }
+        truth.knowers = self
+            .scripted
+            .iter()
+            .flatten()
+            .filter(|c| {
+                self.evidence
+                    .get(&c.id)
+                    .is_some_and(|ticks| knows_within(ticks, truth.tick, c.memory))
+            })
+            .map(|c| c.id)
+            .collect();
     }
 
     fn target_is_live(&self, id: u32) -> bool {
         self.player.is_some_and(|p| p.id == id)
             || self.objects.iter().any(|o| o.id == id)
             || self.decoy.is_some_and(|d| d.id == id)
+            || self.scripted_present(id).is_some()
             || id == 0
     }
+}
+
+/// Where things really are on one tick, as the corridor's own state has them.
+///
+/// This is the world's truth, not the guard's perception, and it is recorded
+/// beside the replay rather than inside it so the replay format is unchanged.
+/// It is what lets a reader see where the guard is wrong.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TickTruth {
+    pub tick: u64,
+    /// The room the guard stands in when it perceives. Perception needs a
+    /// shared room, so this is also the room of every contact it reports.
+    pub guard_room: usize,
+    /// `(contact id, room index)` for every entity the world holds, in a
+    /// stable order: the player, then the objects, then the scripted cast.
+    pub contacts: Vec<(u32, usize)>,
+    /// The ids that perceptibly reached the guard: the contacts in its
+    /// observation this tick, in its order.
+    pub visible: Vec<u32>,
+    /// The scripted contacts that hit the guard this tick.
+    pub hits: Vec<u32>,
+    /// The guard's health and ammunition after this tick's hits, in fx.
+    pub guard_health: i32,
+    pub guard_ammo: i32,
+    /// The scripted contacts that observe the guard this tick, by their
+    /// `observes` schedule, whether or not the guard perceives them.
+    pub observers: Vec<u32>,
+    /// The scripted contacts the guard's attack was applied to this tick.
+    /// Filled after the host applies the tick's intent.
+    pub struck: Vec<u32>,
+    /// The scripted contacts that know where the guard is on this tick, by
+    /// the world's rule ([`knows_within`] with each contact's `memory`), in
+    /// the cast's order. Filled after `struck`; read through [`knows`].
+    pub knowers: Vec<u32>,
+}
+
+impl HostWorld {
+    /// The world's truth on the current tick.
+    ///
+    /// * The player is at the scripted `player_x` on every tick. The visible
+    ///   entity (`player`) exists only on the schedule's ticks, but the
+    ///   script keeps the position between them and resumes from it, so the
+    ///   infiltrator is somewhere real while unseen.
+    /// * Each object is where it stands.
+    /// * A scripted cast replaces the player: each member is where it stands
+    ///   while present, and absent otherwise.
+    /// * The decoy is absent. It is "present to perception (but not to
+    ///   truth)" (see [`Decoy`]): no entity stands behind the contact, so a
+    ///   belief that it is somewhere is never true.
+    pub fn truth(&self) -> TickTruth {
+        let mut contacts = Vec::new();
+        if self.scripted.is_none() {
+            contacts.push((1, self.room_at(self.player_x)));
+        }
+        contacts.extend(self.objects.iter().map(|o| (o.id, self.room_at(o.x))));
+        for c in self.scripted.iter().flatten() {
+            if present(c, self.tick) {
+                contacts.push((c.id, self.room_at(c.x)));
+            }
+        }
+        let observers = self
+            .scripted
+            .iter()
+            .flatten()
+            .filter(|c| present(c, self.tick) && c.observes.contains(&self.tick))
+            .map(|c| c.id)
+            .collect();
+        TickTruth {
+            tick: self.tick,
+            guard_room: self.room_at(self.guard.x),
+            contacts,
+            visible: Vec::new(),
+            hits: self.hits_this_tick.clone(),
+            guard_health: to_fx(self.guard.health),
+            guard_ammo: to_fx(self.guard.ammo),
+            observers,
+            struck: Vec::new(),
+            knowers: Vec::new(),
+        }
+    }
+}
+
+/// Whether a scripted contact is in the corridor on `tick`.
+fn present(c: &ScriptedContact, tick: u64) -> bool {
+    (c.present_from..c.present_until).contains(&tick)
 }
 
 /// The observation's contact list, exposed for the developer view.
@@ -486,6 +850,76 @@ impl HostWorld {
 mod tests {
     use super::*;
     use crate::profile::ProfileSet;
+
+    #[test]
+    fn with_memory_0_a_contact_knows_only_on_a_tick_of_evidence() {
+        assert!(knows_within(&[10], 10, 0));
+        assert!(!knows_within(&[10], 9, 0));
+        assert!(!knows_within(&[10], 11, 0));
+        assert!(!knows_within(&[], 10, 0));
+    }
+
+    #[test]
+    fn evidence_exactly_memory_ticks_ago_is_known_and_one_tick_more_is_not() {
+        assert!(
+            knows_within(&[10], 40, 30),
+            "40 - 30 = 10: inside the window"
+        );
+        assert!(!knows_within(&[10], 41, 30), "41 - 30 = 11: outside");
+        // Evidence from a later tick does not count on an earlier one.
+        assert!(!knows_within(&[50], 40, 30));
+        // No wrap near zero or near the top of the range.
+        assert!(knows_within(&[0], 5, 30));
+        assert!(knows_within(&[u64::MAX], u64::MAX, u64::MAX));
+        assert!(!knows_within(&[u64::MAX], 0, u64::MAX));
+    }
+
+    #[test]
+    fn a_later_observation_restarts_the_window() {
+        let evidence = [10, 35];
+        assert!(knows_within(&evidence, 41, 30), "35 restarts it");
+        assert!(knows_within(&evidence, 65, 30));
+        assert!(!knows_within(&evidence, 66, 30));
+    }
+
+    /// One tick of the world's rule, fed by hand: the contact's observation
+    /// and the guard's applied attack on that tick.
+    fn know_on(w: &mut HostWorld, tick: u64, observes: bool, struck: bool) -> bool {
+        w.tick = tick;
+        let mut truth = w.truth();
+        truth.observers = if observes { vec![41] } else { Vec::new() };
+        truth.struck = if struck { vec![41] } else { Vec::new() };
+        w.know(&mut truth);
+        knows(&truth, 41)
+    }
+
+    fn corridor_with_memory(memory: u64) -> HostWorld {
+        let mut profile = ProfileSet::canonical().caught;
+        let script = profile.host.script.as_mut().expect("a scripted cast");
+        script.contacts[0].memory = memory;
+        script.contacts[0].observes.clear();
+        HostWorld::canonical(&profile)
+    }
+
+    #[test]
+    fn an_applied_attack_counts_like_an_observation_and_restarts_the_window() {
+        let mut w = corridor_with_memory(5);
+        assert!(!know_on(&mut w, 1, false, false), "no evidence yet");
+        assert!(know_on(&mut w, 2, false, true), "struck: it knows");
+        assert!(know_on(&mut w, 7, false, false), "2 + 5: still inside");
+        assert!(
+            know_on(&mut w, 8, true, false),
+            "an observation restarts it"
+        );
+        assert!(know_on(&mut w, 13, false, false), "8 + 5");
+        assert!(know_on(&mut w, 14, false, true), "an attack restarts it");
+        assert!(know_on(&mut w, 19, false, false), "14 + 5");
+        assert!(!know_on(&mut w, 20, false, false), "14 + 6: forgotten");
+
+        let mut w = corridor_with_memory(0);
+        assert!(know_on(&mut w, 2, false, true));
+        assert!(!know_on(&mut w, 3, false, false), "memory 0: today's rule");
+    }
 
     #[test]
     fn the_guard_cannot_pass_a_closed_door() {

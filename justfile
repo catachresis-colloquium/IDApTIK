@@ -96,7 +96,7 @@ devcontainer-build:
 runtime-doctor:
     @bash scripts/runtime-doctor.sh report all
 
-# Install pinned repository dependencies and guide host/network recovery.
+# Install pinned repository dependencies and guide host/display recovery.
 repair:
     @bash scripts/runtime-doctor.sh repair all
 
@@ -106,13 +106,25 @@ runtime-doctor-test:
 
 # Launcher/multiplayer-runtime fixture coverage: host/join URL formation,
 # spaces in checkout paths, environment overrides, readiness timeout, stale
-# PID, relay early exit, and cleanup (issue #102).
+# PID, relay early exit, and cleanup (issue #102); plus Windows-interop
+# discovery without cmd.exe on PATH, the --windows-client route, and renderer
+# evidence from the client log (software adapters must be named as such).
 launcher-fixture-test:
     bash tests/launcher_fixture_test.sh
+
+# Real PowerShell helper with a simulated process API; native Windows/WSL
+# end-to-end behaviour remains a distinct platform validation.
+windows-client-contract-test:
+    pwsh -NoProfile -NonInteractive -File tests/windows_client_test.ps1
 
 # Fixture coverage for the bevy_winit vendor gate (issue #105).
 vendor-winit-test:
     bash tests/vendor_winit_check_test.sh
+
+# Offline fixture coverage for the Evil Weevil replay-artifact requirement
+# (issue #191): a missing EW-06 result.json must fail the offline gate.
+evil-weevil-artifact-test:
+    bash tests/evil_weevil_check_test.sh
 
 # Offline fixture coverage for the ABI authority pins and the wire table
 # (issues #139, #141). Runs the workflow's own pin block against stubbed
@@ -153,10 +165,38 @@ toolchain-parity-test:
     bash scripts/toolchain-parity.sh --self-test
 
 # Run every offline shell fixture suite (Rust and Elixir gates remain separate).
-fixture-tests: runtime-doctor-test launcher-fixture-test vendor-winit-test abi-authority-pin-test ci-security-config-test pages-wellknown-test lock-sync-check toolchain-parity-test coordination-k9-test machine-readable-migration-test must-check-test
+fixture-tests: runtime-doctor-test launcher-fixture-test vendor-winit-test evil-weevil-artifact-test abi-authority-pin-test ci-security-config-test pages-wellknown-test lock-sync-check toolchain-parity-test coordination-k9-test machine-readable-migration-test must-check-test pons-scan-test pons-summary-test secret-gate-test
 
 must-check-test:
     bash tests/must_check_test.sh
+
+# Control for the CI secret gate (scripts/secret_scan.sh): plant a secret,
+# delete it, warm the cache, change the rules -- and require the verdict to
+# change in every case. Offline, using tests/fixtures/fake-gitleaks.sh unless
+# IDAPTIK_SECRET_SCANNER is set.
+#
+# NOT `secret-scan`: that recipe is the trufflehog history sweep above, and the
+# pre-push hook runs the same tool. Two different tools on purpose -- see
+# docs/dev-notes/secret-scan-content-cache-2026-11-01.md.
+secret-gate-test:
+    bash tests/secret_scan_self_test.sh
+
+# The CI secret gate locally: every blob in history, content-addressed, so only
+# blobs not already proven clean under the current scanner+rules are scanned
+# and a warm run is a fraction of a second. Needs `gitleaks` or
+# IDAPTIK_SECRET_SCANNER; the ledger lives in .cache/secret-scan.
+secret-gate:
+    ./scripts/secret_scan.sh --cache .cache/secret-scan
+
+# Offline fixtures for scripts/pons_scan.sh: staged-inventory selection and the
+# deterministic scanner double. Added by PR #212 at mode 100644 and invoked by
+# nothing, which is what tests/ci_security_config_test.sh flags.
+pons-scan-test:
+    bash tests/pons_scan_test.sh
+
+# Offline fixtures for the Pons workflow's evidence-summary step.
+pons-summary-test:
+    bash tests/pons_summary_test.sh
 
 # Validate DEED, K9 components, Nickel runners, and coordination against pinned standards.
 machine-readable-check:
@@ -212,8 +252,8 @@ test:
 # to notice that a run does not replay to the state it claims -- a test gate that
 # skips it is a gate that skips the invariant.
 test-ghost:
-    cargo test -p idaptik-core -p idaptik-tui -p idaptik-ffi -p idaptik-net -p idaptik-evil-weevil -p idaptik-persist
-    cargo clippy -p idaptik-core -p idaptik-tui -p idaptik-net -p idaptik-evil-weevil -p idaptik-persist --all-targets -- -D warnings
+    cargo test -p idaptik-core -p idaptik-tui -p idaptik-ffi -p idaptik-net -p idaptik-evil-weevil -p idaptik-persist -p idaptik-brand -p idaptik-proof-ledger
+    cargo clippy -p idaptik-core -p idaptik-tui -p idaptik-net -p idaptik-evil-weevil -p idaptik-persist -p idaptik-brand -p idaptik-proof-ledger --all-targets -- -D warnings
     cargo fmt --all -- --check
 
 # The Evil Weevil adversarial-testing gate (ADR-0017): offline, sans-IO
@@ -232,17 +272,17 @@ evil-weevil-check:
 evil-weevil-relay-check:
     bash scripts/evil_weevil_relay_check.sh
 
-# The runtime smoke gate: builds the real `idaptik-tui` binary and drives it on
-# a pseudo-terminal -- it must boot, paint a frame, quit on Ctrl-C, and hand the
-# terminal back. `test-ghost` already runs the built binary through its TTY-free
-# paths (`crates/idaptik-tui/tests/headless_smoke.rs`); this is the interactive
-# loop a player actually sits in front of, which nothing else launches.
-# `--self-test` goes first and requires the harness to reject four deliberately
-# broken apps, so a regression cannot pass because the gate stopped looking.
+# The runtime smoke gate: drives the real `idaptik-tui` binary on a pseudo-terminal
+# -- it must boot, paint a frame, quit on Ctrl-C, and hand the terminal back.
+# `test-ghost` already runs the built binary through its TTY-free paths
+# (`crates/idaptik-tui/tests/headless_smoke.rs`); this is the interactive loop a
+# player actually sits in front of, which nothing else launches. It is a Rust
+# integration test (`crates/idaptik-tui/tests/runtime_smoke.rs`, no Python). The
+# same test file carries the negative controls: stub apps that each break one of
+# the four checks and must be rejected with the matching verdict, so the gate
+# cannot pass because it stopped looking. Cargo builds the binary itself.
 smoke:
-    python3 scripts/runtime_smoke.py --self-test
-    cargo build -p idaptik-tui
-    python3 scripts/runtime_smoke.py --bin target/debug/idaptik-tui
+    cargo test -p idaptik-tui --test runtime_smoke
 
 # The ADR-0006 §4 loopback gate: throwaway burble server + seat processes; asserts
 # byte-identical artifacts (vs each other AND the headless reference) for the
@@ -295,7 +335,7 @@ vendor-winit-watch:
 # failure, not a skip: run `just setup` first.
 config-check:
     @command -v nickel >/dev/null 2>&1 || { echo "nickel is not installed: run 'just setup'" >&2; exit 1; }
-    nickel export config/default.ncl >/dev/null && nickel export config/grounded_slice.ncl >/dev/null && nickel export config/ghost_lobby_floor.ncl >/dev/null && just config-scenario-check && echo "config: ok (schema applied)"
+    nickel export config/default.ncl >/dev/null && nickel export config/grounded_slice.ncl >/dev/null && nickel export config/ghost_lobby_floor.ncl >/dev/null && just config-scenario-check && just brand-check && just proof-ledger-check && echo "config: ok (schema applied)"
 
 # Check the Nickel-authored scenario against scenario-schema.ncl: the good
 # fixture must export and round-trip through the Rust validator unchanged, and
@@ -323,6 +363,96 @@ config-regen:
     cargo test -p idaptik-core regenerate_floor_graph_json -- --ignored
     @echo "config: goldens regenerated"
 
+# --- Brand tokens (docs/design/brand/README.md) --------------------------------
+#
+# config/brand-tokens.ncl records every colour, typeface, type size and
+# spacing value the frontend draws with. It is exported to
+# crates/idaptik-brand/tokens.json (I-JSON, JCS bytes) and rendered into
+# crates/idaptik-brand/src/generated.rs; both are committed and both are
+# GENERATED -- never edit them by hand. The colour and font tokens drive the
+# game (idaptik-bevy's palette.rs and fonts.rs read the generated constants);
+# the size, space, radius and grid tokens are a recorded inventory the HUD
+# does not read yet (see docs/design/brand/inventory.md).
+
+# Where the Nickel export lands: inside this checkout's target/, never a path
+# shared with other users or checkouts. The ignored idaptik-brand tests read it
+# from IDAPTIK_BRAND_EXPORT and fail if it is unset.
+brand_export := justfile_directory() / "target" / "brand" / "brand_tokens_raw.json"
+
+# The brand gate: the Nickel typechecks, the good fixture is accepted and every
+# bad fixture is rejected, the committed JSON equals a fresh canonicalised
+# export, generated.rs equals a fresh rendering of that JSON, and every pair the
+# frontend draws has the WCAG verdict the brand book records. A missing nickel
+# is a failure, not a skip. CI runs this in the config-scenario-check job.
+brand-check:
+    @command -v nickel >/dev/null 2>&1 || { echo "nickel is not installed: run 'just setup'" >&2; exit 1; }
+    mkdir -p "$(dirname '{{brand_export}}')"
+    nickel export config/brand-tokens.ncl --format json > '{{brand_export}}'
+    nickel export config/brand-fixtures/good_minimal.ncl >/dev/null
+    @for f in config/brand-fixtures/bad_*.ncl; do \
+        if nickel export "$f" >/dev/null 2>&1; then \
+            echo "FAIL: $f exported but brand-schema.ncl should reject it"; exit 1; \
+        fi; \
+        echo "rejected as expected: $f"; \
+    done
+    IDAPTIK_BRAND_EXPORT='{{brand_export}}' cargo test -q -p idaptik-brand tokens_json_matches_nickel_export -- --ignored
+    cargo test -q -p idaptik-brand
+    @echo "brand: ok (tokens.json and generated.rs match config/brand-tokens.ncl)"
+
+# Re-export the brand tokens and rewrite both committed artefacts. Run after
+# editing config/brand-tokens.ncl, then `just brand-check`.
+brand-regen:
+    mkdir -p "$(dirname '{{brand_export}}')"
+    nickel export config/brand-tokens.ncl --format json > '{{brand_export}}'
+    IDAPTIK_BRAND_EXPORT='{{brand_export}}' cargo test -q -p idaptik-brand regenerate_tokens_json -- --ignored
+    cargo test -q -p idaptik-brand regenerate_generated_rs -- --ignored
+    @echo "brand: tokens.json and generated.rs regenerated"
+
+proof_ledger_export := justfile_directory() / "target" / "proof-ledger" / "proof_ledger_raw.json"
+
+# The proof-ledger gate: the ledger typechecks against proof-ledger-schema.ncl
+# (closed status words, receipts on proven rows, next actions on open rows, a
+# Verus leg for every proven Creusot row, weakest-step dependencies), the good
+# fixture is accepted, every bad fixture is rejected FOR THE REASON its
+# `# expect:` line names (a fixture rejected for another reason proves
+# nothing), and the committed JSON and PROOF-STATUS.adoc equal a fresh export
+# and rendering. A missing nickel is a failure, not a skip.
+proof-ledger-check:
+    @command -v nickel >/dev/null 2>&1 || { echo "nickel is not installed: run 'just setup'" >&2; exit 1; }
+    mkdir -p "$(dirname '{{proof_ledger_export}}')"
+    nickel export config/proof-ledger.ncl --format json > '{{proof_ledger_export}}'
+    nickel export config/proof-ledger-fixtures/good_minimal.ncl >/dev/null
+    @for f in config/proof-ledger-fixtures/bad_*.ncl; do \
+        want="$(sed -n 's/^# expect: //p' "$f")"; \
+        if [ -z "$want" ]; then echo "FAIL: $f has no '# expect:' line" >&2; exit 1; fi; \
+        if out="$(nickel export "$f" 2>&1)"; then \
+            echo "FAIL: $f exported but proof-ledger-schema.ncl should reject it" >&2; exit 1; \
+        fi; \
+        if ! printf '%s' "$out" | grep -qF -- "$want"; then \
+            echo "FAIL: $f was rejected, but not with: $want" >&2; printf '%s\n' "$out" | head -20 >&2; exit 1; \
+        fi; \
+        echo "rejected as expected: $f"; \
+    done
+    IDAPTIK_PROOF_LEDGER_EXPORT='{{proof_ledger_export}}' cargo test -q -p idaptik-proof-ledger ledger_json_matches_nickel_export -- --ignored
+    cargo test -q -p idaptik-proof-ledger
+    @echo "proof-ledger: ok (proof-ledger.json and PROOF-STATUS.adoc match config/proof-ledger.ncl)"
+
+# Re-export the proof ledger and rewrite both committed artefacts. Run after
+# editing config/proof-ledger.ncl, then `just proof-ledger-check`.
+proof-ledger-regen:
+    mkdir -p "$(dirname '{{proof_ledger_export}}')"
+    nickel export config/proof-ledger.ncl --format json > '{{proof_ledger_export}}'
+    IDAPTIK_PROOF_LEDGER_EXPORT='{{proof_ledger_export}}' cargo test -q -p idaptik-proof-ledger regenerate_ledger_json -- --ignored
+    cargo test -q -p idaptik-proof-ledger regenerate_proof_status_adoc -- --ignored
+    @echo "proof-ledger: proof-ledger.json and PROOF-STATUS.adoc regenerated"
+
+# Render the brand sheet (every colour token and the type ramp in each bundled
+# face) in a window; `--screenshot PATH` saves a PNG after the first frames.
+# Arguments are forwarded one for one, so a path with spaces stays one argument.
+[positional-arguments]
+brand-sheet *ARGS:
+    cargo run -p idaptik-bevy --example brand_sheet -- "$@"
+
 # --- Evil Weevil guard brain (vertical slice) --------------------------------
 #
 # The kernel is a separate checkout (catachresis-colloquium/evil-weevil).
@@ -349,11 +479,14 @@ weevil-kernel:
 weevil-kernel-check:
     bash scripts/weevil_kernel.sh check
 
-# The Rust #[repr(C)] transcription against the generated ee.h. Needs no
-# compiler, so it runs anywhere Python does — including a machine that has not
-# built the kernel yet.
+# The Rust #[repr(C)] transcription against the generated ee.h: every struct,
+# field, type, offset and size, plus the header's own EE_SIZEOF/EE_OFFSET defines
+# (crates/idaptik-weevil/tests/abi_mirror.rs, with its firing fixtures). It reads
+# both files as text and does not call the kernel, but cargo links the crate's
+# replay binary for any integration test, so build the kernel first
+# (`just weevil-kernel`). A missing header fails; it is never skipped.
 weevil-abi-mirror:
-    @root="$$(bash scripts/weevil_kernel.sh locate)" && python3 tools/verify_abi_mirror.py "$root/include/evil_weevil/ee.h" crates/idaptik-weevil/src/abi.rs
+    @root="$(bash scripts/weevil_kernel.sh locate)" && EVIL_WEEVIL_ROOT="$root" cargo test -p idaptik-weevil --test abi_mirror -- --nocapture
 
 # Build the adapter crate (links the native kernel).
 weevil-build:

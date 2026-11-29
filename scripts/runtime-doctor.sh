@@ -9,6 +9,25 @@
 set -uo pipefail
 
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+if [ -r "$REPO_DIR/scripts/local-session.sh" ]; then
+  # shellcheck source=scripts/local-session.sh
+  . "$REPO_DIR/scripts/local-session.sh"
+else
+  printf 'error: shared local-session boundary missing\n' >&2
+  exit 1
+fi
+
+# Windows interop discovery is shared with the launcher and the installer.
+# Sourcing it is what stops the doctor from claiming a working WSL2 machine has
+# no interop merely because cmd.exe is not on PATH.
+if [ -r "$REPO_DIR/scripts/windows-interop.sh" ]; then
+  # shellcheck source=scripts/windows-interop.sh
+  . "$REPO_DIR/scripts/windows-interop.sh"
+else
+  printf 'error: shared launch library missing: %s/scripts/windows-interop.sh (incomplete checkout)\n' "$REPO_DIR" >&2
+  exit 1
+fi
+
 MODE="${1:-report}"
 [ $# -gt 0 ] && shift || true
 PROFILE="${1:-all}"
@@ -26,20 +45,35 @@ info() { [ "$QUIET" -eq 1 ] || printf '  · [INFO] %-20s %s\n' "$1" "$2"; }
 warn() { WARNINGS=$((WARNINGS + 1)); [ "$QUIET" -eq 1 ] || printf '  ! [WARN] %-20s %s\n' "$1" "$2"; }
 fail() { FAILURES=$((FAILURES + 1)); printf '  ✗ [FAIL] %-20s %s\n' "$1" "$2" >&2; }
 
-is_wsl() {
-  if [ -n "${IDAPTIK_DIAG_IS_WSL:-}" ]; then
-    [ "$IDAPTIK_DIAG_IS_WSL" = "1" ]
-  else
-    grep -qi microsoft "${IDAPTIK_DIAG_PROC_VERSION:-/proc/version}" 2>/dev/null
-  fi
-}
+is_wsl() { hp_is_wsl; }
 
-windows_interop_available() {
-  if [ -n "${IDAPTIK_DIAG_WINDOWS_INTEROP:-}" ]; then
-    [ "$IDAPTIK_DIAG_WINDOWS_INTEROP" = "1" ]
-  else
-    command -v cmd.exe >/dev/null 2>&1 && command -v wslpath >/dev/null 2>&1
+windows_interop_available() { hp_windows_interop; }
+
+# The adapter Bevy chose on the last run, read from its own log. glxinfo below
+# reports the *OpenGL* renderer, which is not necessarily what wgpu picked —
+# the observed failure this machine hit was WSLg Vulkan on llvmpipe while the
+# GL probe reported D3D12/NVIDIA. Report both rather than conflating them.
+game_log="${IDAPTIK_DIAG_GAME_LOG:-${XDG_STATE_HOME:-$HOME/.local/state}/idaptik/seats/solo/game.log}"
+
+check_bevy_renderer() {
+  local line name backend
+  if [ ! -r "$game_log" ]; then
+    info "bevy renderer" "no client log yet at $game_log"
+    return
   fi
+  line="$(grep -a -m1 'AdapterInfo' "$game_log" 2>/dev/null || true)"
+  if [ -z "$line" ]; then
+    info "bevy renderer" "the last client run logged no adapter line (see $game_log)"
+    return
+  fi
+  name="$(sed -n 's/.*name: *"\([^"]*\)".*/\1/p' <<<"$line" | head -1)"
+  backend="$(sed -n 's/.*backend: *\([A-Za-z0-9_-]*\).*/\1/p' <<<"$line" | head -1)"
+  case "$name" in
+    *llvmpipe*|*softpipe*|*swiftshader*|*SwiftShader*|*WARP*|*"Basic Render"*)
+      warn "bevy renderer" "${name}${backend:+ ($backend)} — software rendering; the GPU was not selected" ;;
+    '') info "bevy renderer" "$line" ;;
+    *) pass "bevy renderer" "$name${backend:+ ($backend)}" ;;
+  esac
 }
 
 display_value="${IDAPTIK_DIAG_DISPLAY-${DISPLAY:-}}"
@@ -105,15 +139,32 @@ check_tools() {
   fi
 
   if [ "$client_platform" = "windows" ]; then
-    if rustup target list --installed 2>/dev/null | grep -qx 'x86_64-pc-windows-gnu'; then
+    # rustup usually resolves on PATH, but under mise the pinned toolchain may
+    # only be reachable through `mise exec`; check both before declaring a
+    # 6-minute cross-build impossible.
+    local installed=""
+    if command -v rustup >/dev/null 2>&1; then
+      installed="$(rustup target list --installed 2>/dev/null || true)"
+    else
+      installed="$(cd "$REPO_DIR" && "$mise_bin" exec -- rustup target list --installed 2>/dev/null || true)"
+    fi
+    if grep -qx 'x86_64-pc-windows-gnu' <<<"$installed"; then
       pass "Windows target" "x86_64-pc-windows-gnu is installed"
     else
-      fail "Windows target" "missing; run 'rustup target add x86_64-pc-windows-gnu'"
+      fail "Windows target" "missing; run 'mise exec -- rustup target add x86_64-pc-windows-gnu' (or: just windows-client-deps)"
     fi
     if command -v x86_64-w64-mingw32-gcc >/dev/null 2>&1; then
       pass "Windows linker" "MinGW cross-linker resolves"
     else
-      fail "Windows linker" "x86_64-w64-mingw32-gcc is missing"
+      fail "Windows linker" "x86_64-w64-mingw32-gcc is missing; run 'just windows-client-deps' (installs gcc-mingw-w64-x86-64)"
+    fi
+    if [ "$PROFILE" = "host" ] || [ "$PROFILE" = "join" ] || [ "$PROFILE" = "all" ]; then
+      local helper_status
+      if helper_status="$(hp_windows_script_preflight "$REPO_DIR/scripts/start-windows-client.ps1" 2>&1)"; then
+        pass "Windows seat owner" "the helper's policy probe completed without starting a client"
+      else
+        fail "Windows seat owner" "$helper_status"
+      fi
     fi
   fi
 
@@ -142,8 +193,9 @@ check_display() {
       pass display "native Windows Bevy client selected; WSLg is bypassed"
       info wslg "Copy Mode does not affect the Windows-native client"
     else
-      fail "Windows interop" "cmd.exe or wslpath is unavailable; cannot launch the Windows client"
+      fail "Windows interop" "cannot start the Windows client: $(hp_windows_interop_reason)"
     fi
+    check_bevy_renderer
     return
   fi
 
@@ -199,13 +251,14 @@ check_display() {
     local renderer
     renderer="$(glxinfo -B 2>/dev/null | sed -n 's/^[[:space:]]*OpenGL renderer string:[[:space:]]*//p' | head -1 || true)"
     case "$renderer" in
-      *llvmpipe*|*softpipe*) warn "graphics coprocessor" "${renderer:-software renderer}; playable but potentially slow" ;;
-      '') warn "graphics coprocessor" "renderer probe failed" ;;
-      *) pass "graphics coprocessor" "$renderer" ;;
+      *llvmpipe*|*softpipe*) warn "graphics coprocessor" "${renderer:-software renderer} (OpenGL); playable but potentially slow" ;;
+      '') warn "graphics coprocessor" "OpenGL renderer probe failed" ;;
+      *) pass "graphics coprocessor" "$renderer (OpenGL)" ;;
     esac
   else
     info "graphics coprocessor" "glxinfo unavailable; Bevy will perform its own adapter selection"
   fi
+  check_bevy_renderer
 
   case "$pulse_server" in
     unix:*)
@@ -225,30 +278,17 @@ check_display() {
   info "extended coprocessors" "QPU/APU/IOPU/vector/physics/math/tensor/neural/crypto suite is not required by this release"
 }
 
+# Check the local relay port for host/all profiles, or validate and probe the
+# local target for join. Record failures in FAILURES; an HTTP response does
+# not establish session admission or game readiness.
 check_network() {
   [ "$PROFILE" = "host" ] || [ "$PROFILE" = "join" ] || [ "$PROFILE" = "all" ] || return
 
   if [ "$PROFILE" = "host" ] || [ "$PROFILE" = "all" ]; then
-    local lan=""
-    lan="${IDAPTIK_DIAG_LAN_ADDRESS:-$(ip -4 route get 1.1.1.1 2>/dev/null | grep -oP 'src \K[0-9.]+' | head -1 || true)}"
-    if [ -z "$lan" ]; then
-      fail reachability "no usable IPv4 route was found; connect the machine to a network before hosting"
-    elif is_wsl; then
-      case "$lan" in
-        172.1[6-9].*|172.2[0-9].*|172.3[01].*)
-          if ! command -v tailscale >/dev/null 2>&1; then
-            fail tailscale "required behind WSL2 NAT but not installed; select Diagnostics → safe repair"
-          elif [ -z "$(tailscale ip -4 2>/dev/null | head -1 || true)" ]; then
-            fail tailscale "installed but not connected/authenticated; run './launcher.sh --repair'"
-          else
-            pass tailscale "connected as $(tailscale ip -4 2>/dev/null | head -1)"
-            pass reachability "WSL2 NAT is bypassed by the active tailnet route"
-          fi
-          ;;
-        *) pass reachability "host address $lan is not a WSL2 NAT address" ;;
-      esac
+    if idaptik_local_port "${IDAPTIK_PORT:-4000}" >/dev/null; then
+      pass reachability "local-only profile uses 127.0.0.1; no external route or Tailscale is required"
     else
-      pass reachability "host has an IPv4 route via $lan"
+      fail "relay port" "IDAPTIK_PORT must be between 1 and 65535"
     fi
   fi
 
@@ -257,17 +297,15 @@ check_network() {
       fail "host target" "no host address was supplied"
       return
     fi
-    local authority host port scheme
-    authority="${TARGET#ws://}"
-    authority="${authority#wss://}"
-    authority="${authority%%/*}"
-    host="${authority%%:*}"
-    if [ "$authority" = "$host" ]; then port="${IDAPTIK_PORT:-4000}"; else port="${authority##*:}"; fi
-    case "$TARGET" in wss://*) scheme=https ;; *) scheme=http ;; esac
-    if command -v curl >/dev/null 2>&1 && curl -fsS --connect-timeout 4 --max-time 6 "$scheme://$host:$port/" >/dev/null 2>&1; then
-      pass "host relay" "$host:$port is answering; the host has reached READY FOR JOINERS"
+    local authority
+    if ! authority="$(idaptik_local_target "$TARGET")"; then
+      fail "host target" "join refused: this test relay is local-only"
+      return
+    fi
+    if command -v curl >/dev/null 2>&1 && curl --noproxy '*' -fsS --connect-timeout 4 --max-time 6 "http://$authority/" >/dev/null 2>&1; then
+      pass "host relay" "$authority answers HTTP; session admission and game readiness are not established by this probe"
     else
-      fail "host relay" "$host:$port is not reachable; wait for the host's green READY FOR JOINERS message"
+      fail "host relay" "$authority is not reachable; wait for the host's READY FOR LOCAL JOINER ONLY message on this computer"
     fi
   fi
 }
@@ -314,46 +352,7 @@ repair() {
       "  Then reopen Debian and run './launcher.sh --doctor'."
   fi
 
-  if is_wsl; then
-    local lan=""
-    lan="${IDAPTIK_DIAG_LAN_ADDRESS:-$(ip -4 route get 1.1.1.1 2>/dev/null | grep -oP 'src \K[0-9.]+' | head -1 || true)}"
-    case "$lan" in
-      172.1[6-9].*|172.2[0-9].*|172.3[01].*)
-        if ! command -v tailscale >/dev/null 2>&1; then
-          if [ -t 0 ]; then
-            local answer installer
-            read -rp 'Tailscale is required to host through WSL2 NAT. Install it from tailscale.com now? [y/N]: ' answer
-            case "$answer" in
-              y|Y|yes|YES)
-                installer="$(mktemp)"
-                if curl -fsSL https://tailscale.com/install.sh -o "$installer" && sudo sh "$installer"; then
-                  pass tailscale "installed from the official Tailscale installer"
-                else
-                  fail tailscale "installation failed; see https://tailscale.com/download/linux"
-                fi
-                rm -f -- "$installer"
-                ;;
-              *) warn tailscale "not installed; hosting remains unavailable behind WSL2 NAT" ;;
-            esac
-          else
-            warn tailscale "not installed; rerun './launcher.sh --repair' interactively to bootstrap it"
-          fi
-        fi
-        if command -v tailscale >/dev/null 2>&1 && [ -z "$(tailscale ip -4 2>/dev/null | head -1 || true)" ]; then
-          if [ -t 0 ]; then
-            info tailscale "starting authentication; follow the URL Tailscale prints"
-            if sudo tailscale up; then
-              pass tailscale "connected as $(tailscale ip -4 2>/dev/null | head -1)"
-            else
-              fail tailscale "could not authenticate/start the tailnet connection"
-            fi
-          else
-            warn tailscale "installed but disconnected; run 'sudo tailscale up'"
-          fi
-        fi
-        ;;
-    esac
-  fi
+  info multiplayer "the test profile is local-only; no network or Tailscale installation is needed"
 
   [ "$FAILURES" -eq 0 ]
 }

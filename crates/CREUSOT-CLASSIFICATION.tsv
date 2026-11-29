@@ -51,6 +51,14 @@ S	crates/idaptik-core/src/scenario/command.rs	typed command stream: the replay i
 S	crates/idaptik-core/src/scenario/event.rs	typed event stream: the replay output
 S	crates/idaptik-kernel/src/trace.rs	the trace clock the run races; off-by-one changes outcomes. PROVED: hand-written DeepModel and PartialEq, and advance() carries the anti-stall contract its own doc comment warns about
 S	crates/idaptik-kernel/src/rng.rs	Mulberry32 PRNG; every stochastic decision in a run descends from it. PROVED: next_u32 discharged panic- and overflow-free for all 2^32 states
+D	crates/idaptik-kernel/src/contrast.rs	WCAG contrast as exact integer arithmetic for the brand gate (crates/idaptik-brand); not determinism, but in the kernel so luminance() and meets() carry functional contracts the proof job discharges -- a wrong verdict would look like a pass
+D	crates/idaptik-brand/src/lib.rs	the brand tokens as a typed model over tokens.json, plus the renderer that writes generated.rs; drift between the three is caught by its own round-trip tests
+D	crates/idaptik-brand/src/canonical.rs	I-JSON/JCS canonicaliser for the one token file; refuses what it cannot render exactly, vectors in its tests
+D	crates/idaptik-brand/src/srgb.rs	the one float step of the contrast rule (sRGB linearisation) scaled to the kernel's integers; tested against the transfer function
+D	crates/idaptik-brand/src/generated.rs	GENERATED constants from tokens.json (declared in .gitattributes); a stale copy fails generated_rs_matches_tokens_json
+D	crates/idaptik-proof-ledger/src/lib.rs	the proof ledger as a typed model over docs/status/proof-ledger.json, plus the renderer that writes PROOF-STATUS.adoc; drift between config/proof-ledger.ncl, the JSON and the page is caught by its own tests
+T	crates/idaptik-brand/tests/legibility.rs	pins the WCAG verdict of every pair the HUD draws, failures included, so the brand book cannot drift from the palette
+T	crates/idaptik-bevy/examples/brand_sheet.rs	draws every colour token and the type ramp with the real frontend; --screenshot renders the brand book's sheets
 L	crates/idaptik-core/src/interp.rs	pose/door interpolation; parity-tested against the Bevy frontend
 L	crates/idaptik-core/src/scenario/common.rs	shared helpers over the scenario types
 L	crates/idaptik-core/src/scenario/outcome.rs	debrief and grading
@@ -140,6 +148,7 @@ P	crates/idaptik-tui/src/net/render.rs	TUI net rendering
 P	crates/idaptik-tui/src/render.rs	TUI rendering
 P	crates/idaptik-tui/src/replay.rs	TUI replay driver
 P	crates/idaptik-tui/src/script.rs	TUI scripted input
+P	crates/idaptik-tui/src/tutorial.rs	TUI mission briefing and cue text
 P	crates/idaptik-bevy/src/art.rs	Bevy art direction for the playable floor; render-only
 P	crates/idaptik-bevy/src/backdrop.rs	Bevy room dressing built from modular pieces; render-only
 P	crates/idaptik-bevy/src/cones.rs	Bevy vision cones as pixel art; render-only
@@ -167,6 +176,7 @@ T	crates/idaptik-bevy/src/main.rs	binary entry point
 T	crates/idaptik-tui/src/main.rs	binary entry point
 T	crates/idaptik-net/src/bin/loopback_seat.rs	binary entry point
 T	crates/idaptik-net/src/bin/netplay.rs	binary entry point
+T	crates/idaptik-core/examples/package-runner.rs	UMS round-trip driver: loads a package, runs it, prints the result; observes the package boundary, defines nothing
 T	crates/idaptik-core/tests/acceptance_endings.rs	test
 T	crates/idaptik-core/tests/acceptance_misdirect_pickpocket.rs	test
 T	crates/idaptik-core/tests/actor_registry.rs	test
@@ -207,6 +217,8 @@ T	crates/idaptik-net/tests/mole_routing.rs	test
 T	crates/idaptik-tui/tests/headless_smoke.rs	test
 T	crates/idaptik-tui/tests/infra_script.rs	test
 T	crates/idaptik-tui/tests/net_smoke.rs	test
+T	crates/idaptik-tui/tests/runtime_smoke.rs	test
+T	crates/idaptik-tui/tests/tutorial.rs	test
 T	crates/idaptik-core/tests/infrastructure.rs	infrastructure simulation acceptance and validation tests
 T	crates/idaptik-evil-weevil/src/agent.rs	bounded adversarial testing agent; proposes test intents only
 T	crates/idaptik-evil-weevil/src/bin/evil_weevil.rs	adversarial testing corpus command-line binary
@@ -228,6 +240,7 @@ T	crates/idaptik-evil-weevil/src/telemetry.rs	adversarial test telemetry event m
 T	crates/idaptik-evil-weevil/src/wire.rs	raw payload fixtures for production wire-decoder tests
 T	crates/idaptik-net/tests/evil_weevil_relay.rs	loopback regression test comparing the offline relay model to Burble
 T	crates/idaptik-evil-weevil/tests/corpus.rs	fixed adversarial corpus acceptance tests
+T	crates/idaptik-evil-weevil/tests/infra_orders.rs	EW-06 observation-premise and source-attribution regressions (issue #191)
 T	crates/idaptik-evil-weevil/tests/regression.rs	adversarial adapter invariant and regression tests
 T	crates/idaptik-bevy/tests/button_activation.rs	UI activation observer tests: pointer and keyboard Activate routed to the card verb and the role buttons
 T	crates/idaptik-net/tests/deployment_contract.rs	boundary and negative cases for the declarative ADR-0015 deployment and state-ownership model; claims no running transport
@@ -247,10 +260,23 @@ B	crates/idaptik-weevil/src/observation.rs	host-to-kernel observation records; t
 D	crates/idaptik-weevil/src/profile.rs	versioned guard profiles: declared parameters and their defaults, no behaviour of their own
 L	crates/idaptik-weevil/src/replay.rs	adapter-side replay and decision-cache identity; a wrong answer diverges quietly, so idaptik-weevil/tests/replay_repro.rs pins it rather than Creusot
 T	crates/idaptik-weevil/src/world.rs	a small deterministic corridor host for headless replay: explicitly not the game, and used only to drive one
+B	crates/idaptik-weevil/src/canonical.rs	RFC 8785 canonical bytes and SHA-256 for documents another process verifies; wire-format safety, held by its JCS vectors and by enaction-validate recomputing the digest
+B	crates/idaptik-weevil/src/epistemic.rs	the enaction-runner-output/1 document the replay driver emits; an interprocess wire contract checked by the Enaction validator and tests/epistemic.rs, not by Creusot
+B	crates/idaptik-weevil/src/mind_trace.rs	the enaction-mind-trace/1 document built from the kernel's ee_mind_trace records; an interprocess wire contract checked by the Enaction validator and tests/mind_trace.rs, not by Creusot
 D	crates/idaptik-weevil/src/error.rs	typed, total error surface over the kernel status codes; no policy of its own
 D	crates/idaptik-weevil/src/lib.rs	crate root: module wiring and documentation
 T	crates/idaptik-weevil/src/bin/weevil_replay.rs	headless replay driver binary
 T	crates/idaptik-weevil/tests/replay_repro.rs	replay reproducibility test over the adapter; observing it would be circular
+T	crates/idaptik-weevil/tests/mind_trace.rs	test of the emitted mind trace and its paired runner output; observing it would be circular
+T	crates/idaptik-weevil/tests/golden.rs	pins the committed Enaction documents to what the built driver writes; observing it would be circular
+T	crates/idaptik-weevil/tests/abi_1_1.rs	test of the ABI 1.1 entrance against the linked kernel; observing it would be circular
+T	crates/idaptik-weevil/tests/abi_1_2.rs	test of the ABI 1.2 model record against the linked kernel; observing it would be circular
+T	crates/idaptik-weevil/tests/models.rs	test of the corridor's knowledge rule against the kernel's model of it; observing it would be circular
+T	crates/idaptik-weevil/tests/model_documents.rs	test of the contacts' own beliefs and the guard's models in the emitted documents; observing it would be circular
+T	crates/idaptik-weevil/tests/model_timelines.rs	test of the guard's model timelines and stale divergence, derived from the contract text; observing it would be circular
+T	crates/idaptik-weevil/tests/epistemic.rs	test of the emitted epistemic document; observing it would be circular
+T	crates/idaptik-weevil/tests/kernel_contract_2.rs	test of the committed runner outputs against Enaction kernel contract 2.0, written from the contract text; observing it would be circular
+T	crates/idaptik-weevil/tests/abi_mirror.rs	ABI mirror test: abi.rs against the generated ee.h, read as text; observing it would be circular
 P	crates/idaptik-bevy/src/guard_weevil.rs	the Bevy half of the kernel integration: turns sim perception into observations and the returned intent into the guard action
 D	crates/idaptik-core/src/scenario/guard_brain.rs	the selectable brain seam: plain enums, contact ids and perception/decision records with no kernel dependency
 L	crates/idaptik-core/src/scenario/secondary_spaces/access.rs	actor access rules over routes: actor mask, clearance against the body box, route state and equipment

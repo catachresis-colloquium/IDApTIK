@@ -68,7 +68,7 @@ The Rust era's stack is being pinned as decisions are made, and each decision is
   (`crates/idaptik-ffi/zig-adapter`, gated by `.github/workflows/abi-conformance.yml`:
   surface lockstep, fixture conformance incl. a planted failing fixture, and
   authority-digest drift rejection per `docs/abi/ABI-AUTHORITY.md`) — remaining
-  work continues in [#103](https://github.com/metadatastician/IDApTIK/issues/103)
+  work continues in [#103](https://github.com/catachresis-colloquium/IDApTIK/issues/103)
   ([ADR-0001](docs/adr/0001-toolchain-and-runtime-management.md)).
 - **Config:** **Nickel** (typed configuration).
 - **Toolchains:** pinned in `mise.toml` + `rust-toolchain.toml`; `just` runs tasks. On a fresh Debian/Ubuntu/WSL2 clone run `./install.sh` (also `just install`): it installs rustup, the pinned Rust, the mise tools and Bevy's system libraries (asks for `sudo`), builds the Bevy frontend, and ends with the runtime doctor. Otherwise provision with `just setup` (or `just bootstrap` for a fast, prebuilt-only bring-up), and check with `just doctor`.
@@ -87,11 +87,24 @@ trouble is covered by
 [`docs/MULTIPLAYER-TROUBLESHOOTING.md`](docs/MULTIPLAYER-TROUBLESHOOTING.md).
 Before launch, the menu and `./launcher.sh --doctor` review the player machine,
 OS/kernel/WSL transport, graphics coprocessor, audio, pinned dependencies,
-Tailscale and reachability. `./launcher.sh --repair` performs safe dependency
-and guided network remediation; `./launcher.sh --flowdiags` opens a friendly
+and the local relay boundary. `./launcher.sh --repair` performs safe dependency
+remediation and explains WSL recovery; `./launcher.sh --flowdiags` opens a friendly
 HTML decision flow, and `./launcher.sh --man` displays the complete manual.
-Hosts invite peers only after the green `READY FOR JOINERS` result; joiners get
-their own build/reachability checklist and green joining result.
+The current test-profile multiplayer is **local-only**: after
+`READY FOR LOCAL JOINER ONLY`, run the printed `--join 127.0.0.1:PORT` command
+in another terminal on this computer, selecting the other role. Each seat
+has its own process, log and readiness record. No internet route or Tailscale
+login is required, and remote targets are refused before connecting. Secure
+remote hosting remains gated on Burble's authenticated admission and exclusive
+seats ([Burble #254](https://github.com/metadatastician/burble/issues/254));
+an HTTP response or passing legacy loopback does not establish those guarantees.
+
+On WSL2, `./launcher.sh --solo --windows-client` builds and runs the native
+Windows client instead of the WSLg one; use it when a WSLg window dies during
+surface/present-mode negotiation. Interop is discovered under
+`/mnt/c/Windows/System32`, so `cmd.exe` need not be on `PATH`. After a solo
+launch the launcher prints the adapter Bevy actually selected and flags a
+software renderer (llvmpipe) instead of reporting a bare success.
 
 ## Layout
 
@@ -104,7 +117,8 @@ crates/idaptik-net      Phoenix Channels client over burble game-session fabric 
 crates/idaptik-evil-weevil  sans-IO deterministic adversarial testing adapter over the multiplayer acceptance rules (ADR-0017)
 crates/idaptik-weevil   thin host adapter over the Evil Weevil native C ABI, plus its headless replay driver
 crates/idaptik-persist  durable session storage — command log, checkpoints, replay-safe resume (redb)
-config/                    Nickel — typed, schema-checked game/network config
+crates/idaptik-brand    brand tokens: tokens.json (I-JSON/JCS) + generated constants, WCAG contrast gate (docs/design/brand/)
+config/                    Nickel — typed, schema-checked game/network config and brand tokens
 docs/adr/                  architecture decision records
 ```
 
