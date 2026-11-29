@@ -8,10 +8,14 @@
 //! vantage is derived from `def` by [`floor_graph`].
 use crate::device::{DeviceKind, SecurityLevel};
 use crate::netsim::addressing::segment_of;
-use crate::netsim::graph::{Actuation, Dependency, GroundedGraph, Node, VantageDef, VantageKind};
+use crate::netsim::graph::{
+    Actuation, Dependency, GroundedGraph, Node, Segment, VantageDef, VantageKind,
+};
+use crate::network::{Range, Zone};
 use crate::scenario::command::PivotTarget;
 use crate::scenario::definition::ScenarioDefinition;
 use crate::scenario::ids::DoorId;
+use crate::scenario::signal::SignalKind;
 use crate::scenario::sim::GhostLobbySim;
 use std::net::Ipv4Addr;
 
@@ -72,6 +76,19 @@ pub const MAX_DOORS_PER_ROOM: usize = MAX_HOST_OCTET - DOOR_HOST_BASE;
 
 /// Host octet of the robot vacuum within its subnet.
 const VACUUM_HOST: usize = 40;
+
+/// Sensors on the security segment, after the cameras' range.
+const SENSOR_HOST_BASE: usize = 200;
+
+/// Lift controllers' host numbers on their room's segment.
+const LIFT_HOST_BASE: usize = 60;
+
+/// The building management segment every room's automation hangs off.
+const BMS_SEGMENT: &str = "bms";
+
+/// The third octet of the first derived room segment (the authored ones run
+/// `10.20.10.` to `10.20.14.`).
+const FIRST_DERIVED_SUBNET: usize = 15;
 
 /// Host octet an `Inside` agent enters their room's automation subnet on.
 const INSIDE_ENTRY_HOST: usize = 2;
@@ -176,6 +193,11 @@ pub fn pump_node_id(zone_id: &str) -> String {
     format!("pump-{zone_id}")
 }
 
+/// A lift controller's node id.
+pub fn lift_node_id(lift_id: &str) -> String {
+    format!("lift-{lift_id}")
+}
+
 /// Deserialise the authored backbone.
 fn authored() -> GroundedGraph {
     serde_json::from_str(GHOST_LOBBY_FLOOR_JSON).expect("embedded ghost_lobby_floor.json is valid")
@@ -189,6 +211,30 @@ fn authored() -> GroundedGraph {
 pub fn floor_graph(def: &ScenarioDefinition) -> GroundedGraph {
     let mut graph = authored();
     let mut nodes: Vec<Node> = Vec::new();
+
+    // A room the authored backbone does not know (a generated building's
+    // landing, say) gets an automation segment of its own, laid out like the
+    // authored ones and reachable from the building management segment. The
+    // canonical floor's rooms are all authored, so its graph is unchanged.
+    let mut next_subnet = FIRST_DERIVED_SUBNET;
+    for room in &def.rooms {
+        let id = room_segment_id(room.id.as_str());
+        if graph.segment(&id).is_some() {
+            continue;
+        }
+        graph.segments.push(Segment {
+            id: id.clone(),
+            range: Range::LocalLan,
+            category: Zone::Iot,
+            subnet: format!("10.20.{next_subnet}."),
+            can_access: vec![BMS_SEGMENT.into()],
+            location: Some(room.id.as_str().to_owned()),
+        });
+        next_subnet += 1;
+        if let Some(bms) = graph.segments.iter_mut().find(|s| s.id == BMS_SEGMENT) {
+            bms.can_access.push(id);
+        }
+    }
 
     // A door belongs to the room its x falls in, judged exactly as the simulation
     // judges it, and is addressed by its rank among that room's doors, so two
@@ -302,6 +348,55 @@ pub fn floor_graph(def: &ScenarioDefinition) -> GroundedGraph {
                 ));
             }
         }
+    }
+    // Sensors belong to the security installation: wired back to the security
+    // segment like the cameras, whatever room they watch.
+    if let (Some(net), Some(segment)) = (&def.signal, graph.segment(CAMERA_SEGMENT)) {
+        let subnet = segment.subnet.clone();
+        let sensors = net.devices.iter().filter(|d| d.kind == SignalKind::Sensor);
+        for (k, d) in sensors.enumerate() {
+            let (Some(node), Some(ip)) = (&d.node, host_ip(&subnet, SENSOR_HOST_BASE + k)) else {
+                continue;
+            };
+            nodes.push(Node {
+                id: node.clone(),
+                name: format!("{} SENSOR", d.label.to_uppercase()),
+                ip,
+                segment: CAMERA_SEGMENT.into(),
+                kind: DeviceKind::Sensor,
+                security: SecurityLevel::Weak,
+                actuation: None,
+                deps: vec![Dependency {
+                    on: FEED_NODE_ID.into(),
+                }],
+            });
+        }
+    }
+    // A lift's controller sits on the automation segment of the room its
+    // bottom stop opens into: call it from there.
+    for (i, lift) in def.lifts.iter().enumerate() {
+        let Some(stop) = lift.stops.first() else {
+            continue;
+        };
+        let index = GhostLobbySim::room_index_at(def, stop.x);
+        let Some(room) = def.rooms.get(index) else {
+            continue;
+        };
+        let segment_id = room_segment_id(room.id.as_str());
+        let Some(segment) = graph.segment(&segment_id) else {
+            continue;
+        };
+        let Some(ip) = host_ip(&segment.subnet, LIFT_HOST_BASE + i) else {
+            continue;
+        };
+        nodes.push(fixture(
+            lift_node_id(&lift.id),
+            format!("{} CONTROLLER", lift.label.to_uppercase()),
+            ip,
+            segment_id,
+            DeviceKind::Elevator,
+            Actuation::CallElevator,
+        ));
     }
     graph.nodes.extend(nodes);
 

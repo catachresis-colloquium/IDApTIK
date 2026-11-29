@@ -185,7 +185,11 @@ impl GhostLobbySim {
             dist: self.actor.stats.invest_dist,
             threshold: self.actor.stats.invest_noise,
         };
-        infra::observations(&self.def, &self.state, at_x, hearing, &self.extra_noise())
+        let mut obs =
+            infra::observations(&self.def, &self.state, at_x, hearing, &self.extra_noise());
+        // Storeys neither see nor hear each other (always true without them).
+        obs.retain(|o| self.same_storey(at_x, o.x));
+        obs
     }
 
     /// Noise the hosted companion is making that the infrastructure layer
@@ -233,6 +237,9 @@ impl GhostLobbySim {
     /// Sources less than 15 world units away are ignored. The strongest
     /// eligible observation wins, with the first winning ties.
     pub(crate) fn infra_investigation_target(&self) -> Option<f64> {
+        if self.state.billy.riding.is_some() {
+            return None;
+        }
         let obs = self.actor_observations(self.state.billy.x);
         let mut best: Option<&Observation> = None;
         for o in obs.iter().filter(|o| {
@@ -273,7 +280,9 @@ impl GhostLobbySim {
         if self.def.infra.is_none() && self.def.mole.is_none() {
             return;
         }
-        if self.state.billy.mode == crate::scenario::common::BillyMode::Offsite {
+        if self.state.billy.mode == crate::scenario::common::BillyMode::Offsite
+            || self.state.billy.riding.is_some()
+        {
             return;
         }
         let obs = self.actor_observations(self.state.billy.x);

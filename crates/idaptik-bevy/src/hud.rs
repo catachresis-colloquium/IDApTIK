@@ -267,8 +267,9 @@ pub fn update_status_text(sim: Res<SimState>, mut text: Query<&mut Text, With<St
         ""
     };
     text.0 = format!(
-        "Envelope 001 — Ghost Lobby   phase {:?}   {:02}:{:02}   Billy: {:?}   seed {:08X}{}\n\
+        "{}   phase {:?}   {:02}:{:02}   Billy: {:?}   seed {:08X}{}\n\
          uplink: vantage {:?}   pivot depth {}   nodes reachable {}",
+        sim.sim.definition().name,
         s.phase,
         secs / 60,
         secs % 60,

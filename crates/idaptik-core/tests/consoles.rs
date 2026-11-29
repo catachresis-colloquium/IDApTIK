@@ -229,3 +229,172 @@ fn walking_to_the_office_pc_sitting_down_and_standing_up_again() {
     }
     assert!(sim.state().player.x > x);
 }
+
+// --- camera feeds ------------------------------------------------------------
+
+fn feed(by: Seat, camera: Option<u16>) -> Command {
+    Command::Feed { by, camera }
+}
+
+fn on_the_bridge() -> (GhostLobbySim, Buttons) {
+    let mut sim = wired();
+    let mut held = Buttons::default();
+    tick(
+        &mut sim,
+        &mut held,
+        &[Command::Pivot {
+            target: PivotTarget::Bridge,
+        }],
+    );
+    (sim, held)
+}
+
+#[test]
+fn a_feed_out_of_reach_is_refused() {
+    use idaptik_core::scenario::console::FeedDeny;
+    let mut sim = wired();
+    let mut held = Buttons::default();
+    let events = tick(&mut sim, &mut held, &[feed(Seat::Hacker, Some(0))]);
+    assert!(
+        events.contains(&Event::FeedDenied {
+            by: Seat::Hacker,
+            why: FeedDeny::OutOfReach
+        }),
+        "{events:?}"
+    );
+    assert!(deck(&sim).feed.is_none());
+}
+
+#[test]
+fn a_tapped_feed_shows_on_the_deck_and_drains_bandwidth() {
+    use idaptik_core::scenario::console::FeedSignal;
+    let (mut sim, mut held) = on_the_bridge();
+    let events = tick(&mut sim, &mut held, &[feed(Seat::Hacker, Some(1))]);
+    assert!(events.contains(&Event::FeedOpened {
+        by: Seat::Hacker,
+        camera: 1
+    }));
+    let view = deck(&sim).feed.expect("the feed is on the deck");
+    assert_eq!(view.camera, 1);
+    assert_eq!(view.room.as_str(), "office");
+    assert_eq!(view.signal, FeedSignal::Live);
+    assert!(view.lo < view.hi);
+
+    // Watching costs more than the link makes back.
+    let before = sim.state().bandwidth;
+    for _ in 0..120 {
+        tick(&mut sim, &mut held, &[]);
+    }
+    assert!(sim.state().bandwidth < before, "the feed drains the link");
+
+    // Closing it stops the drain and clears the window.
+    let events = tick(&mut sim, &mut held, &[feed(Seat::Hacker, None)]);
+    assert!(events.iter().any(|e| matches!(e, Event::FeedClosed { .. })));
+    assert!(deck(&sim).feed.is_none());
+}
+
+#[test]
+fn a_feed_closes_itself_when_the_bandwidth_runs_out() {
+    use idaptik_core::scenario::console::FeedEnd;
+    let (mut sim, mut held) = on_the_bridge();
+    tick(&mut sim, &mut held, &[feed(Seat::Hacker, Some(0))]);
+    let mut closed = None;
+    for _ in 0..(60 * 120) {
+        let events = tick(&mut sim, &mut held, &[]);
+        if let Some(Event::FeedClosed { why, .. }) = events
+            .iter()
+            .find(|e| matches!(e, Event::FeedClosed { .. }))
+        {
+            closed = Some(*why);
+            break;
+        }
+    }
+    assert_eq!(closed, Some(FeedEnd::NoBandwidth));
+    assert!(sim.state().feeds.is_empty());
+}
+
+#[test]
+fn opening_another_feed_closes_the_first() {
+    let (mut sim, mut held) = on_the_bridge();
+    tick(&mut sim, &mut held, &[feed(Seat::Hacker, Some(0))]);
+    let events = tick(&mut sim, &mut held, &[feed(Seat::Hacker, Some(1))]);
+    assert!(
+        events
+            .iter()
+            .any(|e| matches!(e, Event::FeedClosed { camera: 0, .. }))
+    );
+    assert_eq!(sim.state().feeds.of(Seat::Hacker), Some(1));
+}
+
+#[test]
+fn the_office_pc_cannot_show_feeds() {
+    use idaptik_core::scenario::console::FeedDeny;
+    let mut sim = wired();
+    let mut held = Buttons::default();
+    // Not at any console.
+    let events = tick(&mut sim, &mut held, &[feed(Seat::Infiltrator, Some(0))]);
+    assert!(events.contains(&Event::FeedDenied {
+        by: Seat::Infiltrator,
+        why: FeedDeny::NoScreen
+    }));
+}
+
+// --- what the deck shows of the security installation -------------------------
+
+#[test]
+fn the_deck_lists_the_hidden_sensors_once_it_reaches_security() {
+    let mut sim = GhostLobbySim::new(
+        idaptik_core::scenario::rooftop::ghost_lobby_rooftop(),
+        RunConfig::standard(),
+        123456,
+    )
+    .expect("valid");
+    let mut held = Buttons::default();
+    assert!(
+        deck(&sim)
+            .devices
+            .iter()
+            .all(|d| d.kind != ScreenKind::Sensor),
+        "cold from the van"
+    );
+    tick(
+        &mut sim,
+        &mut held,
+        &[Command::Pivot {
+            target: PivotTarget::Bridge,
+        }],
+    );
+    let view = deck(&sim);
+    let sensors: Vec<_> = view
+        .devices
+        .iter()
+        .filter(|d| d.kind == ScreenKind::Sensor)
+        .collect();
+    assert_eq!(sensors.len(), 3, "{sensors:?}");
+    for s in &sensors {
+        assert!(s.hidden, "{} has no panel", s.node);
+        assert!(s.status == "CLEAR" || s.status == "OCCUPIED");
+    }
+    // Ordinary fixtures have panels.
+    assert!(
+        view.devices
+            .iter()
+            .filter(|d| d.kind == ScreenKind::Door)
+            .all(|d| !d.hidden)
+    );
+}
+
+#[test]
+fn every_device_kind_says_what_it_does_in_one_line() {
+    use idaptik_core::scenario::signal::SignalKind;
+    for k in [
+        SignalKind::Door,
+        SignalKind::Light,
+        SignalKind::Vacuum,
+        SignalKind::Camera,
+        SignalKind::Sensor,
+    ] {
+        let s = k.summary();
+        assert!(!s.is_empty() && !s.contains('\n'), "{k:?}");
+    }
+}

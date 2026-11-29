@@ -27,6 +27,7 @@ pub mod backdrop;
 pub mod cones;
 pub mod deck;
 pub mod driver;
+pub mod feed;
 pub mod fonts;
 #[cfg(feature = "weevil")]
 pub mod guard_weevil;
@@ -40,6 +41,7 @@ pub mod scene;
 pub mod screen;
 pub mod seats;
 pub mod sprites;
+pub mod storeys;
 pub mod wiring;
 
 use bevy::prelude::*;
@@ -71,6 +73,7 @@ impl Plugin for FrontendRenderPlugin {
                 Update,
                 (
                     scene::sync_doors,
+                    scene::sync_lifts,
                     scene::sync_player,
                     scene::follow_camera.after(scene::sync_player),
                     scene::sync_billy,
@@ -123,9 +126,16 @@ impl Plugin for FrontendPlugin {
                 Startup,
                 (
                     wiring::setup_wiring,
+                    feed::setup_feed,
                     screen::setup_deck_glass,
                     deck::setup_deck,
                 ),
+            )
+            .add_systems(
+                Update,
+                restart_frontend
+                    .before(screen::screen_keys)
+                    .before(seats::layout_seats),
             )
             .add_systems(
                 Update,
@@ -134,6 +144,7 @@ impl Plugin for FrontendPlugin {
                     wiring::wiring_keys,
                     wiring::wiring_mouse,
                     screen::deck_click,
+                    feed::feed_keys,
                     wiring::sync_wiring,
                     wiring::draw_wiring,
                     screen::screen_text,
@@ -149,7 +160,7 @@ impl Plugin for FrontendPlugin {
             // while the divider moves.
             .add_systems(
                 Update,
-                deck::update_deck
+                (deck::update_deck, feed::update_feed)
                     .after(seats::layout_seats)
                     .run_if(in_state(net_view::AppMode::GhostLobby)),
             )
@@ -183,5 +194,40 @@ impl Plugin for FrontendPlugin {
                 OnExit(net_view::AppMode::NetView),
                 (net_view::show_ghost_lobby_ui, net_view::teardown_net_view),
             );
+    }
+}
+
+/// A restart is a fresh start for the frontend too: everything local play
+/// keeps per run — the seats' screens (the hacker's deck among them), the
+/// wiring overlay, the deck's selection, the split and Net View — goes back
+/// to how the game starts, exactly as if it had just been launched. The
+/// cameras snap back in `scene::follow_camera`.
+///
+/// Without this the deck stayed up across a restart, but the restarted sim
+/// had dropped the hacker's bridge login, so the wiring the deck shows had
+/// nothing to reach until the deck was closed and opened again.
+#[allow(clippy::too_many_arguments)]
+pub fn restart_frontend(
+    sim: Res<driver::SimState>,
+    mode: Res<State<net_view::AppMode>>,
+    mut next_mode: ResMut<NextState<net_view::AppMode>>,
+    mut screen: ResMut<screen::Screen>,
+    mut wiring: ResMut<wiring::Wiring>,
+    mut selection: ResMut<screen::DeckSelection>,
+    mut drag: ResMut<net_view::NetViewDrag>,
+    mut seats: ResMut<seats::Seats>,
+    mut seen: Local<u32>,
+) {
+    if sim.restarts == *seen {
+        return;
+    }
+    *seen = sim.restarts;
+    *screen = screen::Screen::default();
+    *wiring = wiring::Wiring::default();
+    *selection = screen::DeckSelection::default();
+    *drag = net_view::NetViewDrag::default();
+    *seats = seats::Seats::new();
+    if *mode.get() != net_view::AppMode::GhostLobby {
+        next_mode.set(net_view::AppMode::GhostLobby);
     }
 }

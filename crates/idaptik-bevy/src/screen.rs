@@ -57,7 +57,7 @@ pub trait Place {
 
 impl Place for SceneMap {
     fn place(&self, x: f64, y: f64) -> Vec2 {
-        self.point(x, y)
+        self.at(x, y)
     }
 }
 
@@ -68,6 +68,8 @@ pub struct ScreenMap {
     width: f64,
     floor: f64,
     at: Vec2,
+    /// The building's storeys, stacked as the scene stacks them.
+    bands: crate::storeys::Bands,
 }
 
 impl ScreenMap {
@@ -76,17 +78,45 @@ impl ScreenMap {
             width,
             floor,
             at: screen_at(seat),
+            bands: crate::storeys::Bands::default(),
         }
     }
-}
 
-impl Place for ScreenMap {
-    fn place(&self, x: f64, y: f64) -> Vec2 {
+    /// The schematic of a definition, its storeys stacked.
+    pub fn of(def: &idaptik_core::scenario::definition::ScenarioDefinition, seat: Seat) -> Self {
+        let bands = crate::storeys::Bands::of(def);
+        Self {
+            bands,
+            ..Self::new(bands.width(), def.world.floor, seat)
+        }
+    }
+
+    /// A canvas point along the drawn row, for the schematic's own furniture
+    /// (bezel, title) laid out by the drawn width.
+    pub fn flat(&self, x: f64, y: f64) -> Vec2 {
         self.at
             + Vec2::new(
                 (x - self.width * 0.5) as f32 * SCREEN_SCALE,
                 (self.floor - y) as f32 * SCREEN_SCALE - 110.0,
             )
+    }
+
+    /// The drawn width of the building.
+    pub fn width(&self) -> f64 {
+        self.width
+    }
+
+    /// How far (canvas units) the top storey is raised over the bottom.
+    pub fn top_rise(&self) -> f64 {
+        f64::from(self.bands.spans().map(|s| s.2).fold(0.0, f32::max))
+    }
+}
+
+impl Place for ScreenMap {
+    /// A world point on the schematic, on its storey's row.
+    fn place(&self, x: f64, y: f64) -> Vec2 {
+        let (x, rise) = self.bands.at(x);
+        self.flat(x, y - f64::from(rise))
     }
 }
 
@@ -249,7 +279,7 @@ pub fn screen_text(
 
 fn spawn_view_text(commands: &mut Commands, sim: &SimState, view: &ScreenView) {
     let def = sim.sim.definition();
-    let m = ScreenMap::new(def.world.width, def.world.floor, view.seat);
+    let m = ScreenMap::of(def, view.seat);
     let floor = def.world.floor;
     let text = |s: String, size: f32, color: Color, at: Vec2| {
         (
@@ -271,7 +301,7 @@ fn spawn_view_text(commands: &mut Commands, sim: &SimState, view: &ScreenView) {
         ),
         20.0,
         palette::PHOSPHOR,
-        m.place(def.world.width * 0.5, CEILING_Y - 150.0),
+        m.flat(m.width() * 0.5, CEILING_Y - 150.0 - m.top_rise()),
     ));
     let help = match (view.seat, view.devices.iter().any(|d| d.actionable)) {
         (Seat::Hacker, true) => "click a device for its card   C wiring   H close the deck",
@@ -284,7 +314,7 @@ fn spawn_view_text(commands: &mut Commands, sim: &SimState, view: &ScreenView) {
         help.to_owned(),
         15.0,
         dim,
-        m.place(def.world.width * 0.5, floor + 70.0),
+        m.flat(m.width() * 0.5, floor + 70.0),
     ));
     for room in &view.rooms {
         commands.spawn(text(
@@ -301,8 +331,11 @@ fn spawn_view_text(commands: &mut Commands, sim: &SimState, view: &ScreenView) {
         } else {
             color
         };
+        // A hidden device has no panel on the floor: say so, it is why only
+        // the network can work it.
+        let hidden = if d.hidden { " · HIDDEN" } else { "" };
         commands.spawn(text(
-            format!("{}\n{}", d.node, d.status),
+            format!("{}\n{}{hidden}", d.node, d.status),
             12.0,
             c,
             m.place(d.x, y) + Vec2::new(0.0, -20.0),
@@ -328,9 +361,11 @@ fn spawn_view_text(commands: &mut Commands, sim: &SimState, view: &ScreenView) {
 pub fn device_row(kind: ScreenKind, floor: f64) -> (f64, Color) {
     match kind {
         ScreenKind::Camera => (CEILING_Y + 30.0, palette::PHOSPHOR),
+        ScreenKind::Sensor => (CEILING_Y + 60.0, palette::PHOSPHOR),
         ScreenKind::Light => (CEILING_Y + 90.0, palette::PHOSPHOR),
         ScreenKind::Door => (floor - 60.0, palette::PHOSPHOR),
         ScreenKind::Vacuum => (floor - 12.0, palette::PHOSPHOR),
+        ScreenKind::Lift => (floor - 100.0, palette::PHOSPHOR),
     }
 }
 
@@ -363,13 +398,13 @@ fn draw_view(
     t: f32,
 ) {
     let def = sim.sim.definition();
-    let m = ScreenMap::new(def.world.width, def.world.floor, view.seat);
+    let m = ScreenMap::of(def, view.seat);
     let floor = def.world.floor;
     let ph = palette::PHOSPHOR;
 
     // The bezel.
-    let a = m.place(-60.0, CEILING_Y - 190.0);
-    let b = m.place(def.world.width + 60.0, floor + 100.0);
+    let a = m.flat(-60.0, CEILING_Y - 190.0 - m.top_rise());
+    let b = m.flat(m.width() + 60.0, floor + 100.0);
     gizmos.rect_2d((a + b) * 0.5, (b - a).abs(), ph.with_alpha(0.35));
 
     for room in &view.rooms {
@@ -382,7 +417,11 @@ fn draw_view(
         let at = m.place(d.x, y);
         let c = if d.status == "LOCKED" || d.status == "NO POWER" {
             palette::ALARM
-        } else if d.status.starts_with("OFF") || d.status == "SHUT" || d.status == "DOCKED" {
+        } else if d.status.starts_with("OFF")
+            || d.status == "SHUT"
+            || d.status == "DOCKED"
+            || d.status == "CLEAR"
+        {
             color.with_alpha(0.5)
         } else {
             color
@@ -392,8 +431,13 @@ fn draw_view(
             || d.status == "RUNNING"
             || d.status == "LIVE"
             || d.status == "ON"
+            || d.status == "OCCUPIED"
         {
             gizmos.rect_2d(at, Vec2::splat(5.0), c);
+        }
+        if d.hidden {
+            // Cased: a faint second frame round a device with no panel.
+            gizmos.rect_2d(at, Vec2::splat(16.0), c.with_alpha(0.35));
         }
         if selected == Some(d.node.as_str()) {
             // A slow pulse, bone-white: the device the card is about.
@@ -482,7 +526,7 @@ pub fn deck_click(
         return;
     };
     let def = sim.sim.definition();
-    let m = ScreenMap::new(def.world.width, def.world.floor, Seat::Hacker);
+    let m = ScreenMap::of(def, Seat::Hacker);
     selection.0 = device_at(&view, &m, def.world.floor, at).map(|d| d.node.clone());
 }
 

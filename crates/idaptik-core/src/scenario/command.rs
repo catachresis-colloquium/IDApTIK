@@ -8,7 +8,7 @@
 
 use crate::scenario::common::{ExtractMethod, FailReason};
 use crate::scenario::power::sim::PowerOp;
-use crate::scenario::signal::sim::SignalOp;
+use crate::scenario::signal::sim::{Seat, SignalOp};
 use crate::scenario::tuning::{ActionKind, DifficultyId};
 use serde::{Deserialize, Serialize};
 
@@ -175,6 +175,10 @@ pub enum Command {
     /// switch a device, or ask why one is off. `op` says which, and the sim
     /// checks that seat can touch what it names.
     Power { op: PowerOp },
+    /// Immediate: open camera `camera`'s feed on the screen `by` is at, or
+    /// close the feed `by` has open (`None`). One feed per seat; opening
+    /// another closes the first.
+    Feed { by: Seat, camera: Option<u16> },
     /// Immediate test hook: force the crisis phase.
     ForceCrisis,
     /// Immediate test hook: force an extraction.
@@ -218,6 +222,7 @@ pub fn fold(cmds: &[Command], held: &mut Buttons) -> TickInput {
             | Command::Signal { .. }
             | Command::Mole { .. }
             | Command::Power { .. }
+            | Command::Feed { .. }
             | Command::ForceCrisis
             | Command::ForceExtract { .. }
             | Command::ForceFail { .. }

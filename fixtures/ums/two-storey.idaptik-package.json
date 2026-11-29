@@ -1,0 +1,688 @@
+{
+  "actors": [
+    {
+      "id": "billy",
+      "role": "security",
+      "runtime_binding": "billy"
+    },
+    {
+      "id": "night-cleaner",
+      "role": "non_security",
+      "runtime_binding": null
+    }
+  ],
+  "commands": [
+    {
+      "command": {
+        "cmd": "Pivot",
+        "target": "Bridge"
+      },
+      "tick": 0
+    },
+    {
+      "command": {
+        "cmd": "Uplink",
+        "kind": "Camera"
+      },
+      "tick": 2
+    }
+  ],
+  "compatibility": {
+    "game": "idaptik",
+    "game_version": "0.1.0",
+    "profile": "idaptik",
+    "profile_version": "1.0.0"
+  },
+  "contract": {
+    "id": "dev.metadatastician.idaptik.package",
+    "version": "1.1.0"
+  },
+  "format": "idaptik-package/v1",
+  "guarantees": {
+    "deterministic": true,
+    "required_events": [
+      "PivotOpened",
+      "UplinkAction",
+      "CameraPinged"
+    ],
+    "snapshot_format": "idaptik-ghost-lobby-runtime-v3"
+  },
+  "run_ticks": 8,
+  "scenario": {
+    "actions": {
+      "Camera": {
+        "alert_gain": 2.4,
+        "cooldown": 4.2,
+        "cost": 18.0
+      },
+      "Door": {
+        "alert_gain": 3.2,
+        "cooldown": 1.0,
+        "cost": 17.0
+      },
+      "Lights": {
+        "alert_gain": 8.5,
+        "cooldown": 5.0,
+        "cost": 15.0
+      },
+      "Vacuum": {
+        "alert_gain": 4.2,
+        "cooldown": 8.0,
+        "cost": 25.0
+      }
+    },
+    "billy": {
+      "h": 64.0,
+      "spawn_x": -90.0,
+      "spawn_y": 521.0,
+      "w": 36.0
+    },
+    "cameras": [
+      {
+        "id": "cam-hall",
+        "phase": 0.2,
+        "range": [
+          292.0,
+          495.0
+        ],
+        "room": "hall",
+        "stale": false,
+        "x": 330.0
+      },
+      {
+        "id": "cam-lobby",
+        "phase": 2.6,
+        "range": [
+          532.0,
+          684.0
+        ],
+        "room": "lobby",
+        "stale": false,
+        "x": 546.0
+      },
+      {
+        "id": "cam-office",
+        "phase": 5.5,
+        "range": [
+          1342.0,
+          1579.0
+        ],
+        "room": "office",
+        "stale": false,
+        "x": 1380.0
+      },
+      {
+        "id": "cam-laundry",
+        "phase": 3.9,
+        "range": [
+          1631.0,
+          1811.0
+        ],
+        "room": "laundry",
+        "stale": false,
+        "x": 1651.0
+      }
+    ],
+    "difficulty": {
+      "Operator": {
+        "alert_gain": 1.2,
+        "arrival": [
+          15.0,
+          21.0
+        ],
+        "badge_delay": 1.02,
+        "bandwidth_regen": 4.5,
+        "billy_sight": 280.0,
+        "billy_speed": 106.0,
+        "camera_lock": 0.58,
+        "label": "OPERATOR",
+        "player_speed": 162.0,
+        "rescue": false,
+        "score_mult": 1.25,
+        "sprint": 235.0,
+        "support_limit": 3.8,
+        "trace_threshold": 400,
+        "usb_timer": 8.5
+      },
+      "Standard": {
+        "alert_gain": 1.0,
+        "arrival": [
+          19.0,
+          26.0
+        ],
+        "badge_delay": 1.32,
+        "bandwidth_regen": 6.1,
+        "billy_sight": 245.0,
+        "billy_speed": 91.0,
+        "camera_lock": 0.78,
+        "label": "STANDARD",
+        "player_speed": 166.0,
+        "rescue": true,
+        "score_mult": 1.0,
+        "sprint": 242.0,
+        "support_limit": 5.2,
+        "trace_threshold": 600,
+        "usb_timer": 11.0
+      },
+      "Story": {
+        "alert_gain": 0.78,
+        "arrival": [
+          24.0,
+          31.0
+        ],
+        "badge_delay": 1.65,
+        "bandwidth_regen": 8.0,
+        "billy_sight": 210.0,
+        "billy_speed": 77.0,
+        "camera_lock": 1.05,
+        "label": "STORY",
+        "player_speed": 172.0,
+        "rescue": true,
+        "score_mult": 0.85,
+        "sprint": 250.0,
+        "support_limit": 7.2,
+        "trace_threshold": 900,
+        "usb_timer": 14.0
+      }
+    },
+    "doors": [
+      {
+        "id": "D1",
+        "label": "KITCHEN/HALL",
+        "x": 270.0
+      },
+      {
+        "id": "D2",
+        "label": "HALL/LOBBY",
+        "x": 510.0
+      },
+      {
+        "id": "D3",
+        "label": "SERVICE EXIT",
+        "x": 702.0
+      },
+      {
+        "id": "D4",
+        "label": "OFFICE/LAUNDRY",
+        "x": 1608.0
+      },
+      {
+        "id": "D5",
+        "label": "LAUNDRY/LANDING",
+        "x": 1839.0
+      }
+    ],
+    "floor_id": 0,
+    "format": "idaptik-ghost-lobby-v2",
+    "hide_spots": [
+      {
+        "id": "counter",
+        "label": "prep counter shadow",
+        "radius": 58.0,
+        "room": "kitchen",
+        "x": 205.0
+      },
+      {
+        "id": "copier",
+        "label": "copier recess",
+        "radius": 50.0,
+        "room": "hall",
+        "x": 404.0
+      },
+      {
+        "id": "crate",
+        "label": "delivery crate",
+        "radius": 50.0,
+        "room": "exit",
+        "x": 835.0
+      },
+      {
+        "id": "desk",
+        "label": "office desk",
+        "radius": 62.0,
+        "room": "office",
+        "x": 1491.0
+      },
+      {
+        "id": "wardrobe",
+        "label": "wardrobe",
+        "radius": 58.0,
+        "room": "laundry",
+        "x": 1688.0
+      },
+      {
+        "id": "planter",
+        "label": "lobby planter",
+        "radius": 44.0,
+        "room": "lobby",
+        "x": 550.0
+      }
+    ],
+    "lifts": [
+      {
+        "id": "main",
+        "label": "Lift",
+        "start": 1,
+        "stops": [
+          {
+            "storey": "ground",
+            "x": 627.0
+          },
+          {
+            "storey": "first",
+            "x": 1932.0
+          }
+        ],
+        "travel_time": 3.9
+      }
+    ],
+    "name": "Envelope 002 — Two Storeys",
+    "objectives": [
+      {
+        "id": "note",
+        "kind": "Note",
+        "label": "Secure the contact note",
+        "room": "kitchen"
+      },
+      {
+        "id": "misdirect",
+        "kind": "Misdirect",
+        "label": "Convince Billy it was the drive",
+        "room": "office"
+      },
+      {
+        "id": "exit",
+        "kind": "Exit",
+        "label": "Reach the service exit or laundry chute",
+        "room": "exit"
+      }
+    ],
+    "player": {
+      "h": 54.0,
+      "spawn_x": 72.0,
+      "spawn_y": 531.0,
+      "w": 28.0
+    },
+    "props": {
+      "chute": {
+        "x": 1740.0,
+        "y": 495.0
+      },
+      "note": {
+        "x": 92.0,
+        "y": 539.0
+      },
+      "usb": {
+        "x": 1437.0,
+        "y": 569.0
+      },
+      "vacuum": {
+        "x": 1407.0,
+        "y": 568.0
+      }
+    },
+    "rooms": [
+      {
+        "id": "kitchen",
+        "lit": false,
+        "name": "KITCHEN / BREAK ROOM",
+        "ping_support_bonus": 0.0,
+        "sight_multiplier": 1.0,
+        "support": 1.0,
+        "w": 250.0,
+        "x": 20.0
+      },
+      {
+        "id": "hall",
+        "lit": false,
+        "name": "HALLWAY",
+        "ping_support_bonus": 0.16,
+        "sight_multiplier": 1.0,
+        "support": 0.84,
+        "w": 240.0,
+        "x": 270.0
+      },
+      {
+        "id": "lobby",
+        "lit": false,
+        "name": "LIFT LOBBY",
+        "ping_support_bonus": 0.1,
+        "sight_multiplier": 1.0,
+        "support": 0.78,
+        "w": 192.0,
+        "x": 510.0
+      },
+      {
+        "id": "exit",
+        "lit": false,
+        "name": "SERVICE EXIT",
+        "ping_support_bonus": 0.12,
+        "sight_multiplier": 1.0,
+        "support": 0.69,
+        "w": 223.0,
+        "x": 702.0
+      },
+      {
+        "id": "office",
+        "lit": true,
+        "name": "LIT OFFICE / USB TRAP",
+        "ping_support_bonus": 0.3,
+        "sight_multiplier": 1.15,
+        "support": 0.34,
+        "w": 283.0,
+        "x": 1325.0
+      },
+      {
+        "id": "laundry",
+        "lit": false,
+        "name": "LAUNDRY / WARDROBE",
+        "ping_support_bonus": 0.05,
+        "sight_multiplier": 1.0,
+        "support": 0.5,
+        "w": 231.0,
+        "x": 1608.0
+      },
+      {
+        "id": "landing",
+        "lit": false,
+        "name": "FIRST-FLOOR LANDING",
+        "ping_support_bonus": 0.1,
+        "sight_multiplier": 1.0,
+        "support": 0.6,
+        "w": 204.0,
+        "x": 1839.0
+      }
+    ],
+    "scenario_id": "envelope-002-two-storey",
+    "scoring": {
+      "alert_k": 2.7,
+      "base": 700.0,
+      "boss": -140.0,
+      "cam_each": -65.0,
+      "chute": 110.0,
+      "fail_act": 28.0,
+      "fail_alert_k": 2.0,
+      "fail_base": 120.0,
+      "fail_note": 420.0,
+      "fail_usb": 180.0,
+      "grades": {
+        "a": 1450.0,
+        "b": 1050.0,
+        "c": 700.0,
+        "fail_c": 500.0,
+        "s": 1850.0
+      },
+      "iso_ok": 100.0,
+      "iso_snap": -90.0,
+      "iso_snap_frac": 0.55,
+      "misdir": 330.0,
+      "misdir_leak": -180.0,
+      "noboss": 150.0,
+      "nocam": 120.0,
+      "note": 650.0,
+      "note_lost": -260.0,
+      "note_none": -80.0,
+      "rescue": -80.0,
+      "time_base": 220.0,
+      "time_k": 1.7,
+      "usbtrace": -170.0
+    },
+    "spawn": {
+      "door_delay": [
+        0.22,
+        0.5
+      ],
+      "note_x": [
+        92.0,
+        78.0
+      ],
+      "operator_door_penalty": 0.45,
+      "snack_x": [
+        165.0,
+        68.0
+      ],
+      "stale_pulse": [
+        2.5,
+        3.5
+      ],
+      "usb_x": [
+        1437.0,
+        112.0
+      ]
+    },
+    "storeys": [
+      {
+        "id": "ground",
+        "level": 0,
+        "name": "Ground floor",
+        "span": [
+          20.0,
+          925.0
+        ]
+      },
+      {
+        "id": "first",
+        "level": 1,
+        "name": "First floor",
+        "span": [
+          1325.0,
+          2043.0
+        ]
+      }
+    ],
+    "tuning": {
+      "action": {
+        "call_alert": 12.0,
+        "lights_dur": 1.45,
+        "lights_dur_rm": 0.7,
+        "lights_stun": 1.05,
+        "route_duration": 3.2,
+        "throttle_badge": 8.0,
+        "throttle_cdbw": 1.2,
+        "throttle_fray": 4.2
+      },
+      "bandwidth": {
+        "alert_decay_crisis": 0.18,
+        "alert_decay_quiet": 0.45,
+        "lockdown": 100.0,
+        "regen_a": 0.55,
+        "regen_b": 0.75
+      },
+      "belief": {
+        "camera_player_int": 30.0,
+        "misdirect_threshold": 72.0,
+        "moving_vx": 65.0,
+        "note_carry": 13.0,
+        "note_decay": 0.25,
+        "note_near": 105.0,
+        "note_urg_move": 10.0,
+        "note_urg_sprint": 20.0,
+        "note_urg_still": 4.0,
+        "peel_interest": 36.0,
+        "pi_decay": 0.9,
+        "pi_seen": 4.0,
+        "pi_sprint": 12.0,
+        "prog_gate": 0.12,
+        "secure_note_seen": 72.0,
+        "take_usb_seen": 74.0,
+        "take_usb_unseen": 28.0,
+        "threshold": 48.0,
+        "usb_carry": 12.0,
+        "usb_decay": 0.2,
+        "usb_near": 112.0,
+        "usb_urg_move": 8.0,
+        "usb_urg_sprint": 17.0,
+        "usb_urg_still": 3.0
+      },
+      "camera": {
+        "alert": 14.0,
+        "decay_off": 2.2,
+        "decay_unseen": 1.4,
+        "lockout": 5.5,
+        "sweep_a": 25.0,
+        "sweep_w": 0.75
+      },
+      "fsm": {
+        "accel": 520.0,
+        "alert_boost_div": 260.0,
+        "assess_speed": 0.55,
+        "badge_open": 1.55,
+        "call_t": 1.9,
+        "clamp_hi": 1230.0,
+        "clamp_lo": 25.0,
+        "crisis_x": 26.0,
+        "enter_speed": 0.72,
+        "grab_dist": 31.0,
+        "guard_speed": 0.45,
+        "guard_t_note": 1.9,
+        "guard_t_usb": 1.7,
+        "invest_dist": 260.0,
+        "invest_noise": 0.45,
+        "invest_speed": 0.82,
+        "lights_boost_k": 0.035,
+        "patrol_hi": 355.0,
+        "patrol_lo": 130.0,
+        "patrol_pivot": 220.0,
+        "pursue_giveup_ago": 3.2,
+        "pursue_giveup_dist": 20.0,
+        "pursue_speed": 1.2,
+        "pursue_trigger": 115.0,
+        "secure_speed": 0.92,
+        "shock_t": 1.15,
+        "sight_alert": 1.12,
+        "sight_alert_hi": 65.0,
+        "sight_back": 0.34,
+        "sight_crouch": 0.62,
+        "sight_office": 1.15,
+        "snack_reach": 12.0,
+        "start_x": -90.0,
+        "vac_distract": 245.0
+      },
+      "geometry": {
+        "billy_h": 64.0,
+        "billy_w": 36.0,
+        "collision_radius": 30.0,
+        "floor": 585.0,
+        "player_h": 54.0,
+        "player_w": 28.0,
+        "room_offset": 14.0,
+        "world_width": 1260.0
+      },
+      "interaction": {
+        "chute_enter": 62.0,
+        "chute_hold": 1.55,
+        "chute_search_dist": 70.0,
+        "chute_search_off": 18.0,
+        "exit_prompt_x": 1215.0,
+        "exit_x": 1242.0,
+        "note_dist": 58.0,
+        "note_hold": 0.85,
+        "pickpocket_dist": 57.0,
+        "pickpocket_hold": 0.72,
+        "usb_dist": 50.0
+      },
+      "movement": {
+        "accel_brake": 1250.0,
+        "accel_drive": 980.0,
+        "clamp_hi": 1250.0,
+        "clamp_lo": 26.0,
+        "crouch_cam_vx": 80.0,
+        "crouch_speed": 0.46,
+        "gravity": 1080.0,
+        "hide_max_vx": 92.0,
+        "jump_vy": -430.0,
+        "land_vy": 190.0,
+        "moving_vx": 65.0,
+        "sprint_min_stam": 2.0,
+        "stam_drain": 24.0,
+        "stam_regen": 17.0,
+        "stam_regen_crouch": 11.0
+      },
+      "noise": {
+        "crouch": 0.08,
+        "decay": 1.1,
+        "jump": 0.7,
+        "land": 0.8,
+        "move_min_vx": 15.0,
+        "sprint_base": 0.68,
+        "sprint_k": 0.3,
+        "walk_k": 0.24
+      },
+      "rescue": {
+        "bw_cost": 20.0,
+        "bw_min": 20.0,
+        "displace": 58.0,
+        "grace": 1.8,
+        "stun": 1.6,
+        "support_min": 0.68
+      },
+      "support": {
+        "alert_pen": 0.0022,
+        "approach": 1.15,
+        "clamp_min": 0.05,
+        "flicker": 0.04,
+        "fray_frac": 0.5,
+        "hidden": 0.06,
+        "hop_pen": 0.07,
+        "iso_decay": 1.35,
+        "iso_decay_hidden": 2.2,
+        "iso_gate": 0.4,
+        "iso_pressure_div": 130.0,
+        "lowbw_pen": 0.12,
+        "lowbw_x": 18.0,
+        "ping_dur": 3.4,
+        "ping_exit": 0.12,
+        "ping_hall": 0.16,
+        "ping_laundry": 0.05,
+        "ping_office": 0.3
+      },
+      "usb": {
+        "bounce": -0.24,
+        "clamp_hi": 1235.0,
+        "clamp_lo": 35.0,
+        "drag": 0.985,
+        "floor": 574.0,
+        "friction": 0.72,
+        "grav": 780.0,
+        "held_off": 15.0,
+        "rest_vx": 14.0,
+        "rest_vy": 18.0,
+        "throw_alert": 5.0,
+        "throw_off": 34.0,
+        "throw_vx": 330.0,
+        "throw_vy": -170.0,
+        "wipe_alert": 27.0
+      },
+      "vacuum": {
+        "ctrl_gain": 0.18,
+        "ctrl_loss": 0.42,
+        "ctrl_min": 0.22,
+        "fall_off": 8.0,
+        "lag_warn": 0.72,
+        "lag_x": 795.0,
+        "move_min": 0.26,
+        "speed": 72.0,
+        "target": 958.0
+      }
+    },
+    "world": {
+      "floor": 585.0,
+      "room_offset": 14.0,
+      "width": 2043.0
+    }
+  },
+  "scenario_id": "envelope-002-two-storey",
+  "seed": 31029276,
+  "snapshot_tick": 2,
+  "taxonomy": {
+    "camera_device": "idaptik.camera",
+    "network_action": "idaptik.uplink.camera",
+    "non_security_actor": "idaptik.actor.civilian",
+    "objective": "idaptik.objective",
+    "physical_effect": "idaptik.camera.feed_looped",
+    "prop": "idaptik.prop",
+    "room": "idaptik.room",
+    "security_actor": "idaptik.actor.security",
+    "traversal": "idaptik.door"
+  }
+}

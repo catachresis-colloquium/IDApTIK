@@ -5,6 +5,7 @@
 //!
 //! Local mode usage:
 //!   cargo run -p idaptik-bevy [-- --seed N --difficulty story|standard|operator --reduced-motion]
+//!   cargo run -p idaptik-bevy -- --package fixtures/ums/two-storey.idaptik-package.json
 //!
 //! Multiplayer mode usage:
 //!   cargo run -p idaptik-bevy -- --host [--role infiltrator|hacker] [--session NAME] [--url URL]
@@ -76,6 +77,11 @@ struct Cli {
     /// Play the canonical Ghost Lobby without its signal network
     #[arg(long)]
     unwired: bool,
+
+    /// Play the floor in a UMS game package (e.g. the generated two-storey
+    /// building), wired and decked out for play
+    #[arg(long, value_name = "FILE", conflicts_with_all = ["host", "join"])]
+    package: Option<PathBuf>,
 }
 
 fn main() -> AppExit {
@@ -90,10 +96,21 @@ fn main() -> AppExit {
 
     // Build RunConfig from CLI
     let (cfg, seed) = make_run_config(cli.seed, cli.difficulty.clone(), cli.reduced_motion);
+    let floor = match cli.package.as_deref().map(load_floor).transpose() {
+        Ok(floor) => floor,
+        Err(e) => {
+            eprintln!("error: {e}");
+            return AppExit::error();
+        }
+    };
+    let title = floor.as_ref().map_or_else(
+        || "IDApTIK — Envelope 001: Ghost Lobby".to_owned(),
+        |def| format!("IDApTIK — {}", def.name),
+    );
 
     let window_plugin = WindowPlugin {
         primary_window: Some(Window {
-            title: "IDApTIK — Envelope 001: Ghost Lobby".to_owned(),
+            title,
             ..Default::default()
         }),
         ..Default::default()
@@ -113,6 +130,7 @@ fn main() -> AppExit {
             cfg,
             seed,
             wired: !cli.unwired,
+            floor,
         });
         // In the background, redraw ten times a second, not sixty: the sim's
         // fixed timestep catches up, so play is unaffected, but the game stops
@@ -139,6 +157,18 @@ fn main() -> AppExit {
     }
 
     app.run()
+}
+
+/// The floor a game package carries, readied for play: the package is
+/// checked against the contract this game speaks, then given the wiring and
+/// the van deck it does not carry.
+fn load_floor(
+    path: &std::path::Path,
+) -> Result<idaptik_core::scenario::ScenarioDefinition, String> {
+    let json = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let loaded = idaptik_core::package::load_package(&json)
+        .map_err(|e| format!("{}: not a package this game plays: {e:?}", path.display()))?;
+    Ok(idaptik_core::scenario::signal::ghost_lobby_wiring::ready_to_play(loaded.package.scenario))
 }
 
 /// Create NetplayConfig from CLI arguments

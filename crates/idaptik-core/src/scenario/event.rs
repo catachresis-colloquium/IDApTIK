@@ -15,6 +15,7 @@ use crate::scenario::common::{
     ObjectiveStatus, Outcome, Phase, ReportedTarget, Severity,
 };
 use crate::scenario::ids::{DoorId, RoomId};
+use crate::scenario::signal::sim::Seat;
 use crate::scenario::tuning::{ActionKind, DifficultyId};
 use serde::{Deserialize, Serialize};
 
@@ -180,6 +181,19 @@ pub enum Event {
     /// Supervision: the security team retargeted world coverage
     /// (announce-once; supervised runs only).
     CoverageRetargeted { target: String },
+    /// A seat opened camera `camera`'s feed.
+    FeedOpened { by: Seat, camera: usize },
+    /// A seat's feed closed.
+    FeedClosed {
+        by: Seat,
+        camera: usize,
+        why: crate::scenario::console::FeedEnd,
+    },
+    /// A feed would not open.
+    FeedDenied {
+        by: Seat,
+        why: crate::scenario::console::FeedDeny,
+    },
     /// The infiltrator sat down at a console (`on`) or stepped away from it.
     ConsoleUsed { console: String, on: bool },
     /// Billy's arrival countdown started, on a floor that holds it until the
@@ -191,10 +205,27 @@ pub enum Event {
     HatchDropped { hatch: String },
     /// The infiltrator picked the front door's lock.
     FrontDoorPicked,
+    /// Someone pressed for a lift at stop `stop`; the car is on its way.
+    LiftCalled { lift: String, stop: usize },
+    /// A lift's car left for stop `to`, with `rider` inside if anyone.
+    LiftDeparted {
+        lift: String,
+        to: usize,
+        rider: Option<LiftRider>,
+    },
+    /// A lift's car reached stop `stop` and opened its doors.
+    LiftArrived { lift: String, stop: usize },
     /// Frontend-only prompt (excluded from the canonical determinism diff).
     ContextHint { text: String },
     /// Frontend-only tutorial cue (excluded from the canonical determinism diff).
     TutorialCue { text: String, seconds: f64 },
+}
+
+/// Who is inside a lift's car.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum LiftRider {
+    Infiltrator,
+    Billy,
 }
 
 /// A rendered log line — a *view* over an [`Event`].
@@ -476,6 +507,34 @@ pub fn log_view(e: &Event, tick: u64, t: f64) -> Option<LogLine> {
             let (text, severity) = power_line(power)?;
             line(text, severity, Log)
         }
+        Event::FeedOpened { by, camera } => line(
+            format!("{} taps camera {camera}'s feed.", seat_name(*by)),
+            Hacker,
+            Log,
+        ),
+        Event::FeedClosed { by, camera, why } => {
+            use crate::scenario::console::FeedEnd as E;
+            let how = match why {
+                E::Closed => "closes",
+                E::NoBandwidth => "loses (no bandwidth)",
+                E::OutOfReach => "loses (out of reach)",
+            };
+            line(
+                format!("{} {how} camera {camera}'s feed.", seat_name(*by)),
+                Hacker,
+                Log,
+            )
+        }
+        Event::FeedDenied { by, why } => {
+            use crate::scenario::console::FeedDeny as D;
+            let why = match why {
+                D::NoScreen => "no screen here shows cameras",
+                D::NoSuchCamera => "no such camera",
+                D::OutOfReach => "that camera is out of reach",
+                D::NoBandwidth => "not enough bandwidth for video",
+            };
+            line(format!("{}: {why}.", seat_name(*by)), Warn, Log)
+        }
         Event::ConsoleUsed { console, on } => line(
             if *on {
                 format!("You sit down at {console}.")
@@ -509,6 +568,19 @@ pub fn log_view(e: &Event, tick: u64, t: f64) -> Option<LogLine> {
             Info,
             Log,
         ),
+        Event::LiftCalled { .. } => line("The lift is on its way.".into(), Info, Log),
+        Event::LiftDeparted { rider, .. } => match rider {
+            Some(LiftRider::Infiltrator) => {
+                line("The doors close and the lift moves.".into(), Info, Log)
+            }
+            Some(LiftRider::Billy) => line(
+                "The lift hums: somebody is in it.".into(),
+                Warn,
+                Log,
+            ),
+            None => line("The lift moves off, empty.".into(), Info, Log),
+        },
+        Event::LiftArrived { .. } => line("Ding. The lift doors open.".into(), Info, Log),
         Event::ContextHint { text } => line(text.clone(), Info, Prompt),
         Event::TutorialCue { text, .. } => line(text.clone(), Info, Tutorial),
 
@@ -529,66 +601,45 @@ pub fn log_view(e: &Event, tick: u64, t: f64) -> Option<LogLine> {
 
 /// The log line for a signal-network event, or `None` for pure telemetry.
 fn signal_line(e: &crate::scenario::signal::sim::SignalEvent) -> Option<(String, Severity)> {
-    use crate::scenario::signal::sim::{Seat, SignalDenyReason as D, SignalEvent as S, Switch};
+    use crate::scenario::signal::SignalValidationError as V;
+    use crate::scenario::signal::sim::{Seat, SignalDenyReason as D, SignalEvent as S};
     let who = |by: &Seat| match by {
         Seat::Infiltrator => "You",
         Seat::Hacker => "Hacker",
     };
-    let wire = |l: &crate::scenario::signal::LinkDef| {
-        format!(
-            "{}.{:?} -> {}.{:?}{}",
-            l.from,
-            l.from_port,
-            l.to,
-            l.to_port,
-            if l.invert { " (inverted)" } else { "" }
-        )
-    };
+    let wire = |l: &crate::scenario::signal::LinkDef| format!("{} -> {}", l.from, l.to);
     Some(match e {
         S::Wired { link, by, .. } => (
             format!("{} wired {}.", who(by), wire(link)),
             Severity::Hacker,
         ),
         S::Cut { link, by, .. } => (format!("{} cut {}.", who(by), wire(link)), Severity::Hacker),
-        S::Inverted { link, by, .. } => (
-            format!("{} flipped {}.", who(by), wire(link)),
-            Severity::Hacker,
-        ),
-        S::Reprogrammed {
-            relay, gate, by, ..
-        } => (
-            format!("{} re-programmed {relay} as {gate:?}.", who(by)),
-            Severity::Hacker,
-        ),
         S::Denied { by, reason } => {
             let why = match reason {
                 D::NoAccess { device } => format!("can't reach {device} from here"),
-                D::BadWire { .. } => "those ports don't connect".to_owned(),
-                D::Hardwired => "that wire is hardwired".to_owned(),
+                D::BadWire { problems } => match problems.first() {
+                    Some(V::NoInput { device }) => format!("{device} takes no input"),
+                    Some(V::InputTaken { device }) => format!("{device} is already wired in"),
+                    Some(V::OutputTaken { device }) => format!("{device} already wires out"),
+                    Some(V::Loop { .. }) => "that would close a loop".to_owned(),
+                    Some(V::SelfLink { device }) => format!("{device} can't wire to itself"),
+                    _ => "those don't connect".to_owned(),
+                },
                 D::NoSuchWire => "no wire there".to_owned(),
-                D::AlreadyWired => "already wired".to_owned(),
-                D::BudgetFull { budget } => format!("all {budget} spare wires are in use"),
-                D::NotARelay { device } => format!("{device} is not a relay"),
-                D::Unskilled => "that needs the hacker".to_owned(),
-                D::HackerOnly { device } => format!("only the hacker can wire into {device}"),
                 D::NoSuchDevice { index } => format!("no device #{index}"),
                 D::NoBandwidth => "not enough bandwidth".to_owned(),
                 D::Busy => "hands still busy at the panel".to_owned(),
             };
             (format!("{}: {why}.", who(by)), Severity::Warn)
         }
-        S::Switched { device, what, on } => {
-            let state = match (what, on) {
-                (Switch::Open, true) => "opens",
-                (Switch::Open, false) => "closes",
-                (Switch::Locked, true) => "locks",
-                (Switch::Locked, false) => "unlocks",
-                (Switch::Active, true) => "comes on",
-                (Switch::Active, false) => "goes dark",
-            };
-            (format!("{device} {state}."), Severity::Info)
-        }
-        S::VacuumRouted { .. } => return None,
+        S::Switched { device, on } => (
+            format!("{device} {}.", if *on { "comes on" } else { "goes dark" }),
+            Severity::Info,
+        ),
+        // A door held by a camera opens and shuts as often as the camera
+        // flickers: the door itself shows it; the log keeps to switches.
+        // The lift's own departure and arrival are logged as lift events.
+        S::Driven { .. } | S::VacuumRouted { .. } | S::LiftSent { .. } => return None,
     })
 }
 
@@ -766,6 +817,14 @@ fn power_line(e: &crate::scenario::power::sim::PowerEvent) -> Option<(String, Se
             (format!("{}: {why}.", who(by)), Severity::Warn)
         }
     })
+}
+
+/// How the log names a seat.
+fn seat_name(seat: Seat) -> &'static str {
+    match seat {
+        Seat::Infiltrator => "You",
+        Seat::Hacker => "Hacker",
+    }
 }
 
 /// Serde: leave a false flag out of the wire form.

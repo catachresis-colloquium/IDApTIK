@@ -79,6 +79,7 @@ fn command_fixture_covers_the_whole_alphabet() {
         "NetHack",
         "Signal",
         "Mole",
+        "Feed",
         "ForceCrisis",
         "ForceExtract",
         "ForceFail",

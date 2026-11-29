@@ -58,7 +58,8 @@ fn leaving_the_kitchen_starts_the_clock_and_billy_then_comes() {
     let mut events = Vec::new();
     let mut started_at = None;
     // Pivot onto the bridge, walk right, and keep asking for the door until
-    // the hold opens it and we are through.
+    // the hold opens it and we are through; then wait there for Billy rather
+    // than walk on out of the service exit.
     for tick in 0..(60 * HZ) {
         let mut cmds = Vec::new();
         if tick == 0 {
@@ -70,7 +71,13 @@ fn leaving_the_kitchen_starts_the_clock_and_billy_then_comes() {
                 down: true,
             });
         }
-        if tick % 30 == 10 {
+        if started_at.is_some() && held.has(Button::Right) {
+            cmds.push(Command::SetButton {
+                button: Button::Right,
+                down: false,
+            });
+        }
+        if started_at.is_none() && tick % 30 == 10 {
             cmds.push(Command::Uplink {
                 kind: ActionKind::Door,
             });

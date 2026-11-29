@@ -94,6 +94,7 @@ fn bevy_run() -> (Vec<SimEvent>, RuntimeSnapshot) {
         cfg: RunConfig::standard(),
         seed: SEED,
         wired: false,
+        floor: None,
     });
     for tick in 0..TICKS {
         app.world_mut()
