@@ -12,7 +12,7 @@ use crossterm::terminal::{
 };
 use idaptik_core::RunConfig;
 use idaptik_core::scenario::event::{Event as SimEvent, LogLine};
-use idaptik_core::scenario::{GhostLobbySim, TICK_DT, ghost_lobby, log_view};
+use idaptik_core::scenario::{GhostLobbySim, ScenarioDefinition, TICK_DT, log_view};
 use idaptik_tui::input::InputState;
 use idaptik_tui::keymap::map_key;
 use idaptik_tui::render;
@@ -32,12 +32,12 @@ use std::time::{Duration, Instant};
 ///
 /// Invalid simulation configuration is returned as `InvalidInput`. Terminal
 /// setup, input, rendering, and cleanup errors are returned as I/O errors.
-pub fn run(cfg: RunConfig, seed: u32) -> io::Result<()> {
+pub fn run(cfg: RunConfig, seed: u32, floor: ScenarioDefinition) -> io::Result<()> {
     let cfg = RunConfig {
         supervised: true,
         ..cfg
     };
-    let mut sim = GhostLobbySim::new(ghost_lobby(), cfg, seed)
+    let mut sim = GhostLobbySim::new(floor, cfg, seed)
         .map_err(|e| io::Error::new(io::ErrorKind::InvalidInput, format!("{e:?}")))?;
     let mut log: Vec<LogLine> = Vec::new();
     let mut tutor = tutorial::Tutor::new();
@@ -79,6 +79,7 @@ fn run_loop(
     enhanced: bool,
 ) -> io::Result<()> {
     let mut input = InputState::with_keyboard_enhancement(enhanced);
+    let mut power_cursor = 0;
     let mut hint: Option<String> = None;
     let mut acc = 0.0f64;
     let mut last = Instant::now();
@@ -93,6 +94,16 @@ fn run_loop(
         }
         if input.quit {
             return Ok(());
+        }
+        if std::mem::take(&mut input.inspect) {
+            use idaptik_core::scenario::{Command, signal::sim::Seat};
+            if let Some(op) = sim.next_power_inspection(Seat::Infiltrator, &mut power_cursor) {
+                input.apply(vec![idaptik_tui::keymap::Intent::Edge(Command::Power {
+                    op,
+                })]);
+            } else {
+                hint = Some("No electrical loads in reach.".into());
+            }
         }
         if input.hint {
             hint = Some(contextual_hint(sim));

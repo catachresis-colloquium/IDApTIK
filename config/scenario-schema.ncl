@@ -699,6 +699,7 @@ in
       scenario_id | String,
       name | String,
       floor_id | U32,
+      power | Nullable ((import "power-schema.ncl") U32 Nullable Pair has_duplicate) | optional,
       world | World,
       rooms | Array Room,
       doors | Array Door,

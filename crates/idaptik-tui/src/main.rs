@@ -47,6 +47,9 @@ struct Cli {
     /// Print a JSON export surface (optionally after running --script).
     #[arg(long, value_enum)]
     export: Option<ExportKind>,
+    /// Select the floor for interactive play or an export without a script.
+    #[arg(long, conflicts_with_all = ["script", "replay"])]
+    scenario: Option<String>,
     /// Difficulty: story | standard | operator.
     #[arg(long, default_value = "standard")]
     difficulty: String,
@@ -85,9 +88,14 @@ fn main() -> ExitCode {
         };
     }
 
+    let floor = match headless::named_scenario(cli.scenario.as_deref()) {
+        Ok(floor) => floor,
+        Err(e) => return fail(&e),
+    };
+
     if let Some(kind) = cli.export {
         return match resolve_cfg(&cli) {
-            Ok((cfg, seed)) => match export::run(kind, cli.script.as_deref(), cfg, seed) {
+            Ok((cfg, seed)) => match export::run(kind, cli.script.as_deref(), cfg, seed, floor) {
                 Ok(()) => ExitCode::SUCCESS,
                 Err(e) => fail(&e),
             },
@@ -107,7 +115,7 @@ fn main() -> ExitCode {
 
     // Default: interactive TUI.
     match resolve_cfg(&cli) {
-        Ok((cfg, seed)) => match app::run(cfg, seed) {
+        Ok((cfg, seed)) => match app::run(cfg, seed, floor) {
             Ok(()) => ExitCode::SUCCESS,
             Err(e) => fail(&e.to_string()),
         },

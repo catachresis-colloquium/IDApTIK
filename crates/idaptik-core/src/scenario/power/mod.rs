@@ -205,7 +205,7 @@ pub enum Restart {
 ///   reconnects it (that is what rewiring is for), nothing else does.
 ///
 /// *Unavailable* is not a condition but a derived reason
-/// ([`sim::OffReason::Unavailable`]): the supply is gone for the rest of the run.
+/// ([`sim::OffReason::Unavailable`]): the conductor remains cut until repaired.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Condition {

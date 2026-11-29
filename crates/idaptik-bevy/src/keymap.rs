@@ -154,6 +154,27 @@ pub fn keyboard_input(
     }
 }
 
+/// Inspect in the current seat's reach on a local powered floor.
+pub fn inspect_power(
+    keys: Res<ButtonInput<KeyCode>>,
+    sim: Res<crate::driver::SimState>,
+    seats: Option<Res<crate::seats::Seats>>,
+    mut cursor: Local<usize>,
+    mut queue: ResMut<CommandQueue>,
+) {
+    use idaptik_core::scenario::signal::sim::Seat;
+    if keys.just_pressed(KeyCode::KeyI) {
+        let by = if crate::seats::keys_drive_infiltrator(seats.as_deref()) {
+            Seat::Infiltrator
+        } else {
+            Seat::Hacker
+        };
+        if let Some(op) = sim.sim.next_power_inspection(by, &mut cursor) {
+            queue.push(Command::Power { op });
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

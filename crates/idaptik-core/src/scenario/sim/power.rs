@@ -54,7 +54,9 @@ impl GhostLobbySim {
         let Some(net) = &self.def.power else {
             return access;
         };
-        let here = Self::room_id_at(&self.def, self.state.player.x);
+        let here = matches!(self.state.player.place, Place::Floor)
+            .then(|| Self::room_id_at(&self.def, self.state.player.x))
+            .flatten();
         let signal = self.signal_access();
 
         for s in &net.sources {
@@ -171,7 +173,13 @@ impl GhostLobbySim {
             });
             return;
         }
-        let access = self.power_access();
+        let mut access = self.power_access();
+        if let crate::scenario::power::sim::PowerCommand::Splice { load, .. } = &cmd {
+            let here = Self::room_id_at(&self.def, self.state.player.x);
+            if !room_matches(here, net.load(load).and_then(|l| l.room.as_ref())) {
+                access.infiltrator.remove(load.as_str());
+            }
+        }
         let Some(st) = self.state.power.as_mut() else {
             return;
         };
@@ -252,6 +260,27 @@ impl GhostLobbySim {
     /// a run it never gets back without another command.
     pub(super) fn power_holds_vacuum(&self) -> bool {
         self.power_device_dead(VACUUM_NODE_ID)
+    }
+
+    /// Cycle through reachable loads in authored order for the inspect key.
+    /// The cursor belongs to the frontend; the sim checks access again on tick.
+    pub fn next_power_inspection(&self, seat: Seat, cursor: &mut usize) -> Option<PowerOp> {
+        let loads = &self.def.power.as_ref()?.loads;
+        let access = self.power_access();
+        let indices = (0..loads.len())
+            .skip(*cursor)
+            .chain(0..loads.len().min(*cursor));
+        for i in indices {
+            if access.can(seat, loads[i].id.as_str()) {
+                let index = u16::try_from(i).ok()?;
+                *cursor = i + 1;
+                return Some(PowerOp::Inspect {
+                    by: seat,
+                    load: super::super::power::sim::PowerIndex(index),
+                });
+            }
+        }
+        None
     }
 
     /// The full account of one device: what it is, what it is doing, and — the

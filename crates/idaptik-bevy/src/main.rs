@@ -73,6 +73,10 @@ struct Cli {
     #[arg(long)]
     reduced_motion: bool,
 
+    /// Play the local Ghost Lobby with its electrical network.
+    #[arg(long, conflicts_with_all = ["host", "join", "unwired"])]
+    powered: bool,
+
     /// Play the canonical Ghost Lobby without its signal network
     #[arg(long)]
     unwired: bool,
@@ -109,11 +113,22 @@ fn main() -> AppExit {
         app.add_plugins(idaptik_bevy::netplay::NetplayPlugin::new(netplay_cfg));
     } else {
         // Local mode
-        app.add_plugins(SimDriverPlugin {
-            cfg,
-            seed,
-            wired: !cli.unwired,
-        });
+        if cli.powered {
+            app.add_plugins(move |app: &mut App| {
+                SimDriverPlugin::install_floor(
+                    app,
+                    idaptik_core::scenario::power::test_floor::powered_ghost_lobby(),
+                    cfg,
+                    seed,
+                );
+            });
+        } else {
+            app.add_plugins(SimDriverPlugin {
+                cfg,
+                seed,
+                wired: !cli.unwired,
+            });
+        }
         // In the background, redraw ten times a second, not sixty: the sim's
         // fixed timestep catches up, so play is unaffected, but the game stops
         // competing with whatever you switched to.
