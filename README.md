@@ -96,9 +96,9 @@ in another terminal on this computer, selecting the other role. Each seat
 has its own process, log and readiness record. No internet route or Tailscale
 login is required, and remote targets are refused before connecting. The Rust clients request
 `legacy-json-v1` and require the relay to confirm the protocol, game and role.
-For two computers on a private network, IDApTIK still needs a separate TLS
-hosting profile and a client that uses scoped tickets and rejoin credentials.
-Burble implemented in-memory admission in [#256](https://github.com/metadatastician/burble/pull/256).
+For two computers on a private network, start the private Burble host and use
+`./launcher.sh --private-join` with each player's own invite and certificate.
+See [private multiplayer setup](docs/MULTIPLAYER-TROUBLESHOOTING.md#two-computers-on-a-private-network).
 The binary protocol and durable session receipts remain tracked in
 [Burble #254](https://github.com/metadatastician/burble/issues/254).
 

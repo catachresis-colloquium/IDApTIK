@@ -43,7 +43,7 @@ struct Cli {
 
     /// Your role in multiplayer: infiltrator or hacker
     #[arg(long, value_name = "ROLE", default_value = "infiltrator")]
-    role: String,
+    role: idaptik_net::envelope::Role,
 
     /// Session ID to join or host (default: ghost-lobby)
     #[arg(long, value_name = "NAME", default_value = "ghost-lobby")]
@@ -52,6 +52,13 @@ struct Cli {
     /// Relay URL (default: ws://127.0.0.1:1984/voice/websocket, or use IDAPTIK_PORT)
     #[arg(long, value_name = "URL")]
     url: Option<String>,
+
+    #[command(flatten)]
+    private: idaptik_net::host::PrivateOptions,
+
+    /// Resume this seat with the credential saved beside its invite.
+    #[arg(long)]
+    rejoin: bool,
 
     /// Path to script file (default: fixtures/session_relay/versus_script.json)
     #[arg(long, value_name = "PATH")]
@@ -146,7 +153,13 @@ fn make_netplay_config(cli: &Cli) -> idaptik_bevy::netplay::NetplayConfig {
     use idaptik_bevy::netplay::NetplayMode;
 
     let port = std::env::var("IDAPTIK_PORT").unwrap_or_else(|_| "1984".into());
-    let default_url = format!("ws://127.0.0.1:{}/voice/websocket", port);
+    let host = cli.join.as_deref().unwrap_or("127.0.0.1");
+    let scheme = if cli.private.invite.is_some() {
+        "wss"
+    } else {
+        "ws"
+    };
+    let default_url = format!("{scheme}://{host}:{port}/voice/websocket");
 
     idaptik_bevy::netplay::NetplayConfig {
         mode: if cli.host {
@@ -156,7 +169,9 @@ fn make_netplay_config(cli: &Cli) -> idaptik_bevy::netplay::NetplayConfig {
                 host: cli.join.clone().unwrap_or_else(|| "127.0.0.1".into()),
             }
         },
-        role: cli.role.clone(),
+        role: cli.role,
+        rejoin: cli.rejoin,
+        private: cli.private.clone(),
         session: cli.session.clone(),
         relay_url: cli.url.clone().unwrap_or(default_url),
         script_path: cli

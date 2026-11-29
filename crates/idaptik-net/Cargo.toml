@@ -10,7 +10,9 @@ repository.workspace = true
 [dependencies]
 idaptik-core = { workspace = true }
 idaptik-tui = { workspace = true }
-burble-client = { workspace = true }
+burble-client = { workspace = true, features = ["private-game"] }
+base64 = "0.22"
+tempfile = "3"
 serde = { workspace = true }
 serde_json = { workspace = true }
 clap = { workspace = true }

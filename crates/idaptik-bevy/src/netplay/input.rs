@@ -1,89 +1,31 @@
-//! Bevy input feed for the lockstep protocol.
-//!
-//! This module provides a Bevy-compatible implementation of the InputFeed
-//! trait from idaptik-net, capturing keyboard input and converting it to
-//! Command streams for the delay-lockstep protocol.
-
-use bevy::prelude::*;
-use idaptik_core::scenario::command::Command;
-use idaptik_net::lockstep::InputFeed;
-use std::collections::BTreeMap;
-
+//! Queue role-specific keyboard edges until the shared lockstep driver samples them.
+use super::plugin::NetplayState;
 use crate::driver::CommandQueue;
+use bevy::prelude::*;
+use idaptik_net::envelope::Role;
 
-/// Bevy-compatible input feed for lockstep.
-///
-/// This struct captures keyboard input from Bevy and provides it to the
-/// lockstep core via the InputFeed trait.
-#[derive(Resource, Default)]
-pub struct BevyInputFeed {
-    /// Commands queued for each tick
-    pending: BTreeMap<u64, Vec<Command>>,
-    /// Current tick being sampled
-    current_tick: u64,
-    /// The canonical Bevy decoder's held/pause state and pending commands.
-    command_queue: CommandQueue,
-}
-
-impl BevyInputFeed {
-    /// Create a new Bevy input feed
-    pub fn new() -> Self {
-        Self {
-            pending: BTreeMap::new(),
-            current_tick: 0,
-            command_queue: CommandQueue::default(),
-        }
-    }
-
-    /// Queue commands for the current tick
-    pub fn queue_commands(&mut self, commands: Vec<Command>) {
-        self.pending
-            .entry(self.current_tick)
-            .or_default()
-            .extend(commands);
-    }
-
-    /// Advance to the next tick
-    pub fn advance_tick(&mut self) {
-        self.current_tick += 1;
-    }
-}
-
-impl InputFeed for BevyInputFeed {
-    fn commands_for(&mut self, at: u64) -> Vec<Command> {
-        // Return commands for the specified tick and remove them from the queue
-        self.pending.remove(&at).unwrap_or_default()
-    }
-}
-
-/// System to capture keyboard input for lockstep
-///
-/// This system reads keyboard events and converts them to commands,
-/// then queues them in the BevyInputFeed for the lockstep core to consume.
-pub fn capture_lockstep_input(
-    mut feed: ResMut<BevyInputFeed>,
+pub(crate) fn capture_lockstep_input(
+    state: Res<NetplayState>,
     keyboard: Res<ButtonInput<KeyCode>>,
+    mut queue: Local<CommandQueue>,
     mut exit: MessageWriter<AppExit>,
 ) {
-    // Reuse local Bevy's canonical decoder so multiplayer cannot silently
-    // lose movement presses, interaction holds, pivots, pause or restart.
-    let quit = crate::keymap::decode(&keyboard, &mut feed.command_queue);
-    let commands = std::mem::take(&mut feed.command_queue.pending);
-
-    // Queue commands for current tick
-    if !commands.is_empty() {
-        feed.queue_commands(commands);
+    if !state.live {
+        if keyboard.just_pressed(KeyCode::Escape) {
+            exit.write(AppExit::Success);
+        }
+        return;
     }
-    if quit {
+    match state.role {
+        Role::Hacker => crate::keymap::decode_hacker(&keyboard, &mut queue),
+        Role::Infiltrator => crate::keymap::decode_infiltrator(&keyboard, &mut queue),
+    }
+    if crate::keymap::decode_session(&keyboard, &mut queue) {
         exit.write(AppExit::Success);
     }
-}
-
-/// System to advance the input feed tick counter
-///
-/// Called at the start of each lockstep tick to move to the next tick.
-pub fn advance_input_feed_tick(mut feed: ResMut<BevyInputFeed>) {
-    feed.advance_tick();
+    for command in queue.pending.drain(..) {
+        let _ = state.commands.send(command);
+    }
 }
 
 #[cfg(test)]
@@ -92,34 +34,44 @@ mod tests {
     use idaptik_core::scenario::command::{Button, Command};
 
     #[test]
-    fn movement_press_and_release_enter_the_lockstep_feed() {
-        let mut feed = BevyInputFeed::new();
-        let mut keys = ButtonInput::<KeyCode>::default();
-
-        keys.press(KeyCode::KeyA);
-        let quit = crate::keymap::decode(&keys, &mut feed.command_queue);
-        assert!(!quit);
-        let pressed = std::mem::take(&mut feed.command_queue.pending);
-        feed.queue_commands(pressed);
-        assert_eq!(
-            feed.commands_for(0),
-            vec![Command::SetButton {
-                button: Button::Left,
-                down: true,
-            }]
-        );
-
-        keys.clear();
-        keys.release(KeyCode::KeyA);
-        crate::keymap::decode(&keys, &mut feed.command_queue);
-        let released = std::mem::take(&mut feed.command_queue.pending);
-        feed.queue_commands(released);
-        assert_eq!(
-            feed.commands_for(0),
-            vec![Command::SetButton {
-                button: Button::Left,
-                down: false,
-            }]
-        );
+    fn keyboard_edges_reach_the_live_driver_only_for_the_claimed_seat() {
+        for role in [Role::Infiltrator, Role::Hacker] {
+            let (mut app, inputs) = super::super::plugin::input_test_app(role);
+            {
+                let mut keys = app.world_mut().resource_mut::<ButtonInput<KeyCode>>();
+                keys.press(KeyCode::KeyA);
+                keys.press(KeyCode::Digit1);
+            }
+            app.update();
+            let commands: Vec<_> = inputs.try_iter().collect();
+            assert_eq!(commands.len(), 1);
+            match role {
+                Role::Infiltrator => assert_eq!(
+                    commands[0],
+                    Command::SetButton {
+                        button: Button::Left,
+                        down: true
+                    }
+                ),
+                Role::Hacker => assert!(matches!(commands[0], Command::Uplink { .. })),
+            }
+            {
+                let mut keys = app.world_mut().resource_mut::<ButtonInput<KeyCode>>();
+                keys.clear();
+                keys.release(KeyCode::KeyA);
+            }
+            app.update();
+            let released: Vec<_> = inputs.try_iter().collect();
+            match role {
+                Role::Infiltrator => assert_eq!(
+                    released,
+                    vec![Command::SetButton {
+                        button: Button::Left,
+                        down: false
+                    }]
+                ),
+                Role::Hacker => assert!(released.is_empty()),
+            }
+        }
     }
 }

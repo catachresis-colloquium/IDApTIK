@@ -12,8 +12,9 @@ use crate::error::NetError;
 use crate::transport::SessionTransport;
 use serde_json::{Value, json};
 
-const LEGACY_PROTOCOL: &str = "legacy-json-v1";
 use std::time::Duration;
+
+const LEGACY_PROTOCOL: &str = "legacy-json-v1";
 
 pub use burble_client::Broadcast;
 
@@ -45,12 +46,14 @@ impl<T: SessionTransport> burble_client::TextTransport for TransportAdapter<T> {
 /// A single-channel Phoenix client backed by Burble's embeddable client.
 pub struct PhoenixClient<T: SessionTransport> {
     inner: burble_client::PhoenixClient<TransportAdapter<T>>,
+    scope: Option<(String, String)>,
 }
 
 impl<T: SessionTransport> PhoenixClient<T> {
     pub fn new(transport: T) -> Self {
         Self {
             inner: burble_client::PhoenixClient::new(TransportAdapter(transport)),
+            scope: None,
         }
     }
 
@@ -73,8 +76,35 @@ impl<T: SessionTransport> PhoenixClient<T> {
         check_legacy_receipt(&reply, role)
     }
 
+    pub(crate) async fn claim(
+        &mut self,
+        invite: &burble_client::private_game::Invite,
+        token: Option<&str>,
+    ) -> Result<burble_client::private_game::Claim, NetError> {
+        let claim = invite.claim(&mut self.inner, token).await?;
+        self.scope = Some((invite.session_id.clone(), invite.epoch.clone()));
+        Ok(claim)
+    }
+
+    pub(crate) fn is_scoped(&self) -> bool {
+        self.scope.is_some()
+    }
+
     pub async fn push(&mut self, event: &str, payload: Value) -> Result<Value, NetError> {
-        Ok(self.inner.push(event, payload).await?)
+        let reply = self.inner.push(event, payload).await?;
+        if let Some((session, epoch)) = &self.scope
+            && !(reply["evidence"] == "accepted"
+                && reply["issuer"] == "burble-admission"
+                && reply["protocol"] == "admission-v1"
+                && reply["relayed"] == true
+                && reply["session_id"] == *session
+                && reply["epoch"] == *epoch)
+        {
+            return Err(NetError::Session(
+                "relay did not accept this message in the claimed epoch".into(),
+            ));
+        }
+        Ok(reply)
     }
 
     pub async fn next_broadcast(&mut self, wait: Duration) -> Result<Option<Broadcast>, NetError> {

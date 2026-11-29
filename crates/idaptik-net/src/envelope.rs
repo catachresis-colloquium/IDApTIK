@@ -159,6 +159,10 @@ pub struct Hello {
     pub difficulty: String,
     pub reduced_motion: bool,
     pub max_ticks: u64,
+    #[serde(default)]
+    pub scenario: Option<String>,
+    #[serde(default)]
+    pub supervised: bool,
     /// How many `"command"` pushes this seat will make. Meaningful for batch
     /// (scripted) seats; a live seat does not know its future and says `0`.
     pub commands: u64,
@@ -178,6 +182,8 @@ impl Hello {
             difficulty: script.difficulty.clone(),
             reduced_motion: script.reduced_motion,
             max_ticks: script.max_ticks,
+            scenario: script.scenario.clone().filter(|s| s != "ghost-lobby"),
+            supervised: script.supervised,
             commands,
             rejoin: false,
         }
@@ -193,6 +199,8 @@ impl Hello {
             && self.seed == other.seed
             && self.difficulty == other.difficulty
             && self.reduced_motion == other.reduced_motion
+            && self.scenario == other.scenario
+            && self.supervised == other.supervised
             && self.max_ticks == other.max_ticks
     }
 }

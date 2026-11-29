@@ -1,21 +1,14 @@
-//! Bevy plugin for multiplayer netplay mode.
-//!
-//! This plugin integrates the idaptik-net delay-lockstep protocol into Bevy,
-//! allowing the GUI frontend to participate in multiplayer sessions.
-
+//! Render and input adapter for the shared network simulation.
+use super::connection::{self, Update as SeatUpdate};
+use crate::driver::{SimState, VisualBuffers};
 use bevy::prelude::*;
-use idaptik_net::envelope::Role;
-use idaptik_net::lockstep::LockstepCore;
-use idaptik_tui::script::ScriptFile;
-use std::path::PathBuf;
-use std::sync::{Arc, Mutex, mpsc};
-use tokio::runtime::Runtime;
-
-use crate::driver::{SIM_HZ, SimState, VisualBuffers};
-use crate::netplay::connection::{
-    ConnectionConfig, IncomingMessage, NetplayStatus, NetworkMessage, spawn_connection_task,
+use idaptik_core::scenario::{command::Command, event::Event as SimEvent};
+use idaptik_net::{envelope::Role, host::PrivateOptions, live::LiveStatus};
+use std::{
+    path::PathBuf,
+    sync::{Mutex, mpsc},
 };
-use crate::netplay::input::BevyInputFeed;
+use tokio::sync::oneshot;
 
 /// Mode for netplay: hosting a new session or joining an existing one.
 #[derive(Debug, Clone)]
@@ -35,7 +28,7 @@ pub struct NetplayConfig {
     /// Host or join mode
     pub mode: NetplayMode,
     /// Player's role in the session
-    pub role: String,
+    pub role: Role,
     /// Session ID to join/host
     pub session: String,
     /// Relay WebSocket URL
@@ -44,45 +37,21 @@ pub struct NetplayConfig {
     pub script_path: PathBuf,
     /// Input delay in ticks for delay-lockstep
     pub input_delay: u64,
+    pub private: PrivateOptions,
+    pub rejoin: bool,
 }
 
-/// Resource holding the netplay state.
 #[derive(Resource)]
 pub struct NetplayState {
-    /// The lockstep core managing the simulation
-    pub core: Option<LockstepCore>,
-    /// Current connection status
-    pub status: NetplayStatus,
-    /// The resolved role (after selection if needed)
-    pub role: Option<Role>,
-    /// The script file loaded from disk
-    pub script: Option<ScriptFile>,
-    /// Sender for network messages to connection task (Sync-safe when cloned)
-    pub tx_network: Option<mpsc::Sender<NetworkMessage>>,
-    /// Receiver for network messages from connection task, wrapped for thread safety
-    pub rx_network: Option<Arc<Mutex<mpsc::Receiver<NetworkMessage>>>>,
+    status: String,
+    pub(crate) live: bool,
+    pub(crate) role: Role,
+    pub(crate) commands: mpsc::Sender<Command>,
+    updates: Mutex<mpsc::Receiver<SeatUpdate>>,
+    // Drop cancels the worker even when it is waiting for TLS or for a peer.
+    _cancel: oneshot::Sender<()>,
 }
 
-impl Default for NetplayState {
-    fn default() -> Self {
-        Self {
-            core: None,
-            status: NetplayStatus::SelectingRole,
-            role: None,
-            script: None,
-            tx_network: None,
-            rx_network: None,
-        }
-    }
-}
-
-impl NetplayState {
-    pub fn new() -> Self {
-        Self::default()
-    }
-}
-
-/// Plugin for multiplayer netplay mode.
 pub struct NetplayPlugin {
     config: NetplayConfig,
 }
@@ -95,273 +64,79 @@ impl NetplayPlugin {
 
 impl Plugin for NetplayPlugin {
     fn build(&self, app: &mut App) {
-        // Parse role from config
-        let role: Role = self.config.role.parse().unwrap_or(Role::Infiltrator);
-
-        // Initialize netplay state
-        let mut state = NetplayState::new();
-        state.status = NetplayStatus::Connecting;
-        state.role = Some(role);
-
-        // Lockstep owns gameplay truth. The scene and HUD receive a cloned,
-        // one-way render view so no renderer state can feed back into it.
         let script = idaptik_tui::headless::load(&self.config.script_path)
-            .expect("the configured multiplayer script must load");
-        let render_sim = idaptik_tui::headless::build(&script)
-            .expect("the configured multiplayer script must build");
-        let render_state = SimState::from_sim(render_sim);
-        let render_visual = VisualBuffers::primed(&render_state.sim);
-
-        // Insert resources
-        app.insert_resource(state)
-            .insert_resource(self.config.clone())
-            .insert_resource(render_state)
-            .insert_resource(render_visual)
-            .insert_resource(BevyInputFeed::new())
-            .insert_resource(Time::<Fixed>::from_hz(SIM_HZ))
-            .add_plugins(crate::FrontendRenderPlugin)
-            .add_systems(Startup, (setup_netplay_system, setup_connection_status_ui))
-            .add_systems(
-                FixedUpdate,
-                (
-                    crate::netplay::input::advance_input_feed_tick,
-                    pump_outgoing_system,
-                    process_incoming_system,
-                    advance_lockstep_system,
-                )
-                    .chain(),
-            )
-            .add_systems(
-                Update,
-                (
-                    crate::netplay::input::capture_lockstep_input,
-                    render_status_system,
-                ),
-            );
+            .expect("multiplayer script must load");
+        let sim = idaptik_tui::headless::build(&script).expect("multiplayer scenario must build");
+        let state = SimState::from_sim(sim);
+        let visual = VisualBuffers::primed(&state.sim);
+        let (commands, inputs) = mpsc::channel();
+        let (view, updates) = mpsc::sync_channel(4);
+        let (stop, cancel) = oneshot::channel();
+        connection::spawn(self.config.clone(), script, inputs, view, cancel);
+        app.insert_resource(NetplayState {
+            status: "Connecting…".into(),
+            live: false,
+            role: self.config.role,
+            commands,
+            updates: Mutex::new(updates),
+            _cancel: stop,
+        })
+        .insert_resource(state)
+        .insert_resource(visual)
+        .add_plugins(crate::FrontendRenderPlugin)
+        .add_systems(Startup, setup_connection_status_ui)
+        .add_systems(PreUpdate, receive_updates)
+        .add_systems(
+            Update,
+            (super::input::capture_lockstep_input, render_status_system),
+        );
     }
 }
 
-/// System to initialize netplay after script loading
-fn setup_netplay_system(mut state: ResMut<NetplayState>, config: Res<NetplayConfig>) {
-    // Only initialize once
-    if state.core.is_some() {
-        return;
-    }
-
-    // Load the script file
-    match idaptik_tui::headless::load(&config.script_path) {
-        Ok(script) => {
-            // Parse role from config
-            let role: Role = config.role.parse().unwrap_or(Role::Infiltrator);
-
-            // Extract script configuration
-            let script_seed = script.seed;
-            let script_difficulty = script.difficulty.clone();
-            let script_reduced_motion = script.reduced_motion;
-            let script_max_ticks = script.max_ticks;
-
-            // Use the script's seed
-            let actual_seed = script_seed;
-
-            // Create the LockstepCore
-            match LockstepCore::new(role, config.input_delay, &script) {
-                Ok(core) => {
-                    state.core = Some(core);
-                    state.script = Some(script);
-
-                    // Create two channels:
-                    // 1. Bevy -> Connection: Bevy sends outgoing lockstep messages to connection
-                    // 2. Connection -> Bevy: Connection sends incoming network messages to Bevy
-                    let (tx_from_bevy, rx_from_bevy) = mpsc::channel(); // Bevy → Connection
-                    let (tx_to_bevy, rx_to_bevy) = mpsc::channel(); // Connection → Bevy
-
-                    // Store in state
-                    state.tx_network = Some(tx_from_bevy); // Bevy uses this to send to connection
-                    state.rx_network = Some(Arc::new(Mutex::new(rx_to_bevy))); // Bevy uses this to receive from connection
-
-                    // Spawn connection task in separate thread
-                    let role_for_task = state.role.unwrap_or(Role::Infiltrator);
-                    let connection_config = ConnectionConfig {
-                        relay_url: config.relay_url.clone(),
-                        session_id: config.session.clone(),
-                        role: role_for_task,
-                        seed: actual_seed,
-                        difficulty: script_difficulty,
-                        reduced_motion: script_reduced_motion,
-                        max_ticks: script_max_ticks,
-                    };
-                    let runtime = Runtime::new().expect("Failed to create tokio runtime");
-                    let handle = spawn_connection_task(
-                        connection_config,
-                        rx_from_bevy, // rx_ui: connection receives from Bevy
-                        tx_to_bevy,   // tx_back: connection sends to Bevy
+fn receive_updates(
+    mut state: ResMut<NetplayState>,
+    mut render: ResMut<SimState>,
+    mut visual: ResMut<VisualBuffers>,
+) {
+    loop {
+        let next = state.updates.get_mut().expect("render receiver").try_recv();
+        let Ok(update) = next else {
+            break;
+        };
+        match update {
+            SeatUpdate::Status(message) => {
+                state.status = message;
+                state.live = false;
+            }
+            SeatUpdate::Live(status) => {
+                state.live = status == LiveStatus::Live;
+                state.status = match status {
+                    LiveStatus::WaitingForPeer => "Waiting for peer…",
+                    LiveStatus::Live => "Connected",
+                    LiveStatus::PeerLost => "Peer lost — waiting for rejoin…",
+                    LiveStatus::Resyncing => "Resynchronising…",
+                }
+                .into();
+            }
+            SeatUpdate::Frame {
+                sim,
+                events,
+                history,
+            } => {
+                if history {
+                    render.mirror_lockstep_history(&sim, &events);
+                    *visual = VisualBuffers::primed(&sim);
+                } else {
+                    visual.commit(
+                        &sim,
+                        events
+                            .iter()
+                            .any(|event| matches!(event, SimEvent::Restarted { .. })),
                     );
-
-                    // Note: We don't store runtime and handle since they're not Sync
-                    std::mem::forget(runtime);
-                    std::mem::forget(handle);
-
-                    state.status = NetplayStatus::WaitingForPeer;
-                }
-                Err(e) => {
-                    state.status =
-                        NetplayStatus::Error(format!("Failed to create lockstep core: {}", e));
+                    render.mirror_lockstep_tick(&sim, &events);
                 }
             }
         }
-        Err(e) => {
-            state.status = NetplayStatus::Error(format!("Failed to load script: {}", e));
-        }
-    }
-}
-
-/// System to pump outgoing messages from lockstep to network
-fn pump_outgoing_system(mut state: ResMut<NetplayState>, mut input_feed: ResMut<BevyInputFeed>) {
-    // If we have a core, pump outgoing messages
-    if let Some(core) = &mut state.core {
-        let outgoing = core.pump_outgoing(&mut *input_feed);
-        if let Some(tx) = &state.tx_network {
-            for msg in outgoing {
-                // Convert Lockstep Outgoing to NetworkMessage
-                // This needs proper type conversion
-                let _ = tx.send(NetworkMessage::Send(msg));
-            }
-        }
-    }
-}
-
-/// System to process incoming network messages
-fn process_incoming_system(
-    mut state: ResMut<NetplayState>,
-    mut render_state: ResMut<SimState>,
-    mut render_visual: ResMut<VisualBuffers>,
-) {
-    if let Some(rx_arc) = &state.rx_network {
-        let mut status_update: Option<NetplayStatus> = None;
-        let mut incoming_messages: Vec<IncomingMessage> = Vec::new();
-
-        // Collect messages while holding the lock
-        {
-            let rx = rx_arc.lock().unwrap();
-            while let Ok(msg) = rx.try_recv() {
-                match msg {
-                    NetworkMessage::Received(incoming) => {
-                        incoming_messages.push(incoming);
-                    }
-                    NetworkMessage::Status(new_status) => {
-                        status_update = Some(new_status);
-                    }
-                    NetworkMessage::Send(_) => {
-                        // Shouldn't receive Send messages here
-                    }
-                }
-            }
-        }
-
-        // Process collected messages outside the lock
-        for incoming in incoming_messages {
-            match incoming {
-                IncomingMessage::Command { at, cmd } => {
-                    // Queue incoming command for the lockstep core
-                    if let Some(core) = &mut state.core {
-                        let _ = core.on_peer_command(at, cmd);
-                    }
-                }
-                IncomingMessage::Commit { through } => {
-                    // Update lockstep with peer's watermark
-                    if let Some(core) = &mut state.core {
-                        let _ = core.on_peer_commit(through);
-                    }
-                }
-                IncomingMessage::Resync(resync_payload) => {
-                    // Handle resync request
-                    state.status = NetplayStatus::Resyncing;
-
-                    // Try to parse the resync payload and rebuild the lockstep core
-                    if let Ok(resync_data) =
-                        serde_json::from_value::<idaptik_net::lockstep::Resync>(resync_payload)
-                    {
-                        if let Some(role) = state.role {
-                            let input_delay = 3; // Use default input delay for resync
-                            match idaptik_net::lockstep::LockstepCore::adopt_resync(
-                                role,
-                                input_delay,
-                                resync_data,
-                            ) {
-                                Ok(new_core) => {
-                                    // Replace the existing core with the resynced one
-                                    state.core = Some(new_core);
-
-                                    if let Some(core) = &state.core {
-                                        render_state
-                                            .mirror_lockstep_history(core.sim(), core.log());
-                                        *render_visual = VisualBuffers::primed(core.sim());
-                                    }
-
-                                    // Transition back to running state
-                                    state.status = NetplayStatus::Running;
-                                }
-                                Err(err) => {
-                                    state.status =
-                                        NetplayStatus::Error(format!("Resync failed: {}", err));
-                                }
-                            }
-                        } else {
-                            state.status =
-                                NetplayStatus::Error("Resync failed: role not set".to_string());
-                        }
-                    } else {
-                        state.status =
-                            NetplayStatus::Error("Resync failed: invalid payload".to_string());
-                    }
-                }
-                IncomingMessage::PeerJoined => {
-                    state.status = NetplayStatus::WaitingForPeer;
-                }
-                IncomingMessage::PeerLeft => {
-                    state.status = NetplayStatus::PeerLost;
-                }
-                IncomingMessage::Connected => {
-                    state.status = NetplayStatus::Running;
-                }
-                IncomingMessage::Disconnected => {
-                    state.status = NetplayStatus::Disconnected;
-                    // Notify lockstep core that peer was lost
-                    if let Some(core) = &mut state.core {
-                        core.on_peer_lost();
-                    }
-                }
-            }
-        }
-
-        // Update status if needed
-        if let Some(new_status) = status_update {
-            state.status = new_status;
-        }
-    }
-}
-
-/// System to advance the lockstep core
-fn advance_lockstep_system(
-    mut state: ResMut<NetplayState>,
-    mut render_state: ResMut<SimState>,
-    mut render_visual: ResMut<VisualBuffers>,
-) {
-    // Take ownership so the callback can update the one-way render resources.
-    let core = std::mem::take(&mut state.core);
-
-    if let Some(mut core) = core {
-        core.advance_with(|sim, events| {
-            let restarted = events.iter().any(|event| {
-                matches!(
-                    event,
-                    idaptik_core::scenario::event::Event::Restarted { .. }
-                )
-            });
-            render_visual.commit(sim, restarted);
-            render_state.mirror_lockstep_tick(sim, events);
-        });
-        state.core = Some(core);
     }
 }
 
@@ -392,7 +167,7 @@ fn setup_connection_status_ui(mut commands: Commands) {
                 ..Default::default()
             },
             BackgroundColor(Color::srgb(0.1, 0.1, 0.12)),
-            Visibility::Hidden,
+            Visibility::Visible,
         ))
         .with_children(|parent| {
             // Status label
@@ -410,40 +185,32 @@ fn setup_connection_status_ui(mut commands: Commands) {
 #[derive(Component)]
 pub struct ConnectionStatusText;
 
-/// System to update and show/hide connection status UI based on netplay state
 fn render_status_system(
     state: Res<NetplayState>,
-    mut status_ui_query: Query<&mut Visibility, With<ConnectionStatusUi>>,
-    mut status_text_query: Query<&mut Text, With<ConnectionStatusText>>,
+    mut labels: Query<&mut Text, With<ConnectionStatusText>>,
 ) {
-    // Only show status UI in multiplayer mode
-    if state.core.is_none() {
-        // Hide status UI if not in netplay mode
-        for mut visibility in &mut status_ui_query {
-            *visibility = Visibility::Hidden;
+    for mut label in &mut labels {
+        if label.0 != state.status {
+            label.0.clone_from(&state.status);
         }
-        return;
     }
+}
 
-    // Show status UI in netplay mode
-    for mut visibility in &mut status_ui_query {
-        *visibility = Visibility::Visible;
-    }
-
-    // Update status text based on current state
-    let status_text = match state.status {
-        NetplayStatus::Connecting => "Connecting...",
-        NetplayStatus::WaitingForPeer => "Waiting for peer...",
-        NetplayStatus::Running => "Connected - Running",
-        NetplayStatus::PeerLost => "Peer Lost!",
-        NetplayStatus::Resyncing => "Resyncing...",
-        NetplayStatus::Error(ref err) => &format!("Error: {}", err),
-        NetplayStatus::Disconnected => "Disconnected",
-        NetplayStatus::SelectingRole => "Select Role",
-    };
-
-    for mut text in &mut status_text_query {
-        // In Bevy 0.19, Text is a newtype, so we replace the whole string
-        text.0 = status_text.to_string();
-    }
+#[cfg(test)]
+pub(super) fn input_test_app(role: Role) -> (App, mpsc::Receiver<Command>) {
+    let (commands, inputs) = mpsc::channel();
+    let (_, updates) = mpsc::sync_channel(1);
+    let (stop, _) = oneshot::channel();
+    let mut app = App::new();
+    app.insert_resource(NetplayState {
+        status: String::new(),
+        live: true,
+        role,
+        commands,
+        updates: Mutex::new(updates),
+        _cancel: stop,
+    })
+    .init_resource::<ButtonInput<KeyCode>>()
+    .add_systems(Update, super::input::capture_lockstep_input);
+    (app, inputs)
 }

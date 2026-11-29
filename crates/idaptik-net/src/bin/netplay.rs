@@ -16,10 +16,8 @@ use idaptik_core::scenario::command::Command;
 use idaptik_core::scenario::event::Event;
 use idaptik_net::envelope::Role;
 use idaptik_net::interactive::TerminalFrontend;
-use idaptik_net::live::{LiveConfig, LiveEnd, LiveFrontend, LiveStatus, run_live_seat};
+use idaptik_net::live::{LiveConfig, LiveEnd, LiveFrontend, LiveStatus};
 use idaptik_net::lockstep::{InputFeed, ScriptFeed};
-use idaptik_net::phoenix::PhoenixClient;
-use idaptik_net::ws::PlainWebSocketTransport;
 use idaptik_tui::headless::{self, HEADLESS_FORMAT, HeadlessOutput};
 use serde_json::json;
 use std::path::PathBuf;
@@ -32,6 +30,8 @@ use std::time::Duration;
     about = "One live seat of the two-player slice: delay-lockstep over burble game-session fabric (ADR-0006)"
 )]
 struct Cli {
+    #[command(flatten)]
+    private: idaptik_net::host::PrivateOptions,
     /// The burble server's Phoenix socket endpoint.
     #[arg(long, default_value = "ws://127.0.0.1:4000/voice/websocket")]
     url: String,
@@ -115,11 +115,6 @@ async fn main() -> ExitCode {
         Err(e) => return fail(&e),
     };
 
-    let transport = match PlainWebSocketTransport::connect(&cli.url).await {
-        Ok(t) => t,
-        Err(e) => return fail(&e.to_string()),
-    };
-    let mut client = PhoenixClient::new(transport);
     let cfg = LiveConfig {
         session_id: cli.session,
         role,
@@ -137,12 +132,12 @@ async fn main() -> ExitCode {
             Ok(fe) => fe,
             Err(e) => return fail(&format!("terminal: {e}")),
         };
-        run_live_seat(&mut client, &cfg, &script, &mut fe).await
+        idaptik_net::host::play(&cli.url, &cli.private, &cfg, &script, &mut fe).await
     } else {
         let mut fe = ScriptFrontend {
             feed: ScriptFeed::new(&script, role),
         };
-        run_live_seat(&mut client, &cfg, &script, &mut fe).await
+        idaptik_net::host::play(&cli.url, &cli.private, &cfg, &script, &mut fe).await
     };
 
     match end {

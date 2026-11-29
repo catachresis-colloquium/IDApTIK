@@ -9,8 +9,6 @@ pub mod input;
 pub mod plugin;
 pub mod ui;
 
-pub use connection::{IncomingMessage, NetplayStatus, NetworkMessage};
-pub use input::BevyInputFeed;
 pub use plugin::{
     ConnectionStatusText, ConnectionStatusUi, NetplayConfig, NetplayMode, NetplayPlugin,
     NetplayState,
