@@ -22,17 +22,18 @@ fact separate from the deployment contract below.
   `scripts/loopback_check.sh` runs Burble's offline-capable test environment
   without GSA or VeriSimDB and checks relayed client lockstep/loss/resync. That
   is useful transport coverage, but it is **not** a server-authority test.
-- At the Burble revision pinned by this repository
-  ([`ef6756c`](https://github.com/metadatastician/burble/tree/ef6756cf1591406d434c5c04c3c018e935836e4c)),
-  `BurbleWeb.GameChannel` validates a game profile's role table and relays
-  `command`/`event` payloads. Both clients publish events; the channel does not
-  run `GhostLobbySim` or persist game state. Burble's `Topology` module lists
-  monarchic/oligarchic/distributed/serverless profiles, but that declaration
-  does not turn this channel into an IDApTIK authority or prove cross-node
-  behavior. The inspected application supervision tree starts its services
-  independently of that topology descriptor. Production Burble also starts a
-  VeriSimDB-backed account/config store; that is a separate Burble runtime
-  dependency, not a GSA or IDApTIK simulation-state contract.
+- The private host authenticates both ends of the TLS connection. Its
+  admission authority binds each seat to a certificate, role, session and
+  epoch. The game clients verify this scope before sending their hello.
+  After a disconnect, the survivor supplies the simulation snapshot and the
+  returning player presents a rotating credential. A host restart ends the epoch.
+  The standalone host runs the private endpoint, PubSub and admission service
+  without GSA, Gossamer or VeriSimDB.
+- Burble confirms acceptance for the current epoch. IDApTIK checks application
+  state by comparing the players' event-log digests. The private gate also
+  compares each recovered artifact against the headless engine. Durable
+  receipts, binary negotiation and cross-host recovery remain tracked in
+  [Burble #254](https://github.com/metadatastician/burble/issues/254).
 - The current Game Server Admin contract at
   [`8f089ac`](https://github.com/catachresis-colloquium/game-server-admin/tree/8f089ac2dda906b3bb845625fd25233104ee591b)
   has draft/fixture game-profile material, not a live IDApTIK deployment,
