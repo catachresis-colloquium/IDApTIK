@@ -31,7 +31,7 @@ use idaptik_core::Debrief;
 use idaptik_core::scenario::event::Event;
 use idaptik_core::scenario::{GhostLobbySim, RuntimeSnapshot};
 use idaptik_tui::script::ScriptFile;
-use serde_json::{Value, json};
+use serde_json::Value;
 use std::time::Duration;
 use tokio::time::Instant;
 
@@ -122,12 +122,7 @@ pub async fn run_live_seat<T: SessionTransport, F: LiveFrontend>(
     let mut hello = Hello::new(cfg.role, script, 0);
     hello.rejoin = cfg.rejoin;
 
-    client
-        .join(
-            &format!("game:{}", cfg.session_id),
-            json!({ "role": cfg.role.as_str(), "game": "idaptik" }),
-        )
-        .await?;
+    client.join_legacy_game(&cfg.session_id, cfg.role).await?;
     push_control(client, &hello).await?;
     fe.status(LiveStatus::WaitingForPeer);
     fe.notice();

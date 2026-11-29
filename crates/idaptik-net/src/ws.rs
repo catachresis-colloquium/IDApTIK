@@ -7,8 +7,10 @@
 use crate::error::NetError;
 use crate::transport::SessionTransport;
 use futures_util::{SinkExt, StreamExt};
+use std::net::IpAddr;
 use tokio::net::TcpStream;
 use tokio_tungstenite::tungstenite::Message;
+use tokio_tungstenite::tungstenite::http::Uri;
 use tokio_tungstenite::{MaybeTlsStream, WebSocketStream, connect_async};
 
 /// A plain WebSocket pipe (ws:// or wss://).
@@ -21,6 +23,7 @@ impl PlainWebSocketTransport {
     /// The Phoenix `vsn=2.0.0` query parameter is appended if absent, so callers
     /// pass the endpoint and the protocol layer stays in one place.
     pub async fn connect(url: &str) -> Result<Self, NetError> {
+        validate_local_endpoint(url)?;
         let url = if url.contains("vsn=") {
             url.to_owned()
         } else if url.contains('?') {
@@ -30,7 +33,7 @@ impl PlainWebSocketTransport {
         };
         let (stream, _response) = connect_async(&url)
             .await
-            .map_err(|e| NetError::Transport(format!("connect {url}: {e}")))?;
+            .map_err(|e| NetError::Transport(format!("local relay connection failed: {e}")))?;
         Ok(Self { stream })
     }
 }
@@ -65,5 +68,54 @@ impl SessionTransport for PlainWebSocketTransport {
         // Best-effort: a peer that already vanished is a closed pipe, not an error.
         let _ = self.stream.close(None).await;
         Ok(())
+    }
+}
+
+/// Use the same URI parser as the socket library. A numeric loopback
+/// literal needs no DNS lookup between validation and connection.
+fn validate_local_endpoint(url: &str) -> Result<(), NetError> {
+    let refused = || {
+        NetError::Transport(
+            "legacy game sessions require a numeric loopback WebSocket endpoint".into(),
+        )
+    };
+    let uri: Uri = url.parse().map_err(|_| refused())?;
+    let authority = uri.authority().ok_or_else(refused)?;
+    let host = authority.host();
+    let ip = host
+        .strip_prefix('[')
+        .and_then(|h| h.strip_suffix(']'))
+        .unwrap_or(host);
+    if matches!(uri.scheme_str(), Some("ws" | "wss"))
+        && !authority.as_str().contains('@')
+        && ip.parse::<IpAddr>().is_ok_and(|ip| ip.is_loopback())
+    {
+        Ok(())
+    } else {
+        Err(refused())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn legacy_endpoints_are_numeric_loopback_only() {
+        for url in [
+            "ws://127.0.0.1:4002/voice/websocket?guest=true",
+            "ws://[::1]:4002/voice/websocket",
+        ] {
+            assert!(validate_local_endpoint(url).is_ok());
+        }
+        for url in [
+            "ws://192.0.2.1/socket",
+            "ws://relay.example/socket",
+            "ws://localhost/socket",
+            "ws://user@127.0.0.1/socket",
+            "http://127.0.0.1/socket",
+        ] {
+            assert!(validate_local_endpoint(url).is_err());
+        }
     }
 }

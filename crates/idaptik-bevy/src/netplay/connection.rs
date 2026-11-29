@@ -147,15 +147,6 @@ async fn run_single_connection(
 
     let mut client = PhoenixClient::new(transport);
 
-    // Create session topic (burble game-session fabric)
-    let topic = format!("game:{}", config.session_id);
-
-    // Build join params for burble (game id and role are required)
-    let join_params = serde_json::json!({
-        "game": "idaptik",
-        "role": config.role.as_str(),
-    });
-
     // Build hello payload from script configuration
     // We construct it manually since we don't have the ScriptFile in this thread
     let hello_payload = serde_json::json!({
@@ -170,8 +161,8 @@ async fn run_single_connection(
     });
 
     // Join session with burble-compatible params
-    let _join_response = client
-        .join(&topic, join_params)
+    client
+        .join_legacy_game(&config.session_id, config.role)
         .await
         .map_err(|e| format!("Join session: {}", e))?;
 
