@@ -61,8 +61,7 @@ body:
     attributes:
       label: Screenshots or logs
       description: Remove invites, rejoin tokens, private keys and credentials before attaching screenshots or logs.
-      placeholder: Paste screenshots or error output here.
-      render: text
+      placeholder: Attach a redacted screenshot or paste the relevant log lines.
     validations:
       required: false
 
