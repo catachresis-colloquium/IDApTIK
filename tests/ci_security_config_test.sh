@@ -756,10 +756,22 @@ check_rust_ruleset() { # $1 ruleset JSON, $2 CI workflow, $3 lock-sync workflow
 # "49 ok" followed by exit 2.
 # The Rust PTY smoke suite replaced the last Python source in PR #244.
 check_python_sources() {
-  local tracked
+  local tracked matches rc=0
+  local interpreter='(pythonw?|pypy)([0-9]+([.][0-9]+)*)?'
   tracked=$(git -C "$1" ls-files -- ':(icase)*.py' ':(icase)*.pyw' ':(icase)*.pyi') || return 1
   if [[ -n "$tracked" ]]; then
     printf 'tracked Python source:\n%s\n' "$tracked" >&2
+    return 1
+  fi
+  # Read staged content so the result also holds before checkout. Git returns
+  # 1 for no matches and a higher status when it could not inspect the index.
+  matches=$(git -C "$1" grep --cached -nI -E \
+    "^#![[:blank:]]*([^[:blank:]]*/)?(env[[:blank:]]+([^[:blank:]]+[[:blank:]]+)*)?${interpreter}([[:blank:]]|$)" --) || rc=$?
+  (( rc <= 1 )) || return "$rc"
+  # A quoted example on a later line does not select the file's interpreter.
+  matches=$(printf '%s\n' "$matches" | sed -n 's/:1:#!.*//p')
+  if [[ -n "$matches" ]]; then
+    printf 'tracked Python shebang:\n%s\n' "$matches" >&2
     return 1
   fi
 }
@@ -1022,6 +1034,16 @@ expect_pass "an untracked local file is outside the repository source check" \
 git -C "$mode_root" add scripts/reintroduced.py
 expect_fail "a reintroduced Python source names its tracked path" \
   "scripts/reintroduced.py" check_python_sources "$mode_root"
+
+git -C "$mode_root" rm -q --cached scripts/reintroduced.py
+printf '%s\n' 'sample:' '#!/usr/bin/python3' > "$mode_root/example.txt"
+git -C "$mode_root" add example.txt
+expect_pass "a quoted shebang on a later line is ordinary text" \
+  check_python_sources "$mode_root"
+printf '%s\n' '#!/usr/bin/env -S python3 -I' > "$mode_root/scripts/runtime-smoke"
+git -C "$mode_root" add scripts/runtime-smoke
+expect_fail "a staged extensionless Python script names its tracked path" \
+  "scripts/runtime-smoke" check_python_sources "$mode_root"
 
 printf 'contact-consistency firing fixtures:\n'
 contact_root="$FIXTURE/contact-tree"
