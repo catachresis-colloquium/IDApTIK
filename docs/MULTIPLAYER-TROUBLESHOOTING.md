@@ -23,7 +23,7 @@ Use a host certificate for that name and a separate client-authentication
 certificate for each player. Players keep their private keys. Give the operator
 the public certificates and send each player only their own generated invite.
 The operator command and environment are in the
-[Burble private host guide](https://github.com/metadatastician/burble/blob/dc0d68c425c929ff3567002c152ce1a052f0f996/docs/developer/private-game-host.adoc).
+[Burble private host guide](https://github.com/metadatastician/burble/blob/e777cfff027b3b16ee2ecff9256c39d12979f93f/docs/developer/private-game-host.adoc).
 
 On each computer, set the expected endpoint independently of the invitation.
 For a session named `mission`, the infiltrator starts the GUI with

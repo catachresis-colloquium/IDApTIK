@@ -49,6 +49,22 @@ pub fn decode_infiltrator(keys: &ButtonInput<KeyCode>, queue: &mut CommandQueue)
     }
 }
 
+/// Restore the physical held state after a network pause or snapshot adoption.
+pub(crate) fn reconcile_infiltrator(keys: &ButtonInput<KeyCode>, queue: &mut CommandQueue) {
+    for (button, aliases) in [
+        (Button::Left, LEFT),
+        (Button::Right, RIGHT),
+        (Button::Crouch, CROUCH),
+        (Button::Sprint, SPRINT),
+        (Button::Interact, INTERACT),
+    ] {
+        queue.push(Command::SetButton {
+            button,
+            down: aliases.iter().any(|key| keys.pressed(*key)),
+        });
+    }
+}
+
 /// The hacker's verbs: the four uplinks and the pivots.
 pub fn decode_hacker(keys: &ButtonInput<KeyCode>, queue: &mut CommandQueue) {
     // Uplink actions.

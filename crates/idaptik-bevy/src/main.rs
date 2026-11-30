@@ -159,7 +159,7 @@ fn make_netplay_config(cli: &Cli) -> idaptik_bevy::netplay::NetplayConfig {
     } else {
         "ws"
     };
-    let default_url = format!("{scheme}://{host}:{port}/voice/websocket");
+    let default_url = relay_url(scheme, host, &port);
 
     idaptik_bevy::netplay::NetplayConfig {
         mode: if cli.host {
@@ -180,6 +180,20 @@ fn make_netplay_config(cli: &Cli) -> idaptik_bevy::netplay::NetplayConfig {
             .unwrap_or_else(|| PathBuf::from("fixtures/session_relay/versus_script.json")),
         input_delay: cli.input_delay,
     }
+}
+
+fn relay_url(scheme: &str, host: &str, default_port: &str) -> String {
+    let authority = if let Ok(ip) = host.parse::<std::net::Ipv6Addr>() {
+        format!("[{ip}]:{default_port}")
+    } else if host
+        .rsplit_once(':')
+        .is_some_and(|(_, port)| port.parse::<u16>().is_ok())
+    {
+        host.to_owned()
+    } else {
+        format!("{host}:{default_port}")
+    };
+    format!("{scheme}://{authority}/voice/websocket")
 }
 
 /// Build RunConfig and seed from CLI arguments
@@ -208,4 +222,23 @@ fn make_run_config(
     }
 
     (cfg, seed)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn join_preserves_explicit_ports_and_brackets_ipv6() {
+        for (host, expected) in [
+            ("localhost", "localhost:1984"),
+            ("127.0.0.1:4000", "127.0.0.1:4000"),
+            ("::1", "[::1]:1984"),
+            ("[::1]:4443", "[::1]:4443"),
+        ] {
+            assert_eq!(
+                relay_url("ws", host, "1984"),
+                format!("ws://{expected}/voice/websocket")
+            );
+        }
+    }
 }

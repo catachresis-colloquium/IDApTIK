@@ -5,7 +5,7 @@ use bevy::prelude::*;
 use idaptik_net::envelope::Role;
 
 pub(crate) fn capture_lockstep_input(
-    state: Res<NetplayState>,
+    mut state: ResMut<NetplayState>,
     keyboard: Res<ButtonInput<KeyCode>>,
     mut queue: Local<CommandQueue>,
     mut exit: MessageWriter<AppExit>,
@@ -20,6 +20,9 @@ pub(crate) fn capture_lockstep_input(
         Role::Hacker => crate::keymap::decode_hacker(&keyboard, &mut queue),
         Role::Infiltrator => crate::keymap::decode_infiltrator(&keyboard, &mut queue),
     }
+    if std::mem::take(&mut state.reconcile_buttons) && state.role == Role::Infiltrator {
+        crate::keymap::reconcile_infiltrator(&keyboard, &mut queue);
+    }
     if crate::keymap::decode_session(&keyboard, &mut queue) {
         exit.write(AppExit::Success);
     }
@@ -32,6 +35,36 @@ pub(crate) fn capture_lockstep_input(
 mod tests {
     use super::*;
     use idaptik_core::scenario::command::{Button, Command};
+
+    #[test]
+    fn a_release_during_peer_loss_is_applied_on_resume() {
+        let (mut app, inputs) = super::super::plugin::input_test_app(Role::Infiltrator);
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .press(KeyCode::KeyA);
+        app.update();
+        assert!(inputs.try_recv().is_ok());
+        {
+            let mut state = app.world_mut().resource_mut::<NetplayState>();
+            state.live = false;
+            state.reconcile_buttons = true;
+        }
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .release(KeyCode::KeyA);
+        app.update();
+        assert!(inputs.try_recv().is_err());
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .clear();
+        app.world_mut().resource_mut::<NetplayState>().live = true;
+        app.update();
+        assert!(inputs.try_iter().any(|cmd| cmd
+            == Command::SetButton {
+                button: Button::Left,
+                down: false
+            }));
+    }
 
     #[test]
     fn keyboard_edges_reach_the_live_driver_only_for_the_claimed_seat() {

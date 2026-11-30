@@ -45,6 +45,7 @@ pub struct NetplayConfig {
 pub struct NetplayState {
     status: String,
     pub(crate) live: bool,
+    pub(crate) reconcile_buttons: bool,
     pub(crate) role: Role,
     pub(crate) commands: mpsc::Sender<Command>,
     updates: Mutex<mpsc::Receiver<SeatUpdate>>,
@@ -76,12 +77,14 @@ impl Plugin for NetplayPlugin {
         app.insert_resource(NetplayState {
             status: "Connecting…".into(),
             live: false,
+            reconcile_buttons: self.config.rejoin,
             role: self.config.role,
             commands,
             updates: Mutex::new(updates),
             _cancel: stop,
         })
         .insert_resource(state)
+        .insert_resource(Time::<Fixed>::from_hz(crate::driver::SIM_HZ))
         .insert_resource(visual)
         .add_plugins(crate::FrontendRenderPlugin)
         .add_systems(Startup, setup_connection_status_ui)
@@ -110,6 +113,9 @@ fn receive_updates(
             }
             SeatUpdate::Live(status) => {
                 state.live = status == LiveStatus::Live;
+                if matches!(status, LiveStatus::PeerLost | LiveStatus::Resyncing) {
+                    state.reconcile_buttons = true;
+                }
                 state.status = match status {
                     LiveStatus::WaitingForPeer => "Waiting for peer…",
                     LiveStatus::Live => "Connected",
@@ -205,6 +211,7 @@ pub(super) fn input_test_app(role: Role) -> (App, mpsc::Receiver<Command>) {
     app.insert_resource(NetplayState {
         status: String::new(),
         live: true,
+        reconcile_buttons: false,
         role,
         commands,
         updates: Mutex::new(updates),

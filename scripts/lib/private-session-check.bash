@@ -40,9 +40,9 @@ private_session_check() (
   export BURBLE_GAME_PORT=${IDAPTIK_PRIVATE_TEST_PORT:-24983}
   export BURBLE_GAME_CERT="$tmp/host.pem" BURBLE_GAME_KEY="$tmp/host.key" BURBLE_GAME_CLIENT_CA="$tmp/ca.pem"
   url="wss://$bind:$BURBLE_GAME_PORT/voice/websocket"
-  (cd "$burble/server" && mix deps.get --check-locked && mix compile)
+  bash "$burble/scripts/private-game-host.sh" prepare
   start_host() {
-    (cd "$burble/server" && exec mix burble.private_game "$tmp/$1" fixture idaptik "infiltrator=$tmp/infiltrator.pem" "hacker=$tmp/hacker.pem") >host.log 2>&1 &
+    bash "$burble/scripts/private-game-host.sh" serve "$tmp/$1" fixture idaptik "infiltrator=$tmp/infiltrator.pem" "hacker=$tmp/hacker.pem" >host.log 2>&1 &
     host=$!
     pids+=("$host")
     for ((i=0; i<120; i++)); do
@@ -70,7 +70,7 @@ private_session_check() (
   run_seat() {
     local seat=$1
     shift
-    local args=(--role "$seat" --session fixture --url "$url" --invite "${seat_invite:-invite.json}" --tls-ca ca.pem --tls-cert cert.pem --tls-key key.pem --script run.json --tick-ms "${tick_ms:-4}" --join-timeout-ms 20000 --rejoin-window-ms 20000 --out "${result_file:-result.json}")
+    local args=(--role "$seat" --session fixture --url "$url" --invite invite.json --tls-ca ca.pem --tls-cert cert.pem --tls-key key.pem --script run.json --tick-ms "${tick_ms:-4}" --join-timeout-ms 20000 --rejoin-window-ms 20000 --out "${result_file:-result.json}")
     if [[ -n $image ]]; then
       docker exec -w /seat "idaptik-$seat-$$" idaptik-netplay "${args[@]}" "$@"
     else
@@ -87,7 +87,7 @@ private_session_check() (
   wait "$survivor"
   for seat in infiltrator hacker; do
     if [[ -n $image ]]; then docker cp "idaptik-$seat-$$:/seat/result.json" "$seat/result.json"; fi
-    python3 -c 'import json,sys; m=json.load(open(sys.argv[1])); assert m["status"] == "completed" and m["peer_digest_match"] is True' "$seat.meta"
+    jq -e '.status == "completed" and .peer_digest_match == true' "$seat.meta" >/dev/null
     cmp "$seat/result.json" reference.json
   done
   echo 'PASS: two private seats, abrupt loss, authenticated rejoin, matching peer digests and byte-identical reference artifacts'
@@ -99,10 +99,10 @@ private_session_check() (
     echo "A rejoin credential was accepted in another epoch" >&2; exit 1
   fi
   for seat in infiltrator hacker; do
-    cp "replacement/$seat.json" "$seat/replacement.json"
-    if [[ -n $image ]]; then docker cp "$seat/replacement.json" "idaptik-$seat-$$:/seat/replacement.json"; fi
+    cp "replacement/$seat.json" "$seat/invite.json"
+    if [[ -n $image ]]; then docker cp "$seat/invite.json" "idaptik-$seat-$$:/seat/invite.json"; fi
   done
-  seat_invite=replacement.json tick_ms=250 result_file=interrupted.json
+  tick_ms=250 result_file=interrupted.json
   run_seat infiltrator >a.cancel 2>a.status &
   a=$!; pids+=("$a")
   run_seat hacker >b.cancel 2>b.status &

@@ -108,7 +108,18 @@ pub async fn play<F: LiveFrontend>(
         ));
     }
     let mut token_file = path.as_os_str().to_owned();
-    token_file.push(".rejoin");
+    // Burble issues a random URL-safe epoch. Validate it before making it
+    // part of a filename. New invitations can replace the same familiar path.
+    if invite.epoch.is_empty()
+        || invite.epoch.len() > 64
+        || !invite
+            .epoch
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
+    {
+        return Err(NetError::Session("invalid private session epoch".into()));
+    }
+    token_file.push(format!(".{}.rejoin", invite.epoch));
     let token_file = PathBuf::from(token_file);
     let previous = if cfg.rejoin {
         Some(
