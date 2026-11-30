@@ -35,22 +35,27 @@ This target does not turn `.deed`, Nickel `.k9.ncl`, or the coordination `.k9`
 protocol into generic configuration: their authorities remain the grammars
 and contracts above. Their consumers must keep validating those contracts.
 
-**Deployment prerequisite:** kyq main `4370c76` still reports build/test as
-unimplemented, and `src/Kyaml/Ijson.affine` and `src/Kyaml/Jcs.affine` contain
-unconditional-success validation stubs. It cannot yet serve as a blocking
-format gate. Do not alias yq to kyq, accept a placeholder validation result,
-or claim that the repository has completed the kyq migration. First obtain a
-pinned executable with tested TOML, Dhall, KYAML and I-JSON/JCS support,
-including negative tests, then replace the transitional parser calls.
+IDApTIK has qualified the native Rust kyq 0.3.0 at
+`d2995beed692ec154965b6bdef7816e25b57b8d2`. Its lockfile pins ijson-jcs
+at `c7091491ad48b64c19ee9bb754a28186f8e94042`. The consumer check installs the pinned CLI under
+`target/kyq-tools` with its own Rust toolchain. From the repository root:
 
-Until that prerequisite clears, the affected CI and lock-coverage checks read
-YAML through pinned mikefarah/yq, as required by the currently published
-`3-practice/YAML-POLICY.adoc` Y-1. They compare parsed values, so KYAML flow
-syntax is supported. This is transitional enforcement, not the final kyq
-interface. The rewritten `.mergify.yml` uses KYAML while retaining Mergify's
-required filename. Workflow conversion awaits the required lock-coverage
-context specified by D280. Existing unconverted files remain explicit
-migration backlog.
+```sh
+rustup toolchain install 1.99.1 --profile minimal
+just kyq-check
+```
+
+This local check validates the workspace manifest as TOML and all GitHub issue
+forms and their chooser as KYAML. For the Rust ruleset it checks both strict
+I-JSON input and canonical JCS file bytes with a trailing LF. The pin also
+typechecks import-free Dhall; IDApTIK currently has no tracked Dhall input.
+The check reads these files without rewriting them.
+
+CI and lock-coverage checks still evaluate workflow expressions with pinned
+mikefarah/yq under the published `3-practice/YAML-POLICY.adoc` Y-1. Those
+filters select and compare values across jobs and steps. Migrating them needs
+equivalent checks for missing values and failing fixtures. Workflow conversion
+also awaits the lock-coverage context specified by D280.
 
 kyq is limited to those four format families. Wider format projection belongs
 to the planned **kyX** route (renamed from kcX by D334), not to new kyq formats.
