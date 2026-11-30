@@ -70,7 +70,7 @@ private_session_check() (
   run_seat() {
     local seat=$1
     shift
-    local args=(--role "$seat" --session fixture --url "$url" --invite invite.json --tls-ca ca.pem --tls-cert cert.pem --tls-key key.pem --script run.json --tick-ms "${tick_ms:-4}" --join-timeout-ms 20000 --rejoin-window-ms 20000 --out "${result_file:-result.json}")
+    local args=(--role "$seat" --session fixture --url "$url" --invite invite.json --tls-ca ca.pem --tls-cert cert.pem --tls-key key.pem --script run.json --tick-ms "${tick_ms:-4}" --join-timeout-ms "${join_timeout_ms:-20000}" --rejoin-window-ms 20000 --out "${result_file:-result.json}")
     if [[ -n $image ]]; then
       docker exec -w /seat "idaptik-$seat-$$" idaptik-netplay "${args[@]}" "$@"
     else
@@ -121,4 +121,18 @@ private_session_check() (
     else [[ ! -e "$seat/interrupted.json" ]]; fi
   done
   echo 'PASS: previous epoch refused, unexpected host cancellation fails both seats without completed artifacts'
+  # A real authenticated seat with no partner must fail the verifier even
+  # though TLS and admission succeed.
+  start_host unpaired
+  cp unpaired/hacker.json hacker/invite.json
+  if [[ -n $image ]]; then docker cp hacker/invite.json "idaptik-hacker-$$:/seat/invite.json"; fi
+  join_timeout_ms=300 result_file=unpaired.json
+  if run_seat hacker >unpaired.meta 2>unpaired.err; then
+    echo "Unpaired private seat returned success" >&2; exit 1
+  fi
+  grep -qx 'status: WaitingForPeer' unpaired.err
+  grep -q 'timed out waiting for private peer' unpaired.err
+  if [[ -n $image ]]; then docker exec "idaptik-hacker-$$" test ! -e /seat/unpaired.json
+  else [[ ! -e hacker/unpaired.json ]]; fi
+  echo 'PASS: authenticated private seat cannot report success without a peer'
 )
