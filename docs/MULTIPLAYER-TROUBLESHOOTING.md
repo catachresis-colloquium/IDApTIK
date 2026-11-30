@@ -51,6 +51,29 @@ provides the route, forward only the production TLS port and preserve the
 certificate name and port in the configured endpoint. Keep the legacy test
 relay on loopback.
 
+For a two-computer check, record the game revision, OS and role on
+each computer, the status each window shows on joining, and what each shows
+when one player disconnects and rejoins. Keep invites and credentials private.
+
+To verify the same network path with a repeatable game, provision a fresh
+session and invites. From the repository root on each computer, set
+`role=infiltrator` or `role=hacker`. Use a fresh output path for each attempt.
+
+```sh
+cargo run --locked -p idaptik-net --bin idaptik-netplay -- \
+  --url wss://game.example.internal:4443/voice/websocket --session mission \
+  --role "$role" --invite "/private/$role.json" --tls-ca /private/host-ca.pem \
+  --tls-cert "/private/$role.pem" --tls-key "/private/$role.key" \
+  --script fixtures/session_relay/live_script.json --join-timeout-ms 120000 \
+  --rejoin-window-ms 120000 --out "$role-result.json"
+```
+
+Both terminals should report `"status":"completed"` and
+`"peer_digest_match":true`. Each seat writes its result after confirming that
+the peer sent the same event-log digest. A missing or different digest, a join
+timeout or an expired reconnect window yields an error. Compare the two result
+files byte for byte to check the debrief and final snapshot as well.
+
 To run the acceptance check, use `just private-session-check` with
 the pinned Burble checkout in `../burble`. To give each client its own network
 namespace, set `IDAPTIK_PRIVATE_CLIENT_IMAGE` to a local Linux image with a

@@ -155,12 +155,93 @@ pub async fn play<F: LiveFrontend>(
     tokio::task::spawn_blocking(move || save_token(&token_file, &claim.rejoin_token, rejoining))
         .await
         .map_err(|e| NetError::Session(format!("saving rejoin credential: {e}")))??;
-    run_joined_live_seat(
+    let end = run_joined_live_seat(
         &mut client,
         cfg,
         script,
         frontend,
         claim.last_seq.unwrap_or(0),
     )
-    .await
+    .await?;
+    confirm_private_end(end, rejoining)
+}
+
+fn confirm_private_end(end: LiveEnd, rejoining: bool) -> Result<LiveEnd, NetError> {
+    match &end {
+        LiveEnd::Completed(run) => match run.peer_digest_match {
+            Some(true) => Ok(end),
+            Some(false) => Err(NetError::Session(
+                "private peers finished with different event logs".into(),
+            )),
+            None => Err(NetError::Session(
+                "private peer did not confirm the final event log".into(),
+            )),
+        },
+        LiveEnd::NoPeer => Err(NetError::Timeout(if rejoining {
+            "private peer resync"
+        } else {
+            "private peer hello"
+        })),
+        LiveEnd::PeerGone { step } => Err(NetError::Session(format!(
+            "private peer did not rejoin after step {step}"
+        ))),
+        LiveEnd::Quit { .. } | LiveEnd::DiedOnPurpose => Ok(end),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{live::LiveArtifacts, lockstep::LockstepCore};
+
+    fn completed(peer_digest_match: Option<bool>) -> LiveEnd {
+        let script: ScriptFile = serde_json::from_str(include_str!(
+            "../../../fixtures/session_relay/live_script.json"
+        ))
+        .unwrap();
+        let (event_log, debrief, final_snapshot) = LockstepCore::new(Role::Hacker, 3, &script)
+            .unwrap()
+            .into_artifacts();
+        LiveEnd::Completed(Box::new(LiveArtifacts {
+            event_log,
+            debrief,
+            final_snapshot,
+            peer_digest_match,
+        }))
+    }
+
+    #[test]
+    fn private_completion_requires_matching_event_logs() {
+        assert!(matches!(
+            confirm_private_end(completed(Some(true)), false),
+            Ok(LiveEnd::Completed(_))
+        ));
+        assert!(matches!(
+            confirm_private_end(completed(Some(false)), false),
+            Err(NetError::Session(_))
+        ));
+        assert!(matches!(
+            confirm_private_end(completed(None), true),
+            Err(NetError::Session(_))
+        ));
+    }
+
+    #[test]
+    fn private_timeouts_distinguish_join_from_resync_and_peer_loss() {
+        assert!(matches!(
+            confirm_private_end(LiveEnd::NoPeer, false),
+            Err(NetError::Timeout("private peer hello"))
+        ));
+        assert!(matches!(
+            confirm_private_end(LiveEnd::NoPeer, true),
+            Err(NetError::Timeout("private peer resync"))
+        ));
+        assert!(
+            matches!(confirm_private_end(LiveEnd::PeerGone { step: 12 }, false), Err(NetError::Session(reason)) if reason.contains("12"))
+        );
+        assert!(matches!(
+            confirm_private_end(LiveEnd::Quit { step: 12 }, false),
+            Ok(LiveEnd::Quit { step: 12 })
+        ));
+    }
 }
