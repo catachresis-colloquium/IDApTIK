@@ -202,12 +202,19 @@ pons-summary-test:
 machine-readable-check:
     bash scripts/machine_readable_check.sh
 
-# Check repository inputs with the native kyq pin in docs/standards-conformance.md.
+# Install the qualified kyq into this checkout's ignored target tree, then check repository inputs.
 kyq-check:
-    kyq validate --from toml Cargo.toml
-    for form in .github/ISSUE_TEMPLATE/*.yml; do kyq validate --from kyaml "$form"; done
-    kyq validate --from json .github/rulesets/rust-integration.json
-    kyq check --from jcs .github/rulesets/rust-integration.json
+    #!/usr/bin/env bash
+    set -euo pipefail
+    tool_root="$PWD/target/kyq-tools"
+    cargo +1.99.1 install --locked --git https://github.com/metadatastician/kyq --rev d2995beed692ec154965b6bdef7816e25b57b8d2 --root "$tool_root" kyq
+    kyq="$tool_root/bin/kyq"
+    "$kyq" validate --from toml Cargo.toml
+    for form in .github/ISSUE_TEMPLATE/*.yml; do
+        "$kyq" validate --from kyaml "$form"
+    done
+    "$kyq" validate --from json .github/rulesets/rust-integration.json
+    "$kyq" check --from jcs .github/rulesets/rust-integration.json
 
 # Offline structural regression suites for coordination and migration layout.
 coordination-k9-test:

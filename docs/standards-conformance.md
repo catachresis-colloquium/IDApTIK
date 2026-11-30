@@ -37,12 +37,11 @@ and contracts above. Their consumers must keep validating those contracts.
 
 IDApTIK has qualified the native Rust kyq 0.3.0 at
 `d2995beed692ec154965b6bdef7816e25b57b8d2`. Its lockfile pins ijson-jcs
-at `c7091491ad48b64c19ee9bb754a28186f8e94042`. Install the CLI with its
-own Rust toolchain and run the consumer check from the repository root:
+at `c7091491ad48b64c19ee9bb754a28186f8e94042`. The consumer check installs the pinned CLI under
+`target/kyq-tools` with its own Rust toolchain. From the repository root:
 
 ```sh
 rustup toolchain install 1.99.1 --profile minimal
-cargo +1.99.1 install --locked --git https://github.com/metadatastician/kyq --rev d2995beed692ec154965b6bdef7816e25b57b8d2 kyq
 just kyq-check
 ```
 
