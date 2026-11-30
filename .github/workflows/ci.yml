@@ -813,7 +813,7 @@ jobs:
     timeout-minutes: 45
     env:
       # Pinned private admission and the local legacy relay.
-      BURBLE_REF: e777cfff027b3b16ee2ecff9256c39d12979f93f
+      BURBLE_REF: 28f2eda4adfe3d66f0a3dec0fd053e286bd7b86f
     steps:
       - name: Checkout
         run: |
