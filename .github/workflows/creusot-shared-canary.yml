@@ -51,7 +51,7 @@ jobs:
 
   kernel:
     name: Shared kernel proof
-    uses: hyperpolymath/proven-cicd-and-workflows/.github/workflows/creusot-gate.yml@6a35e510a41037adfd422b7f449c3503c5e26a98
+    uses: hyperpolymath/proven-cicd-and-workflows/.github/workflows/creusot-gate.yml@e8b2ea2c1acc87ad363079afc62f27c0a2466d93
     with:
       working_directory: crates/idaptik-kernel
       # The shared gate clones Creusot at the tag `v<creusot_version>`; it
