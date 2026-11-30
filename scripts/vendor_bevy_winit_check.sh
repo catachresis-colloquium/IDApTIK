@@ -155,7 +155,7 @@ check_parity() {
     need curl "downloading the published crate"
     crate_file="$work/$CRATE_NAME-$version.crate"
     say "downloading $CRATE_NAME-$version from crates.io…"
-    curl -fsSL --retry 3 -o "$crate_file" "$CRATES_BASE/$CRATE_NAME-$version.crate" ||
+    curl --proto '=https' --proto-redir '=https' -fsSL --retry 3 -o "$crate_file" "$CRATES_BASE/$CRATE_NAME-$version.crate" ||
       die "could not download the published $CRATE_NAME-$version crate"
   fi
 
@@ -355,7 +355,7 @@ check_watch() {
     index_file="$(mktemp)"
     CLEANUP_PATHS+=("$index_file")
     say "reading the sparse index for $CRATE_NAME…"
-    curl -fsSL --retry 3 -o "$index_file" "$SPARSE_INDEX" ||
+    curl --proto '=https' --proto-redir '=https' -fsSL --retry 3 -o "$index_file" "$SPARSE_INDEX" ||
       die "could not read $SPARSE_INDEX"
   fi
 

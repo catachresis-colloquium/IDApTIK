@@ -116,7 +116,7 @@ if command -v curl >/dev/null 2>&1; then
   curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \
     | sh -s -- -y --no-modify-path --profile "$PROFILE" --default-toolchain none
 else
-  wget -qO- https://sh.rustup.rs \
+  wget --max-redirect=0 -qO- https://sh.rustup.rs \
     | sh -s -- -y --no-modify-path --profile "$PROFILE" --default-toolchain none
 fi
 
