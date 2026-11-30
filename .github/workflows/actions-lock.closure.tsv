@@ -2,5 +2,5 @@
 # Produced by scripts/check-reusable-closure.sh --write-baseline; a change
 # here is a change to what this repository trusts, so review the diff.
 # workflow<TAB>reusable-call<TAB>ref reached at startup
-.github/workflows/creusot-shared-canary.yml	hyperpolymath/proven-cicd-and-workflows@02f7b42b3e02a41f3dce210b0ba5e807d74ea748	actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-.github/workflows/creusot-shared-canary.yml	hyperpolymath/proven-cicd-and-workflows@02f7b42b3e02a41f3dce210b0ba5e807d74ea748	actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+.github/workflows/creusot-shared-canary.yml	hyperpolymath/proven-cicd-and-workflows@e8b2ea2c1acc87ad363079afc62f27c0a2466d93	actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+.github/workflows/creusot-shared-canary.yml	hyperpolymath/proven-cicd-and-workflows@e8b2ea2c1acc87ad363079afc62f27c0a2466d93	actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1

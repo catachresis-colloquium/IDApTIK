@@ -16,7 +16,7 @@ workflows:
         - 'actions/checkout@v7.0.1'
         - 'actions/upload-artifact@v7.0.2'
     '.github/workflows/creusot-shared-canary.yml':
-        - 'hyperpolymath/proven-cicd-and-workflows@02f7b42b3e02a41f3dce210b0ba5e807d74ea748'
+        - 'hyperpolymath/proven-cicd-and-workflows@e8b2ea2c1acc87ad363079afc62f27c0a2466d93'
     '.github/workflows/label-triage.yml': []
     '.github/workflows/labels.yml': []
     '.github/workflows/lock-sync-gate.yml': []
@@ -82,9 +82,9 @@ dependencies:
         commit: 'sha1-1bd86f2fdb4b86187fa4059f16f31a3202acc9ea'
         owner_id: 9919
         repo_id: 259445878
-    'hyperpolymath/proven-cicd-and-workflows@02f7b42b3e02a41f3dce210b0ba5e807d74ea748':
-        ref: '02f7b42b3e02a41f3dce210b0ba5e807d74ea748'
-        commit: 'sha1-02f7b42b3e02a41f3dce210b0ba5e807d74ea748'
+    'hyperpolymath/proven-cicd-and-workflows@e8b2ea2c1acc87ad363079afc62f27c0a2466d93':
+        ref: 'e8b2ea2c1acc87ad363079afc62f27c0a2466d93'
+        commit: 'sha1-e8b2ea2c1acc87ad363079afc62f27c0a2466d93'
         owner_id: 6759885
         repo_id: 1326697643
         uses:
