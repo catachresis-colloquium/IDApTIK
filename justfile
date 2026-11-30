@@ -163,6 +163,7 @@ pages-wellknown-test:
 # The self-test plants ten defects and requires the check to catch each.
 toolchain-parity-test:
     bash scripts/toolchain-parity.sh --self-test
+    bash tests/install_idris2_test.sh
 
 # Run every offline shell fixture suite (Rust and Elixir gates remain separate).
 fixture-tests: runtime-doctor-test launcher-fixture-test vendor-winit-test evil-weevil-artifact-test abi-authority-pin-test ci-security-config-test pages-wellknown-test lock-sync-check toolchain-parity-test coordination-k9-test machine-readable-migration-test must-check-test pons-scan-test pons-summary-test secret-gate-test
