@@ -12,7 +12,7 @@ log() { printf '\033[1;34m[bootstrap]\033[0m %s\n' "$*"; }
 # 1. Ensure mise is available.
 if ! command -v mise >/dev/null 2>&1; then
   log "installing mise…"
-  curl -fsSL https://mise.run | sh
+  curl --proto '=https' --proto-redir '=https' -fsSL https://mise.run | sh
   export PATH="$HOME/.local/bin:$PATH"
 fi
 

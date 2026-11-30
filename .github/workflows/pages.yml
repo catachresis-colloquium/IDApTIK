@@ -6,16 +6,15 @@ on:
   push:
     branches: [main, master]
   workflow_dispatch:
-permissions:
-  actions: read
-  contents: read
-  pages: write
-  id-token: write
+permissions: {}
 concurrency:
   group: "pages"
   cancel-in-progress: false
 jobs:
   build:
+    permissions:
+      actions: read
+      contents: read
     runs-on: ubuntu-latest
     timeout-minutes: 15
     container:
@@ -183,6 +182,10 @@ jobs:
           # while the publish step above went green.
           include-hidden-files: true
   deploy:
+    permissions:
+      actions: read
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}

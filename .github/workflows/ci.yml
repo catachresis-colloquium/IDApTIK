@@ -33,9 +33,7 @@ on:
   # cancelled the first; under the run-id group below neither can.
   workflow_dispatch:
 
-permissions:
-  actions: read
-  contents: read
+permissions: {}
 
 # ── CONCURRENCY: supersede a PULL REQUEST, never a commit on main (issue #142) ──
 #
@@ -78,6 +76,9 @@ jobs:
   # Preserve the established check-run name for branch-protection compatibility;
   # "Mustfile probes" is a historical label, while the runner below reads K9.
   fixtures-and-must:
+    permissions:
+      actions: read
+      contents: read
     name: fixtures-and-must (shell suites + Mustfile probes)
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -204,6 +205,9 @@ jobs:
         run: ./scripts/doc_claims_check.sh
 
   machine-readable-conformance:
+    permissions:
+      actions: read
+      contents: read
     name: machine-readable (DEED, K9, Nickel, coordination)
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -236,6 +240,9 @@ jobs:
 # (issue #142); an earlier revision of this comment claimed 20-25, which was
 # pessimistic and is corrected here rather than left to be rediscovered.
   abi-model:
+    permissions:
+      actions: read
+      contents: read
     name: abi-model (Idris2 gate)
     runs-on: ubuntu-latest
     # Observed 8-14 minutes end to end (issue #142), not the 20-25 the comment
@@ -629,6 +636,9 @@ jobs:
   #
   # run: steps only; no `uses:` entry, so actions.lock is unaffected.
   weevil-adapter:
+    permissions:
+      actions: read
+      contents: read
     name: weevil-adapter (kernel at pinned rev + idaptik-weevil tests/clippy/fmt)
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -653,7 +663,7 @@ jobs:
         run: |
           set -euo pipefail
           url="https://ziglang.org/download/${EVIL_WEEVIL_ZIG_VERSION}/zig-x86_64-linux-${EVIL_WEEVIL_ZIG_VERSION}.tar.xz"
-          curl -fsSL "$url" -o "$RUNNER_TEMP/zig.tar.xz"
+          curl --proto '=https' --proto-redir '=https' -fsSL "$url" -o "$RUNNER_TEMP/zig.tar.xz"
           # Fail closed: a tarball whose digest differs is never unpacked.
           echo "$EVIL_WEEVIL_ZIG_SHA256  $RUNNER_TEMP/zig.tar.xz" | sha256sum -c -
           mkdir -p "$RUNNER_TEMP/zig"
@@ -808,6 +818,9 @@ jobs:
           fi
 
   session-loopback:
+    permissions:
+      actions: read
+      contents: read
     name: session-loopback (Burble relay + two-seat determinism gate)
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -852,6 +865,9 @@ jobs:
         run: just private-session-check
 
   config-scenario-check:
+    permissions:
+      actions: read
+      contents: read
     name: config-scenario-check (Nickel negative fixtures + round-trip)
     runs-on: ubuntu-latest
     timeout-minutes: 30

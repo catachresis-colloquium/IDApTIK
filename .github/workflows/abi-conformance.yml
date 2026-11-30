@@ -53,7 +53,7 @@ jobs:
         run: |
           set -euo pipefail
           sudo apt-get update -qq && sudo apt-get install -y -qq rustc cargo
-          curl -fsSL https://ziglang.org/download/0.16.0/zig-x86_64-linux-0.16.0.tar.xz -o /tmp/zig.tar.xz
+          curl --proto '=https' --proto-redir '=https' -fsSL https://ziglang.org/download/0.16.0/zig-x86_64-linux-0.16.0.tar.xz -o /tmp/zig.tar.xz
           echo "$ZIG_SHA256  /tmp/zig.tar.xz" | sha256sum -c -
           sudo tar -xJf /tmp/zig.tar.xz -C /usr/local
           echo "/usr/local/zig-x86_64-linux-0.16.0" >> "$GITHUB_PATH"
@@ -62,7 +62,7 @@ jobs:
         run: bash scripts/zig_adapter_surface_check.sh
 
       - name: Build the Rust truth (cdylib)
-        run: cargo build -p idaptik-ffi
+        run: cargo build --locked -p idaptik-ffi
 
       - name: Adapter unit tests
         working-directory: crates/idaptik-ffi/zig-adapter
@@ -103,7 +103,7 @@ jobs:
           # every digest — caught here by a positive control.
           check() { # ref path expected_sha
             tmp="$(mktemp)"
-            if ! curl -fsSL "$base/$1/$2" -o "$tmp"; then
+            if ! curl --proto '=https' --proto-redir '=https' -fsSL "$base/$1/$2" -o "$tmp"; then
               echo "FETCH FAILED: $2 @$1 — pin unverifiable, treat as drift"; fail=1; rm -f "$tmp"; return
             fi
             got="$(sha256sum < "$tmp" | cut -d' ' -f1)"
@@ -118,7 +118,7 @@ jobs:
           # A gate that cannot fail is worse than no gate. Prove the fetch
           # path actually refuses a path that does not exist, before trusting
           # any OK below.
-          if curl -fsSL "$base/$rev/ffi/__no_such_file__.json" >/dev/null 2>&1; then
+          if curl --proto '=https' --proto-redir '=https' -fsSL "$base/$rev/ffi/__no_such_file__.json" >/dev/null 2>&1; then
             echo "CONTROL FAILED: a nonexistent path returned data; every OK below is meaningless"
             exit 1
           fi
@@ -233,7 +233,7 @@ jobs:
           # Fetch to a FILE. Command substitution strips trailing newlines, and
           # this repository has already been bitten by exactly that (the note in
           # the step above).
-          if ! curl -fsSL "$base/$rev/ffi/connectors.json" -o "$manifest"; then
+          if ! curl --proto '=https' --proto-redir '=https' -fsSL "$base/$rev/ffi/connectors.json" -o "$manifest"; then
             echo "WIRE TABLE: FETCH FAILED for ffi/connectors.json @$rev"
             echo "  an unverifiable manifest is treated as drift, never as agreement"
             exit 1
