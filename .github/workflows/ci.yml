@@ -812,8 +812,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
-      # Known-compatible game-session lane (legacy-json-v1, loopback-only in test env).
-      BURBLE_REF: db2f4f3f017829181ed67ebc449e0700cb2541ee
+      # Pinned private admission and the local legacy relay.
+      BURBLE_REF: 28f2eda4adfe3d66f0a3dec0fd053e286bd7b86f
     steps:
       - name: Checkout
         run: |
@@ -836,6 +836,10 @@ jobs:
           elixir-version: "1.19.5"
       - name: Install just (task runner, same recipe as local)
         run: cargo install just --version 1.46.0 --locked
+      - name: Install the production host native dependency
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y libsrtp2-dev
       - name: just loopback-check (Burble + ADR-0006 §4 gate)
         run: just loopback-check
       # ADR-0017 real-relay leg: confirms the in-process relay model against
@@ -844,6 +848,8 @@ jobs:
       # above; run: step only, so the actions.lock set is unchanged.
       - name: just evil-weevil-relay-check (model vs pinned GameChannel)
         run: just evil-weevil-relay-check
+      - name: Private TLS admission, peer loss and deterministic rejoin
+        run: just private-session-check
 
   config-scenario-check:
     name: config-scenario-check (Nickel negative fixtures + round-trip)

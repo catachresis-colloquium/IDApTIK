@@ -15,11 +15,48 @@ The host relay therefore binds **127.0.0.1 only**, refuses to reuse an
 unverified listener, and prints **READY FOR LOCAL JOINER ONLY**. A second
 player must run on the same computer. Do **not** forward this port.
 
-To restore network play, a separate properly authenticated production-capable
-host profile is required, with exclusive role admission and negative security
-tests. A VPN alone is not a substitute for session-level authorisation. See
-IDApTIK issue #211 and Burble issue #254. The local-only restriction does not
-alter the headless CI loopback gate.
+## Two computers on a private network
+
+The operator runs the pinned Burble production game host on a private
+interface. Both computers must resolve the same host name and trust its issuer.
+Use a host certificate for that name and a separate client-authentication
+certificate for each player. Players keep their private keys. Give the operator
+the public certificates and send each player only their own generated invite.
+The operator command and environment are in the
+[Burble private host guide](https://github.com/metadatastician/burble/blob/28f2eda4adfe3d66f0a3dec0fd053e286bd7b86f/docs/developer/private-game-host.adoc).
+
+On each computer, set the expected endpoint independently of the invitation.
+For a session named `mission`, the infiltrator starts the GUI with
+
+```sh
+./launcher.sh --private-join wss://game.example.internal:4443/voice/websocket \
+  infiltrator mission /private/infiltrator.json /private/host-ca.pem \
+  /private/infiltrator.pem /private/infiltrator.key
+```
+
+The second player uses `hacker` and their own invite, certificate and key.
+Both use the same game revision. The foreground window shows the hello wait,
+connection, loss and recovery. After a disconnect, repeat the same command
+with `--rejoin` while the other player is still waiting. Store the invitation
+in a writable, private directory. A rotating credential is saved beside it.
+If the host restarts, or both players exit before a run exists to recover,
+the operator provisions a fresh session and invites.
+
+Native Windows players can run `idaptik-bevy.exe --join game.example.internal
+--url wss://game.example.internal:4443/voice/websocket --role hacker
+--session mission --invite INVITE --tls-ca CA --tls-cert CERT --tls-key KEY`
+from the repository root. Supply Windows file paths. Under WSL2 NAT, host on
+a reachable private interface, such as the server's Tailscale address. If SSH
+provides the route, forward only the production TLS port and preserve the
+certificate name and port in the configured endpoint. Keep the legacy test
+relay on loopback.
+
+To run the acceptance check, use `just private-session-check` with
+the pinned Burble checkout in `../burble`. To give each client its own network
+namespace, set `IDAPTIK_PRIVATE_CLIENT_IMAGE` to a local Linux image with a
+compatible glibc and `IDAPTIK_PRIVATE_TEST_BIND` to a private IP reachable
+from those containers. The check verifies both peer digests and compares both
+players' recovered artifacts with the headless reference.
 
 ## Windows blocks the multiplayer helper before a client starts
 
@@ -51,31 +88,10 @@ and [script-signing guidance](https://learn.microsoft.com/en-us/powershell/modul
 
 ### The shared address is unreachable (WSL2 NAT)
 
-**Status:** fixed in the launcher's share banner as of PR #78 (commit
-`e01e3f5`) — this section documents the underlying cause for anyone still
-hitting it via an older checkout, a hand-typed address, or a similar NAT
-setup outside WSL2.
-
-The internal `share_addresses()` helper used to print
-whatever `ip -4 route get 1.1.1.1 | grep -oP 'src \K[0-9.]+'` returned and
-label it `LAN:`. Under WSL2's default (NAT) networking, that command reports
-the **WSL2 virtual adapter's own address** (a `172.16.0.0/12` address — e.g.
-`172.28.101.65`) — not the Windows host's real LAN address. That address is
-NAT'd behind Windows and cannot be reached from any other machine, even one
-on the same physical network. Forwarding the relay's TCP port on the home
-router does not fix this either: the router can see the Windows host, but
-not past it into WSL2.
-
-A user hit this directly: shared the printed "LAN" address with a remote
-player, who got `ended_no_peer` because the address was never reachable in
-the first place — the relay itself was working fine.
-
-Earlier remote-hosting launcher revisions detected this case (`is_wsl` /
-`wsl_natted`) and printed a warning plus the two routes
-that actually work — a Tailscale/WireGuard tunnel (recommended), or a
-router port-forward *combined with* a Windows `netsh interface portproxy`
-hop into WSL2. WSL2 **mirrored** networking (Windows 11 22H2+) is unaffected
-since it shares the host's real LAN address.
+A default WSL2 NAT address belongs to the VM. The second computer needs a
+route to the private host's certificate name. Check the host's bind address,
+name resolution from both computers and the port in the issued invitation.
+WSL2 mirrored networking can use the host's LAN interface.
 
 ## The GUI does not open
 

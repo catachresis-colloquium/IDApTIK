@@ -1,0 +1,166 @@
+//! Explicit remote admission and the legacy loopback entry point used by both live frontends.
+use crate::{
+    envelope::Role,
+    error::NetError,
+    live::{LiveConfig, LiveEnd, LiveFrontend, run_joined_live_seat, run_live_seat},
+    phoenix::PhoenixClient,
+    transport::SessionTransport,
+    ws::PlainWebSocketTransport,
+};
+use burble_client::{TextTransport, WebSocketTransport, private_game::Invite};
+use idaptik_tui::script::ScriptFile;
+use std::{
+    io::Write,
+    path::{Path, PathBuf},
+    time::Duration,
+};
+
+#[derive(clap::Args, Debug, Default, Clone)]
+pub struct PrivateOptions {
+    /// Certificate-bound invitation from the private host.
+    #[arg(long, requires_all = ["tls_ca", "tls_cert", "tls_key"])]
+    pub invite: Option<PathBuf>,
+    /// Independently trusted host CA in PEM format.
+    #[arg(long, requires = "invite")]
+    pub tls_ca: Option<PathBuf>,
+    /// Participant certificate chain in PEM format.
+    #[arg(long, requires = "invite")]
+    pub tls_cert: Option<PathBuf>,
+    /// Participant's private key in PEM format.
+    #[arg(long, requires = "invite")]
+    pub tls_key: Option<PathBuf>,
+}
+
+impl SessionTransport for WebSocketTransport {
+    async fn send_text(&mut self, text: String) -> Result<(), NetError> {
+        Ok(TextTransport::send_text(self, text).await?)
+    }
+    async fn recv_text(&mut self) -> Result<Option<String>, NetError> {
+        Ok(TextTransport::recv_text(self).await?)
+    }
+    async fn close(&mut self) -> Result<(), NetError> {
+        Ok(TextTransport::close(self).await?)
+    }
+}
+
+fn file_error(e: std::io::Error) -> NetError {
+    NetError::Session(format!("private seat file: {e}"))
+}
+async fn required(path: &Option<PathBuf>) -> Result<Vec<u8>, NetError> {
+    tokio::fs::read(
+        path.as_ref()
+            .ok_or_else(|| NetError::Session("missing TLS configuration".into()))?,
+    )
+    .await
+    .map_err(file_error)
+}
+
+fn save_token(path: &Path, value: &str, rejoining: bool) -> Result<(), NetError> {
+    // NamedTempFile creates a private file. Use the same directory so replacing
+    // a rotating credential never leaves a partial token on disk.
+    let parent = path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    let mut file = tempfile::NamedTempFile::new_in(parent).map_err(file_error)?;
+    file.write_all(value.as_bytes()).map_err(file_error)?;
+    file.as_file().sync_all().map_err(file_error)?;
+    if rejoining {
+        file.persist(path)
+    } else {
+        file.persist_noclobber(path)
+    }
+    .map_err(|e| file_error(e.error))?;
+    Ok(())
+}
+
+pub async fn play<F: LiveFrontend>(
+    endpoint: &str,
+    options: &PrivateOptions,
+    cfg: &LiveConfig,
+    script: &ScriptFile,
+    frontend: &mut F,
+) -> Result<LiveEnd, NetError> {
+    let Some(path) = &options.invite else {
+        // The launcher supplies a bare local endpoint. The pinned relay requires
+        // explicit guest identity even for the two local test seats.
+        let mut url = endpoint.to_owned();
+        let has_identity = endpoint.split_once('?').is_some_and(|(_, q)| {
+            q.split('&')
+                .any(|f| f.starts_with("guest=") || f.starts_with("token="))
+        });
+        if !has_identity {
+            url.push(if url.contains('?') { '&' } else { '?' });
+            url.push_str("guest=true&display_name=");
+            url.push_str(cfg.role.as_str());
+        }
+        let socket = PlainWebSocketTransport::connect(&url).await?;
+        return run_live_seat(&mut PhoenixClient::new(socket), cfg, script, frontend).await;
+    };
+    let invite: Invite = serde_json::from_slice(&tokio::fs::read(path).await.map_err(file_error)?)
+        .map_err(|_| NetError::Session("invalid private seat invitation".into()))?;
+    if invite.game != "idaptik"
+        || invite.session_id != cfg.session_id
+        || invite.role.parse::<Role>() != Ok(cfg.role)
+    {
+        return Err(NetError::Session(
+            "invitation does not match the configured game, session and seat".into(),
+        ));
+    }
+    let mut token_file = path.as_os_str().to_owned();
+    // Burble issues a random URL-safe epoch. Validate it before making it
+    // part of a filename. New invitations can replace the same familiar path.
+    if invite.epoch.is_empty()
+        || invite.epoch.len() > 64
+        || !invite
+            .epoch
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
+    {
+        return Err(NetError::Session("invalid private session epoch".into()));
+    }
+    token_file.push(format!(".{}.rejoin", invite.epoch));
+    let token_file = PathBuf::from(token_file);
+    let previous = if cfg.rejoin {
+        Some(
+            tokio::fs::read_to_string(&token_file)
+                .await
+                .map_err(file_error)?,
+        )
+    } else {
+        if tokio::fs::try_exists(&token_file)
+            .await
+            .map_err(file_error)?
+        {
+            return Err(NetError::Session(
+                "this invite has a rejoin credential; use --rejoin or a new invite".into(),
+            ));
+        }
+        None
+    };
+    let (ca, cert, key) = (
+        required(&options.tls_ca).await?,
+        required(&options.tls_cert).await?,
+        required(&options.tls_key).await?,
+    );
+    let (mut client, claim) = tokio::time::timeout(Duration::from_secs(15), async {
+        let socket = invite.connect(endpoint, &ca, &cert, &key).await?;
+        let mut client = PhoenixClient::new(socket);
+        let claim = client.claim(&invite, previous.as_deref()).await?;
+        Ok::<_, NetError>((client, claim))
+    })
+    .await
+    .map_err(|_| NetError::Timeout("private TLS admission"))??;
+    let rejoining = cfg.rejoin;
+    tokio::task::spawn_blocking(move || save_token(&token_file, &claim.rejoin_token, rejoining))
+        .await
+        .map_err(|e| NetError::Session(format!("saving rejoin credential: {e}")))??;
+    run_joined_live_seat(
+        &mut client,
+        cfg,
+        script,
+        frontend,
+        claim.last_seq.unwrap_or(0),
+    )
+    .await
+}

@@ -79,6 +79,8 @@ pub trait LiveFrontend: InputFeed {
     fn frame(&mut self, sim: &GhostLobbySim, fresh: &[Event]) -> bool;
     /// The session changed state in a way worth surfacing.
     fn status(&mut self, status: LiveStatus);
+    /// Provide canonical history when the local render view starts or rejoins.
+    fn history(&mut self, _sim: &GhostLobbySim, _events: &[Event]) {}
     /// Paint the current status on its own, with no simulation to draw.
     ///
     /// The bring-up wait happens *before* a `LockstepCore` exists, so `frame`
@@ -119,10 +121,20 @@ pub async fn run_live_seat<T: SessionTransport, F: LiveFrontend>(
     script: &ScriptFile,
     fe: &mut F,
 ) -> Result<LiveEnd, NetError> {
+    client.join_legacy_game(&cfg.session_id, cfg.role).await?;
+    run_joined_live_seat(client, cfg, script, fe, 0).await
+}
+
+pub(crate) async fn run_joined_live_seat<T: SessionTransport, F: LiveFrontend>(
+    client: &mut PhoenixClient<T>,
+    cfg: &LiveConfig,
+    script: &ScriptFile,
+    fe: &mut F,
+    mut seq: u64,
+) -> Result<LiveEnd, NetError> {
     let mut hello = Hello::new(cfg.role, script, 0);
     hello.rejoin = cfg.rejoin;
 
-    client.join_legacy_game(&cfg.session_id, cfg.role).await?;
     push_control(client, &hello).await?;
     fe.status(LiveStatus::WaitingForPeer);
     fe.notice();
@@ -151,10 +163,10 @@ pub async fn run_live_seat<T: SessionTransport, F: LiveFrontend>(
             None => return Ok(LiveEnd::NoPeer),
         }
     };
+    fe.history(core.sim(), core.log());
     fe.status(LiveStatus::Live);
 
     // -- The frame loop ------------------------------------------------------
-    let mut seq: u64 = 0;
     let mut peer_digest: Option<Digest> = None;
     let mut stalled_since: Option<Instant> = None;
     let mut deadline = Instant::now() + cfg.tick;
@@ -221,6 +233,11 @@ pub async fn run_live_seat<T: SessionTransport, F: LiveFrontend>(
                                     && h.role != cfg.role
                                     && h.rejoin
                                 {
+                                    if !hello.compatible_with(&h) {
+                                        return Err(NetError::Session(
+                                            "rejoining seat configured for a different run".into(),
+                                        ));
+                                    }
                                     send_resync(client, cfg, &mut core, fe).await?;
                                 }
                             }
@@ -305,7 +322,24 @@ async fn send_resync<T: SessionTransport, F: LiveFrontend>(
     fe.status(LiveStatus::Resyncing);
     core.on_peer_lost();
     let resync = core.make_resync();
-    push_control(client, &resync).await?;
+    if client.is_scoped() {
+        use crate::resync_parts::{CHUNK, LIMIT, Part};
+        let bytes = serde_json::to_vec(&resync).map_err(|e| NetError::Protocol(e.to_string()))?;
+        if bytes.len() > LIMIT {
+            return Err(NetError::Session(
+                "snapshot exceeds private recovery limit".into(),
+            ));
+        }
+        for (index, chunk) in bytes.chunks(CHUNK).enumerate() {
+            push_control(
+                client,
+                &Part::new(resync.role, chunk, index * CHUNK, bytes.len()),
+            )
+            .await?;
+        }
+    } else {
+        push_control(client, &resync).await?;
+    }
     fe.status(LiveStatus::Live);
     Ok(())
 }
@@ -338,6 +372,11 @@ async fn hold_for_rejoin<T: SessionTransport, F: LiveFrontend>(
                         && h.role != cfg.role
                         && h.rejoin
                     {
+                        if !own_hello.compatible_with(&h) {
+                            return Err(NetError::Session(
+                                "rejoining seat configured for a different run".into(),
+                            ));
+                        }
                         send_resync(client, cfg, core, fe).await?;
                         return Ok(true);
                     }
@@ -389,6 +428,7 @@ async fn await_resync<T: SessionTransport>(
     cfg: &LiveConfig,
     own_hello: &Hello,
 ) -> Result<Option<Resync>, NetError> {
+    let mut assembly = crate::resync_parts::Assembly::default();
     let deadline = Instant::now() + cfg.join_timeout;
     loop {
         let remaining = deadline.saturating_duration_since(Instant::now());
@@ -417,7 +457,14 @@ async fn await_resync<T: SessionTransport>(
                     )));
                 }
             }
-            Some(RESYNC_TAG) => {
+            Some(crate::resync_parts::TAG) if client.is_scoped() => {
+                let part = serde_json::from_value(b.payload)
+                    .map_err(|e| NetError::Protocol(e.to_string()))?;
+                if let Some(resync) = assembly.append(part, cfg.role)? {
+                    return Ok(Some(resync));
+                }
+            }
+            Some(RESYNC_TAG) if !client.is_scoped() => {
                 if let Ok(r) = serde_json::from_value::<Resync>(b.payload.clone())
                     && r.role != cfg.role
                 {

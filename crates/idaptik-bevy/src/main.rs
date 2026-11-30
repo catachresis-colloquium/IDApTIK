@@ -43,7 +43,7 @@ struct Cli {
 
     /// Your role in multiplayer: infiltrator or hacker
     #[arg(long, value_name = "ROLE", default_value = "infiltrator")]
-    role: String,
+    role: idaptik_net::envelope::Role,
 
     /// Session ID to join or host (default: ghost-lobby)
     #[arg(long, value_name = "NAME", default_value = "ghost-lobby")]
@@ -52,6 +52,13 @@ struct Cli {
     /// Relay URL (default: ws://127.0.0.1:1984/voice/websocket, or use IDAPTIK_PORT)
     #[arg(long, value_name = "URL")]
     url: Option<String>,
+
+    #[command(flatten)]
+    private: idaptik_net::host::PrivateOptions,
+
+    /// Resume this seat with the credential saved beside its invite.
+    #[arg(long)]
+    rejoin: bool,
 
     /// Path to script file (default: fixtures/session_relay/versus_script.json)
     #[arg(long, value_name = "PATH")]
@@ -161,7 +168,13 @@ fn make_netplay_config(cli: &Cli) -> idaptik_bevy::netplay::NetplayConfig {
     use idaptik_bevy::netplay::NetplayMode;
 
     let port = std::env::var("IDAPTIK_PORT").unwrap_or_else(|_| "1984".into());
-    let default_url = format!("ws://127.0.0.1:{}/voice/websocket", port);
+    let host = cli.join.as_deref().unwrap_or("127.0.0.1");
+    let scheme = if cli.private.invite.is_some() {
+        "wss"
+    } else {
+        "ws"
+    };
+    let default_url = relay_url(scheme, host, &port);
 
     idaptik_bevy::netplay::NetplayConfig {
         mode: if cli.host {
@@ -171,7 +184,9 @@ fn make_netplay_config(cli: &Cli) -> idaptik_bevy::netplay::NetplayConfig {
                 host: cli.join.clone().unwrap_or_else(|| "127.0.0.1".into()),
             }
         },
-        role: cli.role.clone(),
+        role: cli.role,
+        rejoin: cli.rejoin,
+        private: cli.private.clone(),
         session: cli.session.clone(),
         relay_url: cli.url.clone().unwrap_or(default_url),
         script_path: cli
@@ -180,6 +195,20 @@ fn make_netplay_config(cli: &Cli) -> idaptik_bevy::netplay::NetplayConfig {
             .unwrap_or_else(|| PathBuf::from("fixtures/session_relay/versus_script.json")),
         input_delay: cli.input_delay,
     }
+}
+
+fn relay_url(scheme: &str, host: &str, default_port: &str) -> String {
+    let authority = if let Ok(ip) = host.parse::<std::net::Ipv6Addr>() {
+        format!("[{ip}]:{default_port}")
+    } else if host
+        .rsplit_once(':')
+        .is_some_and(|(_, port)| port.parse::<u16>().is_ok())
+    {
+        host.to_owned()
+    } else {
+        format!("{host}:{default_port}")
+    };
+    format!("{scheme}://{authority}/voice/websocket")
 }
 
 /// Build RunConfig and seed from CLI arguments
@@ -208,4 +237,23 @@ fn make_run_config(
     }
 
     (cfg, seed)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn join_preserves_explicit_ports_and_brackets_ipv6() {
+        for (host, expected) in [
+            ("localhost", "localhost:1984"),
+            ("127.0.0.1:4000", "127.0.0.1:4000"),
+            ("::1", "[::1]:1984"),
+            ("[::1]:4443", "[::1]:4443"),
+        ] {
+            assert_eq!(
+                relay_url("ws", host, "1984"),
+                format!("ws://{expected}/voice/websocket")
+            );
+        }
+    }
 }
