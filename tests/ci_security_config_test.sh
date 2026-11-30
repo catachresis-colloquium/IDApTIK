@@ -754,6 +754,33 @@ check_rust_ruleset() { # $1 ruleset JSON, $2 CI workflow, $3 lock-sync workflow
 # This file shipped one -- a literal two-character `\n` inserted between the
 # last fixture and the summary block by a patch script -- and it presented as
 # "49 ok" followed by exit 2.
+# The Rust PTY smoke suite replaced the last Python source in PR #244.
+check_python_sources() {
+  local tracked matches rc=0
+  # A versioned CPython executable can carry ABI flags (e.g. python3.13t).
+  local interpreter='(pythonw?|pypy)([0-9]+([.][0-9]+)*[a-z]*)?'
+  # env -S accepts attached arguments and quoted words. Check the declared
+  # interpreter name without executing the shebang or expanding its arguments.
+  local quote="['\"]?"
+  local env_prefix="env[[:blank:]]+([^[:blank:]]+[[:blank:]]+)*(-S|--split-string=)?${quote}"
+  tracked=$(git -C "$1" ls-files -- ':(icase)*.py' ':(icase)*.pyw' ':(icase)*.pyi') || return 1
+  if [[ -n "$tracked" ]]; then
+    printf 'tracked Python source:\n%s\n' "$tracked" >&2
+    return 1
+  fi
+  # Read staged content so the result also holds before checkout. Git returns
+  # 1 for no matches and a higher status when it could not inspect the index.
+  matches=$(git -C "$1" grep --cached -nI -E \
+    "^#![[:blank:]]*([^[:blank:]]*/)?(${env_prefix}([^[:blank:]]*/)?)?${interpreter}${quote}([[:blank:]]|$)" --) || rc=$?
+  (( rc <= 1 )) || return "$rc"
+  # A quoted example on a later line does not select the file's interpreter.
+  matches=$(printf '%s\n' "$matches" | sed -n 's/:1:#!.*//p')
+  if [[ -n "$matches" ]]; then
+    printf 'tracked Python shebang:\n%s\n' "$matches" >&2
+    return 1
+  fi
+}
+
 check_shell_syntax() { # $1 repository root
   local root="$1" f total=0 bad=""
   for f in "$root"/scripts/*.sh "$root"/tests/*.sh; do
@@ -786,6 +813,8 @@ expect_pass "every ci.yml job can time out" \
   check_ci_timeouts "$CI"
 expect_pass "no test suite under tests/ is invoked by nothing (issue #141)" \
   check_no_dead_test_scripts "$REPO_DIR"
+expect_pass "the repository has no tracked Python source" \
+  check_python_sources "$REPO_DIR"
 expect_pass "every shebang-bearing script is executable in the git index" \
   check_script_modes "$REPO_DIR"
 expect_pass "every file naming a security contact names the same one" \
@@ -1002,6 +1031,29 @@ chmod 755 "$mode_root/scripts/unexecutable_gate.sh"
   git -c user.email=t@t -c user.name=t commit -qm fixture2 >/dev/null 2>&1 )
 expect_pass "the same tree passes once the bit is staged, not merely chmod-ed" \
   check_script_modes "$mode_root"
+
+# Only tracked paths participate. Local tools outside the index do not affect CI.
+touch "$mode_root/scripts/reintroduced.py"
+expect_pass "an untracked local file is outside the repository source check" \
+  check_python_sources "$mode_root"
+git -C "$mode_root" add scripts/reintroduced.py
+expect_fail "a reintroduced Python source names its tracked path" \
+  "scripts/reintroduced.py" check_python_sources "$mode_root"
+
+git -C "$mode_root" rm -q --cached scripts/reintroduced.py
+printf '%s\n' 'sample:' '#!/usr/bin/python3' > "$mode_root/example.txt"
+git -C "$mode_root" add example.txt
+expect_pass "a quoted shebang on a later line is ordinary text" \
+  check_python_sources "$mode_root"
+for shebang in '/usr/bin/python3' '/usr/bin/env -S python3 -I' \
+               '/usr/bin/env -Spython3 -I' '/usr/bin/env --split-string=python3 -I' \
+               "/usr/bin/env -S 'python3' -I" '/usr/bin/env -S "python3" -I' \
+               '/usr/bin/python3.13t' '/usr/bin/env -S python3.13t -I'; do
+  printf '#!%s\n' "$shebang" > "$mode_root/scripts/runtime-smoke"
+  git -C "$mode_root" add scripts/runtime-smoke
+  expect_fail "a staged extensionless Python script declares $shebang" \
+    "scripts/runtime-smoke" check_python_sources "$mode_root"
+done
 
 printf 'contact-consistency firing fixtures:\n'
 contact_root="$FIXTURE/contact-tree"
