@@ -309,7 +309,7 @@ idris_install_fixtures() (
   fixture=$(mktemp -d)
   trap 'rm -rf -- "$fixture"' EXIT
   mkdir "$fixture/bin" "$fixture/downloads"
-  for tool in bash mktemp rm sha256sum; do
+  for tool in bash mktemp rm; do
     ln -s "$(command -v "$tool")" "$fixture/bin/$tool"
   done
   for tool in scheme gcc; do
@@ -343,8 +343,17 @@ while [ "$#" -gt 0 ]; do
 done
 exit 2
 CURL
-  expect_failure "changed installer bytes"
-  grep -q 'checksum mismatch' "$fixture/log"
+  tested_hash=0
+  for tool in sha256sum shasum; do
+    if command -v "$tool" >/dev/null; then
+      ln -s "$(command -v "$tool")" "$fixture/bin/$tool"
+      expect_failure "changed installer bytes with $tool"
+      grep -q 'checksum mismatch' "$fixture/log"
+      rm "$fixture/bin/$tool"
+      tested_hash=1
+    fi
+  done
+  [[ $tested_hash == 1 ]] || { echo 'need sha256sum or shasum' >&2; exit 1; }
 
   printf '#!/bin/sh\nexit 1\n' > "$fixture/bin/idris2"
   chmod +x "$fixture/bin/idris2"
