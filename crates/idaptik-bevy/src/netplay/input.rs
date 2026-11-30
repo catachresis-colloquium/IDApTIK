@@ -7,7 +7,7 @@ use idaptik_net::envelope::Role;
 pub(crate) fn capture_lockstep_input(
     mut state: ResMut<NetplayState>,
     keyboard: Res<ButtonInput<KeyCode>>,
-    mut queue: Local<CommandQueue>,
+    mut queue: ResMut<CommandQueue>,
     mut exit: MessageWriter<AppExit>,
 ) {
     if !state.live {
@@ -33,22 +33,20 @@ pub(crate) fn capture_lockstep_input(
 
 #[cfg(test)]
 mod tests {
+    use super::super::connection::Update as SeatUpdate;
     use super::*;
     use idaptik_core::scenario::command::{Button, Command};
+    use idaptik_net::live::LiveStatus;
 
     #[test]
     fn a_release_during_peer_loss_is_applied_on_resume() {
-        let (mut app, inputs) = super::super::plugin::input_test_app(Role::Infiltrator);
+        let (mut app, inputs, frames) = super::super::plugin::input_test_app(Role::Infiltrator);
         app.world_mut()
             .resource_mut::<ButtonInput<KeyCode>>()
             .press(KeyCode::KeyA);
         app.update();
         assert!(inputs.try_recv().is_ok());
-        {
-            let mut state = app.world_mut().resource_mut::<NetplayState>();
-            state.live = false;
-            state.reconcile_buttons = true;
-        }
+        frames.send(SeatUpdate::Live(LiveStatus::PeerLost)).unwrap();
         app.world_mut()
             .resource_mut::<ButtonInput<KeyCode>>()
             .release(KeyCode::KeyA);
@@ -57,7 +55,7 @@ mod tests {
         app.world_mut()
             .resource_mut::<ButtonInput<KeyCode>>()
             .clear();
-        app.world_mut().resource_mut::<NetplayState>().live = true;
+        frames.send(SeatUpdate::Live(LiveStatus::Live)).unwrap();
         app.update();
         assert!(inputs.try_iter().any(|cmd| cmd
             == Command::SetButton {
@@ -67,9 +65,58 @@ mod tests {
     }
 
     #[test]
+    fn first_live_frame_recovers_a_key_held_while_waiting() {
+        let (mut app, inputs, frames) = super::super::plugin::input_test_app(Role::Infiltrator);
+        frames
+            .send(SeatUpdate::Live(LiveStatus::WaitingForPeer))
+            .unwrap();
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .press(KeyCode::KeyA);
+        app.update();
+        assert!(inputs.try_recv().is_err());
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .clear();
+        frames.send(SeatUpdate::Live(LiveStatus::Live)).unwrap();
+        app.update();
+        assert!(inputs.try_iter().any(|cmd| cmd
+            == Command::SetButton {
+                button: Button::Left,
+                down: true
+            }));
+    }
+
+    #[test]
+    fn tab_resumes_a_paused_snapshot_on_the_first_press() {
+        let (mut app, inputs, frames) = super::super::plugin::input_test_app(Role::Hacker);
+        let mut sim = app
+            .world()
+            .resource::<crate::driver::SimState>()
+            .sim
+            .clone();
+        let events = sim.tick(&idaptik_core::scenario::command::fold(
+            &[Command::Pause { on: true }],
+            &mut Default::default(),
+        ));
+        frames
+            .send(SeatUpdate::Frame {
+                sim: Box::new(sim),
+                events,
+                history: true,
+            })
+            .unwrap();
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .press(KeyCode::Tab);
+        app.update();
+        assert_eq!(inputs.try_recv().unwrap(), Command::Pause { on: false });
+    }
+
+    #[test]
     fn keyboard_edges_reach_the_live_driver_only_for_the_claimed_seat() {
         for role in [Role::Infiltrator, Role::Hacker] {
-            let (mut app, inputs) = super::super::plugin::input_test_app(role);
+            let (mut app, inputs, _frames) = super::super::plugin::input_test_app(role);
             {
                 let mut keys = app.world_mut().resource_mut::<ButtonInput<KeyCode>>();
                 keys.press(KeyCode::KeyA);

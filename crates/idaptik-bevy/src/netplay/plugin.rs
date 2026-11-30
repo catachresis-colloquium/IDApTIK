@@ -1,6 +1,6 @@
 //! Render and input adapter for the shared network simulation.
 use super::connection::{self, Update as SeatUpdate};
-use crate::driver::{SimState, VisualBuffers};
+use crate::driver::{CommandQueue, SimState, VisualBuffers};
 use bevy::prelude::*;
 use idaptik_core::scenario::{command::Command, event::Event as SimEvent};
 use idaptik_net::{envelope::Role, host::PrivateOptions, live::LiveStatus};
@@ -77,12 +77,13 @@ impl Plugin for NetplayPlugin {
         app.insert_resource(NetplayState {
             status: "Connecting…".into(),
             live: false,
-            reconcile_buttons: self.config.rejoin,
+            reconcile_buttons: false,
             role: self.config.role,
             commands,
             updates: Mutex::new(updates),
             _cancel: stop,
         })
+        .init_resource::<CommandQueue>()
         .insert_resource(state)
         .insert_resource(Time::<Fixed>::from_hz(crate::driver::SIM_HZ))
         .insert_resource(visual)
@@ -99,6 +100,7 @@ impl Plugin for NetplayPlugin {
 fn receive_updates(
     mut state: ResMut<NetplayState>,
     mut render: ResMut<SimState>,
+    mut queue: ResMut<CommandQueue>,
     mut visual: ResMut<VisualBuffers>,
 ) {
     loop {
@@ -112,10 +114,11 @@ fn receive_updates(
                 state.live = false;
             }
             SeatUpdate::Live(status) => {
-                state.live = status == LiveStatus::Live;
-                if matches!(status, LiveStatus::PeerLost | LiveStatus::Resyncing) {
+                let live = status == LiveStatus::Live;
+                if live && !state.live {
                     state.reconcile_buttons = true;
                 }
+                state.live = live;
                 state.status = match status {
                     LiveStatus::WaitingForPeer => "Waiting for peer…",
                     LiveStatus::Live => "Connected",
@@ -129,6 +132,9 @@ fn receive_updates(
                 events,
                 history,
             } => {
+                if history || sim.is_paused() != render.sim.is_paused() {
+                    queue.paused = sim.is_paused();
+                }
                 if history {
                     render.mirror_lockstep_history(&sim, &events);
                     *visual = VisualBuffers::primed(&sim);
@@ -203,9 +209,11 @@ fn render_status_system(
 }
 
 #[cfg(test)]
-pub(super) fn input_test_app(role: Role) -> (App, mpsc::Receiver<Command>) {
+pub(super) fn input_test_app(
+    role: Role,
+) -> (App, mpsc::Receiver<Command>, mpsc::Sender<SeatUpdate>) {
     let (commands, inputs) = mpsc::channel();
-    let (_, updates) = mpsc::sync_channel(1);
+    let (frames, updates) = mpsc::channel();
     let (stop, _) = oneshot::channel();
     let mut app = App::new();
     app.insert_resource(NetplayState {
@@ -217,7 +225,12 @@ pub(super) fn input_test_app(role: Role) -> (App, mpsc::Receiver<Command>) {
         updates: Mutex::new(updates),
         _cancel: stop,
     })
+    .init_resource::<CommandQueue>()
     .init_resource::<ButtonInput<KeyCode>>()
     .add_systems(Update, super::input::capture_lockstep_input);
-    (app, inputs)
+    let render = SimState::new(idaptik_core::RunConfig::standard(), 7).expect("valid test lobby");
+    app.insert_resource(VisualBuffers::primed(&render.sim))
+        .insert_resource(render)
+        .add_systems(PreUpdate, receive_updates);
+    (app, inputs, frames)
 }
