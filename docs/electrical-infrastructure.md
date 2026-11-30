@@ -19,7 +19,7 @@ simulated beyond what that module does.
 | Damage | `Condition` | `intact` / `damaged` / `disconnected` | what no supply can fix |
 
 `Unavailable` is not a condition: it is the runtime's verdict that the supply is
-gone for the rest of the run (`OffReason::Unavailable`).
+severed until a physical repair (`OffReason::Unavailable`).
 
 ## The one rule
 
@@ -48,6 +48,24 @@ the **first** rung that fails, upstream to downstream from the device:
 The log line is the same sentence, e.g.
 `Laundry pump is off — interlock: Laundry occupancy interlock. [pump 6/20 on feed-a]`.
 
+## Inspect a device in play
+
+Start the TUI with `--scenario ghost-lobby-powered`, or Bevy with `--powered`.
+Press **I** to inspect the next reachable load in authored order. The TUI uses
+the infiltrator’s reach. Bevy uses the infiltrator on the floor and the hacker
+in van view. The core checks the chosen seat’s access on the command tick and
+emits the report or refusal into the run log. Both local frontends display
+the same sentence. An inspect request costs no bandwidth or work time.
+
+Use `"scenario": "ghost-lobby-powered"` in a headless script. A press token
+such as `power:infiltrator:inspect:0` inspects the first authored load.
+The tokens `cut`, `repair`, `open`, `reset`, `on`, `off`,
+`source-on` and `source-off` take one index. `splice` and `route` take
+the load index followed by the destination feed index. Run a script with
+`--export log --script FILE` for its rendered text. Lockstep peers derive
+power events from accepted commands and carry the typed log in a resync.
+The current live Burble role table cannot relay Power commands.
+
 ## Readable numbers (defaults, at 60 Hz)
 
 | Quantity | Default | Feels like |
@@ -72,7 +90,9 @@ rating the moment the sum exceeds it, whatever the devices are doing.
 
 | Command | Infiltrator | Hacker | Reversible | Cost |
 |---|---|---|---|---|
-| `CutCable` | in the feed's room | **never** — `NotPhysical` | no | hands + noise |
+| `CutCable` | in the feed's room | **never** — `NotPhysical` | by physical repair | hands + noise |
+| `Repair` | at the cut feed | refused | clears the conductor fault and leaves the breaker open | two cut intervals and cable noise |
+| `Splice` | at the load and destination feed | refused | moves the load, including one without a panel | one cut plus one route interval and cable noise |
 | `Route` | at the load, or a wired console | the load's node, and the load must have one | yes | busy / bandwidth |
 | `Isolate` (open or reset) | at the board | at the board's node, **and** `remote: true` | yes | busy / bandwidth |
 | `SwitchSource` | at the source | at the source's node, **and** `remote: true` | yes (a spent backup stays spent) | busy / bandwidth |
@@ -124,13 +144,12 @@ FEED-B  mains-b ── brk-b ──▶  cam-0 (3) ★UPS      light-hall        
 ```
 
 Two independent feeds, one backup-powered device, and exactly one feed at its
-rating so that routing anything heavy onto it trips protection. Three interlocks,
-permissions and hazards are all reachable in one room each.
+rating so that routing anything heavy onto it trips protection. The pump interlock and the exposed housing are in the laundry.
 
 ## Deliberately not modelled
 
 Voltage, current, impedance, inrush, motor start curves, selective coordination,
-thermal ratings, cable derating, phase, and any repair of a severed conductor.
+thermal ratings, cable derating and phase.
 This is a game model whose only job is to make "off" legible and "on" earned.
 
 ## Where it is tested

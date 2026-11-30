@@ -17,7 +17,14 @@ pub fn draw(frame: &mut Frame, sim: &GhostLobbySim, log: &[LogLine], hint: Optio
     // The footer takes the rows its bindings actually need at this width, which is
     // more of them the narrower the terminal is. The log yields them, because it is
     // the one pane that can: it already tails to whatever height it is given.
-    let footer = footer_lines(hint, area.width as usize);
+    let mut footer = footer_lines(hint, area.width as usize);
+    if sim.definition().power.is_some() {
+        footer.extend(
+            footer_rows("POWER", &["I inspect next load"], area.width as usize)
+                .into_iter()
+                .map(Line::from),
+        );
+    }
     let rows = Layout::default()
         .direction(Direction::Vertical)
         .constraints([

@@ -658,6 +658,19 @@ fn power_line(e: &crate::scenario::power::sim::PowerEvent) -> Option<(String, Se
                 Severity::Hacker
             },
         ),
+        P::Repaired { by, feed, .. } => (
+            format!(
+                "{} repaired {feed}. Reset its breaker to restore supply.",
+                who(by)
+            ),
+            Severity::Info,
+        ),
+        P::Spliced {
+            by, load, from, to, ..
+        } => (
+            format!("{} spliced {load} from {from} to {to}.", who(by)),
+            Severity::Info,
+        ),
         P::Routed {
             load, from, to, by, ..
         } => (
@@ -754,6 +767,7 @@ fn power_line(e: &crate::scenario::power::sim::PowerEvent) -> Option<(String, Se
                 D::NotPhysical => "that is hand work, not a remote command".to_owned(),
                 D::RemotePanel { element } => format!("{element} is a local board"),
                 D::AlreadyCut { feed } => format!("{feed} is already cut"),
+                D::NotCut { feed } => format!("{feed} has no cut to repair"),
                 D::SameFeed { load } => format!("{load} is already on that feed"),
                 D::FaultPresent { fault: f } => {
                     format!("will not reset while the {} stands", fault(f))

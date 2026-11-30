@@ -191,7 +191,19 @@ impl Plugin for SimDriverPlugin {
         } else {
             ghost_lobby()
         };
-        let state = SimState::with_definition(def, self.cfg, self.seed)
+        Self::install_floor(app, def, self.cfg, self.seed);
+    }
+}
+
+impl SimDriverPlugin {
+    /// Install the fixed-tick driver for a selected local floor.
+    pub fn install_floor(
+        app: &mut App,
+        def: idaptik_core::scenario::ScenarioDefinition,
+        cfg: RunConfig,
+        seed: u32,
+    ) {
+        let state = SimState::with_definition(def, cfg, seed)
             .expect("the canonical Ghost Lobby definition is valid");
         let visual = VisualBuffers::primed(&state.sim);
         app.insert_resource(state)

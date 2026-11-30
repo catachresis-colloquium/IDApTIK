@@ -27,6 +27,7 @@ pub struct InputState {
     paused: bool,
     /// Frontend-only: the user asked for a hint this frame.
     pub hint: bool,
+    pub inspect: bool,
     /// Frontend-only: the user asked to quit.
     pub quit: bool,
 }
@@ -57,9 +58,10 @@ impl InputState {
                     // A pivot lands where an uplink lands: before the systems, at
                     // the pre-increment `t`, since every one of them reads the
                     // vantage it moves.
-                    Command::Uplink { .. } | Command::Pivot { .. } | Command::Unpivot => {
-                        self.immediates.push(cmd)
-                    }
+                    Command::Power { .. }
+                    | Command::Uplink { .. }
+                    | Command::Pivot { .. }
+                    | Command::Unpivot => self.immediates.push(cmd),
                     // Deliberately non-exhaustive: SetButton/ForceCrisis/ForceExtract/
                     // ForceFail/Pause/Restart are handled elsewhere in `apply`, and
                     // NetSsh/NetHack are Net View's Bevy-only click commands, which
@@ -76,6 +78,7 @@ impl InputState {
                     self.paused = false;
                     self.immediates.push(Command::Restart);
                 }
+                Intent::Inspect => self.inspect = true,
                 Intent::Hint => self.hint = true,
                 Intent::Quit => self.quit = true,
                 Intent::Ignore => {}

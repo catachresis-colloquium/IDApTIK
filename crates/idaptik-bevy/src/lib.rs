@@ -157,7 +157,9 @@ impl Plugin for FrontendPlugin {
                 // Decode the keyboard right before the fixed main loop so a
                 // press lands on this frame's tick, not the next frame's.
                 RunFixedMainLoop,
-                keymap::keyboard_input.in_set(RunFixedMainLoopSystems::BeforeFixedMainLoop),
+                (keymap::keyboard_input, keymap::inspect_power)
+                    .chain()
+                    .in_set(RunFixedMainLoopSystems::BeforeFixedMainLoop),
             )
             .add_systems(
                 Update,

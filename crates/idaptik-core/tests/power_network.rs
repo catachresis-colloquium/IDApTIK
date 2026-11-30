@@ -1010,3 +1010,78 @@ fn an_interlock_watching_a_missing_signal_is_a_floor_error() {
         "{errors:?}"
     );
 }
+
+#[test]
+fn a_physical_repair_clears_only_the_cut_and_leaves_the_breaker_open() {
+    let mut sim = floor();
+    let by = Seat::Infiltrator;
+    let repair = PowerCommand::Repair {
+        by,
+        feed: feed(FEED_A),
+    };
+    let access = all(&sim);
+    assert!(matches!(
+        denied(&sim.apply(&repair, &access)),
+        Some(PowerDenyReason::NotCut { .. })
+    ));
+    let cutting = cut(&mut sim, by, FEED_A)[0].cost().unwrap();
+    let remote = PowerCommand::Repair {
+        by: Seat::Hacker,
+        feed: feed(FEED_A),
+    };
+    assert_eq!(
+        denied(&sim.apply(&remote, &access)),
+        Some(&PowerDenyReason::NotPhysical)
+    );
+    assert!(matches!(
+        denied(&sim.apply(&repair, &PowerAccess::default())),
+        Some(PowerDenyReason::NoAccess { .. })
+    ));
+    let result = sim.apply(&repair, &access);
+    assert!(
+        matches!(result.as_slice(), [PowerEvent::Repaired { cost, .. }] if cost.busy_ticks > cutting.busy_ticks && cost.noise > 0.0)
+    );
+    run(&mut sim, 2);
+    assert!(matches!(
+        why(&sim, LAUNDRY_LIGHT),
+        Some(OffReason::Isolated { .. })
+    ));
+    assert!(matches!(
+        isolate(&mut sim, by, BRK_A, false).as_slice(),
+        [PowerEvent::Reset { .. }]
+    ));
+    run(&mut sim, 2);
+    assert!(operating(&sim, LAUNDRY_LIGHT));
+}
+
+#[test]
+fn splice_requires_hands_at_both_ends_and_works_on_a_load_without_a_panel() {
+    let mut sim = floor();
+    let by = Seat::Infiltrator;
+    let splice = PowerCommand::Splice {
+        by,
+        load: load(PUMP_LAUNDRY),
+        feed: feed(FEED_B),
+    };
+    let mut access = all(&sim);
+    let remote = PowerCommand::Splice {
+        by: Seat::Hacker,
+        load: load(PUMP_LAUNDRY),
+        feed: feed(FEED_B),
+    };
+    assert_eq!(
+        denied(&sim.apply(&remote, &access)),
+        Some(&PowerDenyReason::NotPhysical)
+    );
+    access.infiltrator.remove(FEED_B);
+    assert!(matches!(
+        denied(&sim.apply(&splice, &access)),
+        Some(PowerDenyReason::NoAccess { .. })
+    ));
+    access.infiltrator.insert(FEED_B.into());
+    let events = sim.apply(&splice, &access);
+    assert!(
+        matches!(events.as_slice(), [PowerEvent::Spliced { from, to, cost, .. }] if from.as_str() == FEED_A && to.as_str() == FEED_B && cost.noise > 0.0 && cost.busy_ticks > sim.definition().tuning.infiltrator.route_busy_ticks)
+    );
+    assert_eq!(sim.report(&load(PUMP_LAUNDRY)).unwrap().feed, feed(FEED_B));
+}

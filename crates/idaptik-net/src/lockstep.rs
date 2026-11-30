@@ -696,4 +696,41 @@ mod tests {
             );
         }
     }
+    #[test]
+    fn a_rejoining_seat_reads_the_same_power_inspection() {
+        let script: ScriptFile = serde_json::from_str(include_str!(
+            "../../idaptik-tui/tests/fixtures/powered_inspect.json"
+        ))
+        .unwrap();
+        let (sim, log) = headless::simulate(&script).unwrap();
+        let mut a = LockstepCore::new(Role::Infiltrator, 2, &script).unwrap();
+        let mut b = LockstepCore::new(Role::Hacker, 3, &script).unwrap();
+        let mut fa = ScriptFeed::new(&script, Role::Infiltrator);
+        let mut fb = ScriptFeed::new(&script, Role::Hacker);
+        let (mut sa, mut sb) = (0, 0);
+        for _ in 0..script.max_ticks + 1 {
+            deliver(&a.pump_outgoing(&mut fa), &mut sa, &mut b);
+            deliver(&b.pump_outgoing(&mut fb), &mut sb, &mut a);
+            a.advance_with(|_, _| {});
+            b.advance_with(|_, _| {});
+            if a.finished() && b.finished() {
+                break;
+            }
+        }
+        assert_eq!(a.log(), log);
+        assert_eq!(b.log(), log);
+        let bytes = serde_json::to_vec(&a.make_resync()).unwrap();
+        let restored =
+            LockstepCore::adopt_resync(Role::Hacker, 3, serde_json::from_slice(&bytes).unwrap())
+                .unwrap();
+        assert_eq!(restored.log(), log);
+        assert_eq!(restored.sim().snapshot(), sim.snapshot());
+        assert!(
+            restored
+                .log()
+                .iter()
+                .filter_map(|e| idaptik_core::scenario::log_view(e, 0, 0.0))
+                .any(|line| line.text.contains("no supply (feed-a is severed)"))
+        );
+    }
 }

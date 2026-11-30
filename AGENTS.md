@@ -126,7 +126,7 @@ Two further confusions worth pre-empting:
   breakers and backup supply behind one rule —
   `operating = commanded AND energized AND intact AND not interlocked AND warmed
   up` — with `OffReason` naming the first failed rung rather than returning a
-  bool. Not driven by any shipped floor yet (issue #192).
+  bool. The opt-in powered Ghost Lobby drives it in the TUI and Bevy.
 - **Water, gas and airflow** (`scenario/infrastructure/`, ADR-0013) and
   consequences-as-observations (`scenario/infra.rs`, ADR-0014): integer-only
   derivations, not a fluid solver; the infrastructure runtime is called every tick
