@@ -202,6 +202,13 @@ pons-summary-test:
 machine-readable-check:
     bash scripts/machine_readable_check.sh
 
+# Check repository inputs with the native kyq pin in docs/standards-conformance.md.
+kyq-check:
+    kyq validate --from toml Cargo.toml
+    for form in .github/ISSUE_TEMPLATE/*.yml; do kyq validate --from kyaml "$form"; done
+    kyq validate --from json .github/rulesets/rust-integration.json
+    kyq check --from jcs .github/rulesets/rust-integration.json
+
 # Offline structural regression suites for coordination and migration layout.
 coordination-k9-test:
     bash tests/coordination_k9_check_test.sh

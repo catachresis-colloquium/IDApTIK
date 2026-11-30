@@ -10,7 +10,8 @@ body:
     attributes:
       value: |
         Thank you for taking the time to report a bug. Please fill out the sections below
-        so we can reproduce and fix the issue.
+        so we can reproduce and fix the issue. For a suspected vulnerability, use the
+        [private reporting channels](https://github.com/catachresis-colloquium/IDApTIK/blob/main/SECURITY.md).
 
   - type: textarea
     id: description
@@ -59,7 +60,7 @@ body:
     id: screenshots
     attributes:
       label: Screenshots or logs
-      description: If applicable, add screenshots or paste error logs to help explain the problem.
+      description: Remove invites, rejoin tokens, private keys and credentials before attaching screenshots or logs.
       placeholder: Paste screenshots or error output here.
       render: text
     validations:
@@ -91,8 +92,8 @@ body:
     id: version
     attributes:
       label: Version
-      description: What version of this project are you using?
-      placeholder: "e.g. 1.2.3, commit abc1234, main branch"
+      description: Give the build or commit. For multiplayer, include the revision on each computer.
+      placeholder: "e.g. host abc1234, guest abc1234"
     validations:
       required: false
 

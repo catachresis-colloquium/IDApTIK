@@ -15,9 +15,8 @@ contractile policy; `coordination.k9` is the root agent-instructions protocol.
 Data-format routing: kyq is the estate gate interface for exactly TOML, Dhall,
 KYAML and I-JSON/JCS. Preserve TOML/Dhall; migrate YAML/YML content to KYAML and
 JSON variants to the estate I-JSON/JCS profile through kyq. Wider projection
-belongs to kyX. See `docs/standards-conformance.md` for the current kyq build
-blocker and explicit transitional enforcement; never count a placeholder as a
-passing gate or describe Kubernetes as kyq's entire scope.
+belongs to kyX. See `docs/standards-conformance.md` for the pinned native kyq,
+the scope of `just kyq-check`, and the remaining workflow query migration.
 
 Invariants (see `coordination.k9` and the K9 contractiles):
 

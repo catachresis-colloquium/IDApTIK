@@ -3,6 +3,15 @@
 Thank you for contributing. Please read `CODE_OF_CONDUCT.md`, `GOVERNANCE.md`,
 and `AGENTS.md` before making changes.
 
+## Reporting a problem
+
+Use the [issue chooser](https://github.com/catachresis-colloquium/IDApTIK/issues/new/choose)
+for gameplay bugs and documentation problems. For multiplayer reports,
+include the build or commit on each computer and describe what each player
+saw. Remove invites, rejoin tokens, private keys and credentials from logs
+and screenshots before posting. For vulnerabilities, use the private reporting
+channels in [SECURITY.md](SECURITY.md).
+
 ## Development setup
 
 ```sh
