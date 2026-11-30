@@ -60,7 +60,7 @@ renamed `package` declarations, dependency subtables, dev/build dependencies,
 and target-specific declarations. Its rejection fixtures live in
 `tests/must_check_test.sh`; the gate runs without a sibling repository present.
 The cross-repository half lives in
-`idaptik-ums/scripts/check-architecture-boundaries.sh`.
+[Universal Modding Studio’s architecture check](https://github.com/catachresis-colloquium/universal-modding-studio/blob/dd77789bca365ecf9d0bc01a5fe868b1d0f8d32a/scripts/check-architecture-boundaries.sh).
 
 ## Consequences
 
@@ -73,6 +73,31 @@ The cross-repository half lives in
 - Anyone tempted to convert `--idaptik-root` into a Cargo dependency to "clean
   up" the compiler must supersede this ADR first.
 
-**Real-game status:** IDApTIK links no `enaction-*` crate today. The Enaction
-Engine's workspace does not currently build. This ADR fixes direction; it does
-not report an integration.
+## Implementation evidence, 2026-11-30
+
+The Enaction workspace built on Linux x86_64 with `cargo build --workspace
+--locked` and Zig 0.16.0. Its `enaction-validate` binary is an external
+consumer of the game's replay output. The game continues to build without a
+UMS or Enaction Cargo dependency. The four-repository architecture check
+passed with Chronicles of Slavia present.
+
+Two paths exercised the ownership decisions in this ADR and [ADR-0007](0007-versioned-ums-package-boundary.md).
+
+- **Authored package.** In UMS, `just roundtrip-idaptik /path/to/IDApTIK`
+  compiled Ghost Lobby twice. The outputs were byte-identical. IDApTIK
+  accepted the package, executed it, restored the snapshot and replayed it
+  identically. The comparison recovered all eight authored fields, including
+  nine taxonomy terms, two actors and two commands.
+- **Weevil preview.** UMS invoked IDApTIK’s real `idaptik-weevil-replay`,
+  linked to the game's pinned Evil Weevil kernel. With the engine’s
+  `enaction-validate` and the game runner selected as documented in the
+  [UMS recipe](https://github.com/catachresis-colloquium/universal-modding-studio/blob/dd77789bca365ecf9d0bc01a5fe868b1d0f8d32a/justfile),
+  `just preview-weevil SCENARIO 200 7` produced identical replays and
+  validator-accepted documents for `the-grudge`, `the-stalker`, and their
+  respective `-control` scenarios. UMS owns the explain view, IDApTIK
+  produces the replay, and Enaction owns the validator.
+
+The runs used IDApTIK `0004144`, UMS `dd77789`, Enaction `d596a02` and
+Evil Weevil `6c7864e`. They establish interoperability on that host.
+Adopting a runtime crate still requires the three conditions above, including
+cross-target byte determinism.
