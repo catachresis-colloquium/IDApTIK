@@ -758,6 +758,9 @@ check_rust_ruleset() { # $1 ruleset JSON, $2 CI workflow, $3 lock-sync workflow
 check_python_sources() {
   local tracked matches rc=0
   local interpreter='(pythonw?|pypy)([0-9]+([.][0-9]+)*)?'
+  # env supports both a separate split-string argument and attached forms
+  # such as -Spython3 or --split-string=python3.
+  local env_prefix='env[[:blank:]]+([^[:blank:]]+[[:blank:]]+)*(-S|--split-string=)?'
   tracked=$(git -C "$1" ls-files -- ':(icase)*.py' ':(icase)*.pyw' ':(icase)*.pyi') || return 1
   if [[ -n "$tracked" ]]; then
     printf 'tracked Python source:\n%s\n' "$tracked" >&2
@@ -766,7 +769,7 @@ check_python_sources() {
   # Read staged content so the result also holds before checkout. Git returns
   # 1 for no matches and a higher status when it could not inspect the index.
   matches=$(git -C "$1" grep --cached -nI -E \
-    "^#![[:blank:]]*([^[:blank:]]*/)?(env[[:blank:]]+([^[:blank:]]+[[:blank:]]+)*)?${interpreter}([[:blank:]]|$)" --) || rc=$?
+    "^#![[:blank:]]*([^[:blank:]]*/)?(${env_prefix}([^[:blank:]]*/)?)?${interpreter}([[:blank:]]|$)" --) || rc=$?
   (( rc <= 1 )) || return "$rc"
   # A quoted example on a later line does not select the file's interpreter.
   matches=$(printf '%s\n' "$matches" | sed -n 's/:1:#!.*//p')
@@ -1040,10 +1043,13 @@ printf '%s\n' 'sample:' '#!/usr/bin/python3' > "$mode_root/example.txt"
 git -C "$mode_root" add example.txt
 expect_pass "a quoted shebang on a later line is ordinary text" \
   check_python_sources "$mode_root"
-printf '%s\n' '#!/usr/bin/env -S python3 -I' > "$mode_root/scripts/runtime-smoke"
-git -C "$mode_root" add scripts/runtime-smoke
-expect_fail "a staged extensionless Python script names its tracked path" \
-  "scripts/runtime-smoke" check_python_sources "$mode_root"
+for shebang in '/usr/bin/python3' '/usr/bin/env -S python3 -I' \
+               '/usr/bin/env -Spython3 -I' '/usr/bin/env --split-string=python3 -I'; do
+  printf '#!%s\n' "$shebang" > "$mode_root/scripts/runtime-smoke"
+  git -C "$mode_root" add scripts/runtime-smoke
+  expect_fail "a staged extensionless Python script declares $shebang" \
+    "scripts/runtime-smoke" check_python_sources "$mode_root"
+done
 
 printf 'contact-consistency firing fixtures:\n'
 contact_root="$FIXTURE/contact-tree"
