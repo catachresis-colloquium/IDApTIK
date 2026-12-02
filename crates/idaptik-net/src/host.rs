@@ -31,6 +31,28 @@ pub struct PrivateOptions {
     pub tls_key: Option<PathBuf>,
 }
 
+pub(crate) struct Credentials {
+    pub ca: Vec<u8>,
+    pub certificate: Vec<u8>,
+    pub key: Vec<u8>,
+}
+
+impl Credentials {
+    pub async fn read(ca: &Path, certificate: &Path, key: &Path) -> Result<Self, NetError> {
+        let (ca, certificate, key) = tokio::try_join!(
+            tokio::fs::read(ca),
+            tokio::fs::read(certificate),
+            tokio::fs::read(key)
+        )
+        .map_err(file_error)?;
+        Ok(Self {
+            ca,
+            certificate,
+            key,
+        })
+    }
+}
+
 impl SessionTransport for WebSocketTransport {
     async fn send_text(&mut self, text: String) -> Result<(), NetError> {
         Ok(TextTransport::send_text(self, text).await?)
@@ -46,13 +68,9 @@ impl SessionTransport for WebSocketTransport {
 fn file_error(e: std::io::Error) -> NetError {
     NetError::Session(format!("private seat file: {e}"))
 }
-async fn required(path: &Option<PathBuf>) -> Result<Vec<u8>, NetError> {
-    tokio::fs::read(
-        path.as_ref()
-            .ok_or_else(|| NetError::Session("missing TLS configuration".into()))?,
-    )
-    .await
-    .map_err(file_error)
+fn required(path: &Option<PathBuf>) -> Result<&Path, NetError> {
+    path.as_deref()
+        .ok_or_else(|| NetError::Session("missing TLS configuration".into()))
 }
 
 fn save_token(path: &Path, value: &str, rejoining: bool) -> Result<(), NetError> {
@@ -99,6 +117,24 @@ pub async fn play<F: LiveFrontend>(
     };
     let invite: Invite = serde_json::from_slice(&tokio::fs::read(path).await.map_err(file_error)?)
         .map_err(|_| NetError::Session("invalid private seat invitation".into()))?;
+    let credentials = Credentials::read(
+        required(&options.tls_ca)?,
+        required(&options.tls_cert)?,
+        required(&options.tls_key)?,
+    )
+    .await?;
+    play_invite(endpoint, invite, &credentials, path, cfg, script, frontend).await
+}
+
+pub(crate) async fn play_invite<F: LiveFrontend>(
+    endpoint: &str,
+    invite: Invite,
+    credentials: &Credentials,
+    path: &Path,
+    cfg: &LiveConfig,
+    script: &ScriptFile,
+    frontend: &mut F,
+) -> Result<LiveEnd, NetError> {
     if invite.game != "idaptik"
         || invite.session_id != cfg.session_id
         || invite.role.parse::<Role>() != Ok(cfg.role)
@@ -145,13 +181,15 @@ pub async fn play<F: LiveFrontend>(
         }
         None
     };
-    let (ca, cert, key) = (
-        required(&options.tls_ca).await?,
-        required(&options.tls_cert).await?,
-        required(&options.tls_key).await?,
-    );
     let (mut client, claim) = tokio::time::timeout(Duration::from_secs(15), async {
-        let socket = invite.connect(endpoint, &ca, &cert, &key).await?;
+        let socket = invite
+            .connect(
+                endpoint,
+                &credentials.ca,
+                &credentials.certificate,
+                &credentials.key,
+            )
+            .await?;
         let pair = if invite.protocol == burble_client::session::PROTOCOL {
             let (session, claim) = burble_client::session::Session::join(
                 burble_client::PhoenixClient::new(socket),

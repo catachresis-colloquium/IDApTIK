@@ -1,12 +1,19 @@
 //! Bridge between Bevy's render thread and the shared IDApTIK live seat.
-use crate::netplay::plugin::NetplayConfig;
+use crate::netplay::plugin::SeatSource;
 use idaptik_core::scenario::{GhostLobbySim, command::Command, event::Event};
 use idaptik_net::{
     live::{LiveConfig, LiveEnd, LiveFrontend, LiveStatus},
     lockstep::InputFeed,
 };
 use idaptik_tui::script::ScriptFile;
-use std::{sync::mpsc, time::Duration};
+use std::{
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+        mpsc,
+    },
+    time::Duration,
+};
 use tokio::sync::oneshot;
 
 pub(crate) enum Update {
@@ -20,6 +27,7 @@ pub(crate) enum Update {
 }
 
 struct Frontend {
+    ready: Arc<AtomicBool>,
     commands: mpsc::Receiver<Command>,
     view: mpsc::SyncSender<Update>,
 }
@@ -43,6 +51,12 @@ impl Frontend {
 }
 
 impl LiveFrontend for Frontend {
+    fn ready_lobby(&self) -> bool {
+        true
+    }
+    fn lobby_input(&mut self) -> Result<bool, idaptik_net::error::NetError> {
+        Ok(self.ready.swap(false, Ordering::AcqRel))
+    }
     fn frame(&mut self, sim: &GhostLobbySim, events: &[Event]) -> bool {
         self.render(sim, events, false)
     }
@@ -50,42 +64,67 @@ impl LiveFrontend for Frontend {
         self.render(sim, events, true);
     }
     fn status(&mut self, status: LiveStatus) {
+        if status == LiveStatus::WaitingForPeer {
+            self.ready.store(false, Ordering::Release);
+        }
         let _ = self.view.send(Update::Live(status));
     }
 }
 
 pub(crate) fn spawn(
-    config: NetplayConfig,
+    source: SeatSource,
     script: ScriptFile,
     commands: mpsc::Receiver<Command>,
     view: mpsc::SyncSender<Update>,
+    ready: Arc<AtomicBool>,
     cancel: oneshot::Receiver<()>,
 ) {
     std::thread::spawn(move || {
-        let cfg = LiveConfig {
-            session_id: config.session,
-            role: config.role,
-            input_delay: config.input_delay,
-            join_timeout: Duration::from_secs(120),
-            grace: Duration::from_secs(5),
-            rejoin_window: Duration::from_secs(120),
-            tick: Duration::from_secs_f64(1.0 / crate::driver::SIM_HZ),
-            die_at_step: None,
-            rejoin: config.rejoin,
+        let mut frontend = Frontend {
+            commands,
+            view,
+            ready,
         };
-        let mut frontend = Frontend { commands, view };
         let runtime = tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build();
         let result = match runtime {
             Ok(runtime) => runtime.block_on(async {
+                let play = async {
+                    match source {
+                        SeatSource::Paired(run) => run.play(&mut frontend).await,
+                        SeatSource::Explicit(config) => {
+                            let cfg = LiveConfig {
+                                session_id: config.session,
+                                role: config.role,
+                                input_delay: config.input_delay,
+                                join_timeout: Duration::from_secs(120),
+                                grace: Duration::from_secs(5),
+                                rejoin_window: Duration::from_secs(120),
+                                tick: Duration::from_secs_f64(1.0 / crate::driver::SIM_HZ),
+                                die_at_step: None,
+                                rejoin: config.rejoin,
+                            };
+                            idaptik_net::host::play(
+                                &config.relay_url,
+                                &config.private,
+                                &cfg,
+                                &script,
+                                &mut frontend,
+                            )
+                            .await
+                        }
+                    }
+                };
                 tokio::select! {
                     _ = cancel => None,
-                    end = idaptik_net::host::play(&config.relay_url, &config.private, &cfg, &script, &mut frontend) => Some(end)
+                    end = play => Some(end)
                 }
             }),
             Err(err) => {
-                let _ = frontend.view.send(Update::Status(format!("Network runtime: {err}")));
+                let _ = frontend
+                    .view
+                    .send(Update::Status(format!("Network runtime: {err}")));
                 return;
             }
         };

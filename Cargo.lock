@@ -2129,7 +2129,7 @@ checksum = "72f5acc6cb2ba439de613abc23857ec3d78374d8ed5ac84e9d11336e87da8649"
 [[package]]
 name = "burble-client"
 version = "2.0.0"
-source = "git+https://github.com/metadatastician/burble?rev=30bae4a0e13d92af54710acd0855b204ba133781#30bae4a0e13d92af54710acd0855b204ba133781"
+source = "git+https://github.com/metadatastician/burble?rev=8af6b0e27cce62670b83622ef159681f52b1a010#8af6b0e27cce62670b83622ef159681f52b1a010"
 dependencies = [
  "futures-util",
  "rmp-serde",
@@ -3683,6 +3683,7 @@ dependencies = [
  "clap",
  "crossterm",
  "futures-util",
+ "getrandom 0.3.4",
  "idaptik-core",
  "idaptik-tui",
  "ratatui",

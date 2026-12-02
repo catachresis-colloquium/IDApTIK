@@ -12,6 +12,7 @@ idaptik-core = { workspace = true }
 idaptik-tui = { workspace = true }
 burble-client = { workspace = true, features = ["private-game"] }
 base64 = "0.22"
+getrandom = "0.3"
 tempfile = "3"
 serde = { workspace = true }
 serde_json = { workspace = true }

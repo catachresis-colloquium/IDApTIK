@@ -154,3 +154,67 @@ fn bandwidth_regen_and_alert_decay_run_in_quiet() {
     assert!(r.sim.state().bandwidth > low);
     assert!(r.sim.state().bandwidth <= 100.0);
 }
+
+#[test]
+fn rescue_at_d1_cannot_push_the_field_agent_through_a_closed_door() {
+    use idaptik_core::scenario::{Button, DifficultyId};
+    let mut r = Runner::start(DifficultyId::Standard, false, 987654);
+    let door = r.sim.state().doors[0].clone();
+    r.step(&[Command::SetButton {
+        button: Button::Right,
+        down: true,
+    }]);
+    r.idle(180);
+    r.step(&[Command::SetButton {
+        button: Button::Right,
+        down: false,
+    }]);
+    for _ in 0..2100 {
+        if r.sim.state().stats.rescue_used || r.sim.is_ended() {
+            break;
+        }
+        r.step(&[]);
+    }
+    assert!(r.saw(|e| matches!(e, Event::RescueUsed)));
+    assert_eq!(r.sim.state().doors[0].open, 0.0);
+    assert!(r.sim.state().player.x + r.sim.definition().player.w / 2.0 < door.x);
+    assert!(!r.saw(|e| matches!(e, Event::FieldAgentCrossedDoor { .. })));
+}
+
+#[test]
+fn a_paused_hacker_gets_a_refusal_then_can_hold_d1_for_a_real_crossing() {
+    use idaptik_core::scenario::event::CrossingCause;
+    use idaptik_core::scenario::{Button, DifficultyId, PivotTarget};
+    let mut r = Runner::start(DifficultyId::Standard, false, 987654);
+    let door = r.sim.state().doors[0].clone();
+    r.step(&[Command::SetButton {
+        button: Button::Right,
+        down: true,
+    }]);
+    r.idle(180);
+    r.step(&[Command::SetButton {
+        button: Button::Right,
+        down: false,
+    }]);
+    let pivot = Command::Pivot {
+        target: PivotTarget::Bridge,
+    };
+    let hold = uplink(ActionKind::Door);
+    r.step(&[Command::Pause { on: true }]);
+    let paused = r.sim.current_tick();
+    r.step(&[pivot, hold]);
+    assert_eq!(r.sim.current_tick(), paused);
+    assert_eq!(r.count(|e| matches!(e, Event::HackerInputPaused { .. })), 2);
+    assert_eq!(r.sim.state().stats.hacker_actions, 0);
+    r.step(&[Command::Pause { on: false }, pivot, hold]);
+    r.idle(60);
+    assert!(r.saw(|e| matches!(e, Event::DoorHoldActive { door: d, .. } if *d == door.id)));
+    r.step(&[Command::SetButton {
+        button: Button::Right,
+        down: true,
+    }]);
+    r.idle(48);
+    assert!(r.sim.state().player.x > door.x);
+    assert!(r.saw(|e| matches!(e, Event::FieldAgentCrossedDoor { door: d, via: CrossingCause::Movement } if *d == door.id)));
+    assert_eq!(r.sim.state().stats.doors_held, 1);
+}

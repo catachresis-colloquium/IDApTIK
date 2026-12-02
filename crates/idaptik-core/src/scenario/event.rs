@@ -19,6 +19,13 @@ use crate::scenario::signal::sim::Seat;
 use crate::scenario::tuning::{ActionKind, DifficultyId};
 use serde::{Deserialize, Serialize};
 
+/// What moved the field agent across the plane of an interior door.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum CrossingCause {
+    Movement,
+    AutomaticRescue,
+}
+
 /// A typed simulation event.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "event")]
@@ -45,6 +52,12 @@ pub enum Event {
     CrisisBegan { reason: CrisisReason },
     /// Telemetry: an uplink action was performed (ledger/stats).
     UplinkAction { kind: ActionKind },
+    /// A discrete hacker control reached the simulation while mission time was held.
+    HackerInputPaused {
+        command: crate::scenario::command::Command,
+    },
+    /// The field agent's centre passed this door on an allowed move.
+    FieldAgentCrossedDoor { door: DoorId, via: CrossingCause },
     /// The hacker pivoted onto a foothold; `hops` is the depth they now stand at.
     PivotOpened { host: String, hops: u32 },
     /// A pivot was refused. The reason is the whole of its use: it is what tells
@@ -165,6 +178,11 @@ pub enum Event {
     },
     /// The infiltrator extracted.
     Extracted { method: ExtractMethod },
+    /// A player-operated exit was traversed. Forced test endings do not emit this.
+    FieldAgentExited {
+        method: ExtractMethod,
+        with_lead: bool,
+    },
     /// The mission failed.
     MissionFailed { reason: FailReason },
     /// Structural: the run ended (the debrief is the payload).
@@ -412,7 +430,21 @@ pub fn log_view(e: &Event, tick: u64, t: f64) -> Option<LogLine> {
             };
             line(text, Billy, Log)
         }
-        Event::RescueUsed => line("Hacker burns bandwidth to yank you clear.".into(), Hacker, Log),
+        Event::Paused => line("Mission paused. Tab resumes play.".into(), Info, Log),
+        Event::Resumed => line("Mission resumed.".into(), Info, Log),
+        Event::HackerInputPaused { command } => line(
+            format!("{} received while paused. Resume and try again.", command.hacker_input_name().unwrap_or("Hacker input")),
+            Warn, Log),
+        Event::FieldAgentCrossedDoor { door, via } => line(match via {
+            CrossingCause::Movement => format!("Field agent crossed {door}."),
+            CrossingCause::AutomaticRescue => format!("Automatic rescue carried the field agent through {door}."),
+        }, Info, Log),
+        Event::RescueUsed => line("Automatic van rescue spends bandwidth to pull the field agent clear.".into(), Hacker, Log),
+        Event::FieldAgentExited { method, with_lead } => {
+            let route = match method { ExtractMethod::ServiceExit => "service exit", ExtractMethod::LaundryChute => "laundry chute" };
+            let lead = if *with_lead { "with the contact note" } else { "without the contact note" };
+            line(format!("Field agent escaped via the {route} {lead}."), Good, Log)
+        }
         Event::Extracted { method } => {
             let text = match method {
                 ExtractMethod::ServiceExit => "Clear of the service exit.".into(),
@@ -593,8 +625,6 @@ pub fn log_view(e: &Event, tick: u64, t: f64) -> Option<LogLine> {
         | Event::BillyStateChanged { .. }
         | Event::ObjectivesUpdated { .. }
         | Event::RunEnded { .. }
-        | Event::Paused
-        | Event::Resumed
         | Event::Restarted { .. } => None,
     }
 }

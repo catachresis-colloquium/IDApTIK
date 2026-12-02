@@ -11,6 +11,7 @@
 //! here keeps foreign keys inert instead of fatal).
 
 use crate::envelope::{Role, Seat, seat_for};
+use crate::error::NetError;
 use crate::live::{LiveFrontend, LiveStatus};
 use crate::lockstep::InputFeed;
 use crate::seat::ALL_BUTTONS;
@@ -48,6 +49,8 @@ pub struct TerminalFrontend {
     /// The held set this seat last put on the wire — the diff base for
     /// `SetButton`.
     last_sent: Buttons,
+    observed_pause: Option<bool>,
+    sampled_input: Option<String>,
     status_line: Option<String>,
 }
 
@@ -71,6 +74,8 @@ impl TerminalFrontend {
             role,
             log: Vec::new(),
             last_sent: Buttons::default(),
+            observed_pause: None,
+            sampled_input: None,
             status_line: None,
         })
     }
@@ -113,7 +118,7 @@ impl Drop for TerminalFrontend {
 }
 
 impl InputFeed for TerminalFrontend {
-    fn commands_for(&mut self, _at: u64) -> Vec<Command> {
+    fn commands_for(&mut self, at: u64) -> Vec<Command> {
         self.poll_keys();
         let ti = self.input.sample();
 
@@ -142,6 +147,11 @@ impl InputFeed for TerminalFrontend {
         };
         out.retain(|cmd| matches!(seat_for(cmd), Seat::Either) || seat_for(cmd) == mine);
 
+        let actions: Vec<_> = out.iter().filter_map(Command::hacker_input_name).collect();
+        if !actions.is_empty() {
+            self.sampled_input = Some(format!("Local input at step {at}: {}", actions.join(", ")));
+        }
+
         // Advance the diff base only past what survived the filter (a
         // hacker's movement keys must stay inert, not accumulate).
         if self.role == Role::Infiltrator {
@@ -152,7 +162,40 @@ impl InputFeed for TerminalFrontend {
 }
 
 impl LiveFrontend for TerminalFrontend {
+    fn ready_lobby(&self) -> bool {
+        true
+    }
+
+    fn lobby_input(&mut self) -> Result<bool, NetError> {
+        use crossterm::event::{KeyCode, KeyEventKind, KeyModifiers};
+        let mut ready = false;
+        let terminal_error = |e: io::Error| NetError::Transport(format!("lobby input: {e}"));
+        while event::poll(Duration::ZERO).map_err(terminal_error)? {
+            if let CtEvent::Key(key) = event::read().map_err(terminal_error)?
+                && key.kind == KeyEventKind::Press
+            {
+                if key.code == KeyCode::Esc
+                    || (key.code == KeyCode::Char('c')
+                        && key.modifiers.contains(KeyModifiers::CONTROL))
+                {
+                    return Err(NetError::Session("left the lobby before tick zero".into()));
+                }
+                ready |= key.code == KeyCode::Enter;
+            }
+        }
+        Ok(ready)
+    }
+
+    fn history(&mut self, sim: &GhostLobbySim, _events: &[SimEvent]) {
+        self.input.sync_pause(sim.is_paused());
+        self.observed_pause = Some(sim.is_paused());
+    }
+
     fn frame(&mut self, sim: &GhostLobbySim, fresh: &[SimEvent]) -> bool {
+        if self.observed_pause != Some(sim.is_paused()) {
+            self.input.sync_pause(sim.is_paused());
+            self.observed_pause = Some(sim.is_paused());
+        }
         self.poll_keys();
         if self.input.quit {
             return false;
@@ -172,7 +215,10 @@ impl LiveFrontend for TerminalFrontend {
             self.log.drain(0..drop);
         }
         let log = &self.log;
-        let hint = self.status_line.as_deref();
+        let hint = self
+            .status_line
+            .as_deref()
+            .or(self.sampled_input.as_deref());
         self.terminal
             .draw(|f| render::draw(f, sim, log, hint))
             .is_ok()
@@ -199,7 +245,11 @@ impl LiveFrontend for TerminalFrontend {
                 )),
                 Line::from(""),
                 Line::from(format!("you are the {seat}")),
-                Line::from("the round starts the moment the other seat arrives"),
+                Line::from("Mission clock is stopped. Both seats must confirm Ready before tick zero."),
+                Line::from(match self.role {
+                    Role::Infiltrator => "A/D move | Shift sprint | W jump | S hide | E interact | Q throw",
+                    Role::Hacker => "1 camera | 2 door | 3 vacuum | 4 lights | p bridge | P ISP | g grid | x back",
+                }),
                 Line::from(""),
                 Line::from("Ctrl-C to give up waiting"),
             ])
@@ -215,6 +265,18 @@ impl LiveFrontend for TerminalFrontend {
     fn status(&mut self, status: LiveStatus) {
         self.status_line = match status {
             LiveStatus::WaitingForPeer => Some("waiting for the other seat to join…".to_owned()),
+            LiveStatus::Lobby {
+                local_ready,
+                peer_ready,
+            } => Some(format!(
+                "You: {}   Partner: {}",
+                if local_ready {
+                    "Ready"
+                } else {
+                    "press Enter when ready"
+                },
+                if peer_ready { "Ready" } else { "preparing" }
+            )),
             LiveStatus::Live => None,
             LiveStatus::PeerLost => {
                 Some("the other seat was lost — holding the run for a rejoin…".to_owned())

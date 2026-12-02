@@ -27,9 +27,13 @@ use std::time::Duration;
 #[derive(Debug, Parser)]
 #[command(
     name = "idaptik-netplay",
-    about = "One live seat of the two-player slice: delay-lockstep over burble game-session fabric (ADR-0006)"
+    about = "One live seat of the two-player slice: delay-lockstep over burble game-session fabric (ADR-0006)",
+    subcommand_negates_reqs = true,
+    args_conflicts_with_subcommands = true
 )]
 struct Cli {
+    #[command(subcommand)]
+    connection: Option<Connection>,
     #[command(flatten)]
     private: idaptik_net::host::PrivateOptions,
     /// The burble server's Phoenix socket endpoint.
@@ -37,14 +41,14 @@ struct Cli {
     url: String,
     /// Session id: both seats must pass the same one.
     #[arg(long)]
-    session: String,
+    session: Option<String>,
     /// Seat role: infiltrator | hacker.
     #[arg(long)]
-    role: String,
+    role: Option<String>,
     /// The run config carrier — and, in scripted mode, the input source
     /// (both seats pass the same file).
     #[arg(long)]
-    script: PathBuf,
+    script: Option<PathBuf>,
     /// Where to write the determinism artifact (HeadlessOutput JSON) on a
     /// completed run.
     #[arg(long)]
@@ -81,6 +85,32 @@ struct Cli {
     die_at_step: Option<u64>,
 }
 
+#[derive(Debug, clap::Subcommand)]
+enum Connection {
+    /// Enrol an existing device identity once. Only paths and the trusted host are saved.
+    Pair {
+        profile: PathBuf,
+        #[arg(long)]
+        url: String,
+        #[arg(long)]
+        role: String,
+        #[arg(long)]
+        tls_ca: PathBuf,
+        #[arg(long)]
+        tls_cert: PathBuf,
+        #[arg(long)]
+        tls_key: PathBuf,
+    },
+    /// Enter this host's current mission or recover the current seat.
+    Play {
+        profile: PathBuf,
+        #[arg(long)]
+        session: Option<String>,
+        #[arg(long)]
+        out: Option<PathBuf>,
+    },
+}
+
 /// The scripted frontend: a [`ScriptFeed`] with no face — frames pass, status
 /// changes go to stderr for the orchestrator's logs.
 struct ScriptFrontend {
@@ -106,17 +136,67 @@ impl LiveFrontend for ScriptFrontend {
 #[tokio::main]
 async fn main() -> ExitCode {
     let cli = Cli::parse();
-    let role: Role = match cli.role.parse() {
+    use idaptik_net::paired::{PairedRun, pair};
+    if let Some(connection) = cli.connection {
+        return match connection {
+            Connection::Pair {
+                profile,
+                url,
+                role,
+                tls_ca,
+                tls_cert,
+                tls_key,
+            } => {
+                let role = match role.parse::<Role>() {
+                    Ok(r) => r,
+                    Err(e) => return fail(&e),
+                };
+                match pair(&profile, url, role, &tls_ca, &tls_cert, &tls_key) {
+                    Ok(()) => {
+                        eprintln!(
+                            "Paired. To join a mission, run idaptik-netplay play \"{}\"",
+                            profile.display()
+                        );
+                        ExitCode::SUCCESS
+                    }
+                    Err(e) => fail(&e.to_string()),
+                }
+            }
+            Connection::Play {
+                profile,
+                session,
+                out,
+            } => {
+                let run = match PairedRun::open(&profile, session.as_deref()).await {
+                    Ok(run) => run,
+                    Err(e) => return fail(&e.to_string()),
+                };
+                let role = run.role;
+                let rejoining = run.rejoining();
+                let end = match TerminalFrontend::new(role) {
+                    Ok(mut frontend) => run.play(&mut frontend).await,
+                    Err(e) => return fail(&format!("terminal: {e}")),
+                };
+                finish(end, role, rejoining, out.as_deref())
+            }
+        };
+    }
+    let (Some(session), Some(role), Some(script_path)) = (cli.session, cli.role, cli.script) else {
+        return fail(
+            "file-based play requires --session, --role and --script; paired play uses the play subcommand",
+        );
+    };
+    let role: Role = match role.parse() {
         Ok(r) => r,
         Err(e) => return fail(&e),
     };
-    let script = match headless::load(&cli.script) {
+    let script = match headless::load(&script_path) {
         Ok(s) => s,
         Err(e) => return fail(&e),
     };
 
     let cfg = LiveConfig {
-        session_id: cli.session,
+        session_id: session,
         role,
         join_timeout: Duration::from_millis(cli.join_timeout_ms),
         grace: Duration::from_millis(cli.grace_ms),
@@ -140,6 +220,15 @@ async fn main() -> ExitCode {
         idaptik_net::host::play(&cli.url, &cli.private, &cfg, &script, &mut fe).await
     };
 
+    finish(end, role, cli.rejoin, cli.out.as_deref())
+}
+
+fn finish(
+    end: Result<LiveEnd, idaptik_net::error::NetError>,
+    role: Role,
+    rejoined: bool,
+    output: Option<&std::path::Path>,
+) -> ExitCode {
     match end {
         Ok(LiveEnd::DiedOnPurpose) => {
             // Abrupt on purpose: no leave, no close frame — the process just
@@ -148,7 +237,7 @@ async fn main() -> ExitCode {
             std::process::exit(3);
         }
         Ok(LiveEnd::Completed(run)) => {
-            if let Some(out) = &cli.out {
+            if let Some(out) = output {
                 let artifact = HeadlessOutput {
                     format: HEADLESS_FORMAT,
                     event_log: run.event_log,
@@ -167,7 +256,7 @@ async fn main() -> ExitCode {
             }
             emit(
                 &role,
-                &json!({ "status": "completed", "rejoined": cli.rejoin,
+                &json!({ "status": "completed", "rejoined": rejoined,
                 "peer_digest_match": run.peer_digest_match }),
             );
             ExitCode::SUCCESS

@@ -63,6 +63,7 @@ pub struct LiveConfig {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LiveStatus {
     WaitingForPeer,
+    Lobby { local_ready: bool, peer_ready: bool },
     Live,
     PeerLost,
     Resyncing,
@@ -73,6 +74,14 @@ pub enum LiveStatus {
 /// keyboard *and* draws; the scripted frontend serves a schedule and draws
 /// nothing).
 pub trait LiveFrontend: InputFeed {
+    /// Interactive seats use the acknowledged ready protocol. Headless fixtures use v2.
+    fn ready_lobby(&self) -> bool {
+        false
+    }
+    /// Read only lobby controls. No gameplay input carries over the start boundary.
+    fn lobby_input(&mut self) -> Result<bool, NetError> {
+        Ok(false)
+    }
     /// A frame boundary: react to freshly-executed events (often empty) and
     /// draw. Returning `false` quits politely (leave, clean end).
     fn frame(&mut self, sim: &GhostLobbySim, fresh: &[Event]) -> bool;
@@ -132,6 +141,13 @@ pub(crate) async fn run_joined_live_seat<T: SessionTransport, F: LiveFrontend>(
     mut seq: u64,
 ) -> Result<LiveEnd, NetError> {
     let mut hello = Hello::new(cfg.role, script, 0);
+    if fe.ready_lobby() {
+        let mut nonce = [0; 16];
+        getrandom::fill(&mut nonce)
+            .map_err(|_| NetError::Session("could not create lobby challenge".into()))?;
+        hello.proto = crate::ready::PROTOCOL;
+        hello.lobby_nonce = Some(nonce);
+    }
     hello.rejoin = cfg.rejoin;
     if cfg.rejoin {
         hello.rejoin_request = client.next_writer_sequence();
@@ -142,9 +158,18 @@ pub(crate) async fn run_joined_live_seat<T: SessionTransport, F: LiveFrontend>(
     fe.notice();
 
     // -- Bring-up: fresh hello barrier, or adopt the survivor's resync -------
-    let mut core = if cfg.rejoin {
+    let mut core = if fe.ready_lobby() && !cfg.rejoin {
+        crate::ready::wait(client, cfg, &hello, fe, None).await?;
+        LockstepCore::new(cfg.role, cfg.input_delay, script).map_err(NetError::Session)?
+    } else if cfg.rejoin {
         match await_resync(client, cfg, &hello).await? {
-            Some(resync) => LockstepCore::adopt_resync(cfg.role, cfg.input_delay, resync)?,
+            Some(Reentry::Running(resync)) => {
+                LockstepCore::adopt_resync(cfg.role, cfg.input_delay, *resync)?
+            }
+            Some(Reentry::Lobby(peer)) => {
+                crate::ready::wait(client, cfg, &hello, fe, Some(peer)).await?;
+                LockstepCore::new(cfg.role, cfg.input_delay, script).map_err(NetError::Session)?
+            }
             None => return Ok(LiveEnd::NoPeer),
         }
     } else {
@@ -256,11 +281,20 @@ pub(crate) async fn run_joined_live_seat<T: SessionTransport, F: LiveFrontend>(
             }
         }
         let now = Instant::now();
-        deadline = (deadline + cfg.tick).max(now);
+        deadline = if fe.ready_lobby() {
+            now + cfg.tick
+        } else {
+            (deadline + cfg.tick).max(now)
+        };
 
         // 3. Advance every ready step.
         let mut fresh: Vec<Event> = Vec::new();
-        core.advance_with(|_, events| fresh.extend_from_slice(events));
+        let frontier = if fe.ready_lobby() {
+            core.step().saturating_add(1)
+        } else {
+            core.max_steps()
+        };
+        core.advance_until(frontier, |_, events| fresh.extend_from_slice(events));
         if let Some(n) = cfg.die_at_step
             && core.step() >= n
         {
@@ -428,14 +462,20 @@ async fn wait_for_peer_hello<T: SessionTransport>(
     }
 }
 
+enum Reentry {
+    Lobby(Hello),
+    Running(Box<Resync>),
+}
+
 /// Rejoining-seat bring-up: compat-check the survivor's hello when it
 /// arrives, and wait for the `net:resync`.
 async fn await_resync<T: SessionTransport>(
     client: &mut PhoenixClient<T>,
     cfg: &LiveConfig,
     own_hello: &Hello,
-) -> Result<Option<Resync>, NetError> {
+) -> Result<Option<Reentry>, NetError> {
     let mut assembly = crate::resync_parts::Assembly::default();
+    let mut survivor = None;
     let deadline = Instant::now() + cfg.join_timeout;
     loop {
         let remaining = deadline.saturating_duration_since(Instant::now());
@@ -457,11 +497,22 @@ async fn await_resync<T: SessionTransport>(
             Some(HELLO_TAG) => {
                 if let Ok(h) = serde_json::from_value::<Hello>(b.payload.clone())
                     && h.role != cfg.role
-                    && !own_hello.compatible_with(&h)
                 {
-                    return Err(NetError::Session(format!(
-                        "seats configured for different runs: mine {own_hello:?}, peer {h:?}"
-                    )));
+                    if !own_hello.compatible_with(&h) {
+                        return Err(NetError::Session(
+                            "seats configured for different runs".into(),
+                        ));
+                    }
+                    survivor = Some(h);
+                }
+            }
+            Some(crate::ready::TAG) if own_hello.lobby_nonce.is_some() => {
+                if let Some(peer) = &survivor
+                    && let Ok(msg) = serde_json::from_value::<crate::ready::Message>(b.payload)
+                    && msg.offer()
+                    && msg.matches(own_hello, peer)
+                {
+                    return Ok(survivor.take().map(Reentry::Lobby));
                 }
             }
             Some(crate::resync_parts::TAG) if client.is_scoped() => {
@@ -471,14 +522,14 @@ async fn await_resync<T: SessionTransport>(
                     continue;
                 }
                 if let Some(resync) = assembly.append(part, cfg.role)? {
-                    return Ok(Some(resync));
+                    return Ok(Some(Reentry::Running(Box::new(resync))));
                 }
             }
             Some(RESYNC_TAG) if !client.is_scoped() => {
                 if let Ok(r) = serde_json::from_value::<Resync>(b.payload.clone())
                     && r.role != cfg.role
                 {
-                    return Ok(Some(r));
+                    return Ok(Some(Reentry::Running(Box::new(r))));
                 }
             }
             _ => {}

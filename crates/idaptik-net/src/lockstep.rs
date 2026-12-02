@@ -283,8 +283,21 @@ impl LockstepCore {
 
     /// Execute every ready step, calling `on_step` after each tick with the
     /// sim and that tick's fresh events (the render hook).
-    pub fn advance_with(&mut self, mut on_step: impl FnMut(&GhostLobbySim, &[Event])) {
-        while !self.finished() && self.step < self.peer_next && self.step < self.next_sample {
+    pub fn advance_with(&mut self, on_step: impl FnMut(&GhostLobbySim, &[Event])) {
+        self.advance_until(self.max_steps, on_step);
+    }
+
+    /// `limit` is an exclusive logical tick. Input lookahead can exceed the real-time frontier.
+    pub(crate) fn advance_until(
+        &mut self,
+        limit: u64,
+        mut on_step: impl FnMut(&GhostLobbySim, &[Event]),
+    ) {
+        while self.step < limit
+            && !self.finished()
+            && self.step < self.peer_next
+            && self.step < self.next_sample
+        {
             if self.sim.is_ended() {
                 // Mirror the reference runner: never tick an ended sim.
                 self.ended = true;
@@ -415,6 +428,20 @@ mod tests {
         let path = Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../fixtures/session_relay/live_script.json");
         headless::load(&path).expect("live fixture script loads")
+    }
+
+    #[test]
+    fn interactive_frame_spends_at_most_one_ready_step() {
+        let script = live_fixture();
+        let mut core = LockstepCore::new(Role::Infiltrator, 3, &script).unwrap();
+        core.pump_outgoing(&mut ScriptFeed::new(&script, Role::Infiltrator));
+        core.on_peer_commit(3).unwrap();
+        let mut count = 0;
+        core.advance_until(1, |_, _| count += 1);
+        assert_eq!((count, core.step()), (1, 1));
+        core.advance_until(1, |_, _| panic!("already at this frame's frontier"));
+        core.advance_until(2, |_, _| count += 1);
+        assert_eq!((count, core.step()), (2, 2));
     }
 
     fn reference() -> (Vec<Event>, Option<Debrief>) {

@@ -49,5 +49,7 @@ pub mod transport;
 pub mod ws;
 
 pub mod host;
+pub mod paired;
 
+mod ready;
 mod resync_parts;

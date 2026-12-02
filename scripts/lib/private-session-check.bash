@@ -42,7 +42,7 @@ private_session_check() (
   export BURBLE_GAME_CERT="$tmp/host.pem" BURBLE_GAME_KEY="$tmp/host.key" BURBLE_GAME_CLIENT_CA="$tmp/ca.pem"
   unset BURBLE_GAME_JOURNAL_DIR
   case "$protocol" in
-    admission-v1) lane=voice ;;
+    admission-v1|paired) lane=voice ;;
     0.8) lane=session; export BURBLE_GAME_JOURNAL_DIR="$tmp/journal" ;;
     *) echo "Unsupported private test protocol: $protocol" >&2; exit 2 ;;
   esac
@@ -65,6 +65,11 @@ private_session_check() (
     echo "Host failed to issue both invitations" >&2
     return 1
   }
+  if [[ $protocol == paired ]]; then
+    source "$root/scripts/lib/paired-lobby-check.bash"
+    paired_lobby_check
+    return
+  fi
   start_host invites
   jq -e --arg protocol "$protocol" '.protocol == $protocol' invites/hacker.json >/dev/null
   for seat in infiltrator hacker; do
