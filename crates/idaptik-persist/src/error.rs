@@ -39,6 +39,15 @@ pub enum PersistError {
     /// A command batch was appended at a sequence number at or below the one
     /// already recorded. The log is append-only; this is a caller bug.
     SeqRegression { last: u64, attempted: u64 },
+    /// A command row already exists at that sequence number, even though the
+    /// session index did not admit it. The index is behind the log, so writing
+    /// would overwrite a batch that `resume` replays — exactly the silent
+    /// command loss the index exists to prevent.
+    SeqOccupied { seq: u64 },
+    /// A command batch was appended *below* the newest checkpoint's boundary, so
+    /// no resume can ever replay it. The checkpoint claims to have applied
+    /// batches the log had not reached.
+    SeqBehindCheckpoint { seq: u64, at: u64 },
     /// A snapshot's own format tag is not the one this build can restore.
     FormatMismatch { found: String, expected: String },
     /// A stored snapshot could not be rebuilt into a running simulation.
@@ -79,6 +88,17 @@ impl fmt::Display for PersistError {
                 f,
                 "append at seq {attempted} but the log already ends at {last}; \
                  seq must strictly increase"
+            ),
+            Self::SeqOccupied { seq } => write!(
+                f,
+                "a command batch is already logged at seq {seq}: the session index \
+                 is behind the log, so appending would overwrite it"
+            ),
+            Self::SeqBehindCheckpoint { seq, at } => write!(
+                f,
+                "append at seq {seq} but the newest checkpoint already covers \
+                 batches up to boundary {at}; a resume starts at that boundary, \
+                 so this batch would never be replayed"
             ),
             Self::FormatMismatch { found, expected } => write!(
                 f,

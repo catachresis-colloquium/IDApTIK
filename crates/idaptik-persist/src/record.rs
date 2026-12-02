@@ -243,6 +243,22 @@ pub enum VerifyIssue {
     /// Verification could not replay the simulation for this session kind, so
     /// only the log-level checks ran.
     StateUnverified { reason: String },
+    /// The session index says the log ends at one `seq`, and the command table
+    /// says another. A stale index is not cosmetic: `resume` takes `next_seq`
+    /// from it, so the writer would be handed a sequence number that is already
+    /// occupied — and a command written there would replace a batch nothing can
+    /// rebuild.
+    LastSeqMismatch {
+        recorded: Option<u64>,
+        found: Option<u64>,
+    },
+    /// A checkpoint's boundary is past the end of the command log, so the
+    /// batches it claims to have applied are not there to replay.
+    ///
+    /// The checkpoint's state is then unverifiable, and worse, `resume` would
+    /// return a `next_seq` *below* the boundary: commands written there are
+    /// skipped by every later resume, which starts at the checkpoint.
+    CheckpointAheadOfLog { at: u64, last_seq: Option<u64> },
     /// Epoch went backwards between consecutive batches.
     EpochRegressed { seq: u64, from: u64, to: u64 },
 }
