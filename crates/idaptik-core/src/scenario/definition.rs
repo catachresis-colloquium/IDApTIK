@@ -446,7 +446,8 @@ pub enum ValidationError {
         field: String,
     },
     /// A snapshot whose state does not have the shape its definition gives:
-    /// `field` is the first sub-state whose length differs.
+    /// `field` is the first sub-state that differs (a short vector the tick
+    /// would index past, or a lift car at a stop its floor no longer has).
     SnapshotStateMismatch {
         field: String,
     },
@@ -556,11 +557,6 @@ pub enum ValidationError {
     /// stop it does not have, or a travel time that is not positive.
     LiftMalformed {
         lift: String,
-    },
-    /// A snapshot's runtime state does not fit the definition it is being
-    /// restored onto (lift cars, stops or riders the floor does not have).
-    SnapshotStateMismatch {
-        field: String,
     },
 }
 
