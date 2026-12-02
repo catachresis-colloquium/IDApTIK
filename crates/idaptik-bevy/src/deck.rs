@@ -540,6 +540,11 @@ fn set(texts: &mut Query<(&CardText, &mut Text)>, which: CardText, text: String)
 /// The card's buttons send its verb, or tap the camera's feed, when activated
 /// by pointer or keyboard. Ignores other activation targets and activations
 /// outside Ghost Lobby.
+///
+/// Eight parameters because two of them are the card's two buttons: a Bevy
+/// system's arity is resource injection, not a design choice, the same reason
+/// [`update_deck`] and `restart_frontend` carry this allow.
+#[allow(clippy::too_many_arguments)]
 pub fn card_press(
     activation: On<Activate>,
     card_buttons: Query<(), With<CardVerb>>,
