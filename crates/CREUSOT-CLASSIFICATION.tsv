@@ -82,6 +82,7 @@ L	crates/idaptik-core/src/scenario/power/sim.rs	deterministic power-network runt
 L	crates/idaptik-core/src/scenario/sim/console.rs	per-tick console interaction inside the Ghost Lobby run
 L	crates/idaptik-core/src/scenario/sim/signal.rs	the seam that hosts the signal network inside the run tick
 L	crates/idaptik-core/src/scenario/sim/infra.rs	per-tick infrastructure consequences and guard perception over canonical state
+L	crates/idaptik-core/src/scenario/sim/lift.rs	deterministic lift runtime inside the run tick; replay-visible, and observed directly by tests/played_floor_routes.rs and tests/ums_two_storey.rs
 L	crates/idaptik-core/src/scenario/sim/mole.rs	hosted companion commands and world effects inside the deterministic run
 L	crates/idaptik-core/src/scenario/sim/power.rs	the seam that hosts the power network inside the run tick
 L	crates/idaptik-core/src/companion/sim.rs	Moletaire companion simulation
@@ -156,6 +157,7 @@ P	crates/idaptik-bevy/src/backdrop.rs	Bevy room dressing built from modular piec
 P	crates/idaptik-bevy/src/cones.rs	Bevy vision cones as pixel art; render-only
 P	crates/idaptik-bevy/src/deck.rs	Bevy deck controls and split chrome
 P	crates/idaptik-bevy/src/driver.rs	Bevy driver
+P	crates/idaptik-bevy/src/feed.rs	Bevy camera-feed view: the live, dark and no-signal feed; render-only
 P	crates/idaptik-bevy/src/fonts.rs	Bevy pixel-font wiring shared by every text site
 P	crates/idaptik-bevy/src/hud.rs	Bevy HUD
 P	crates/idaptik-bevy/src/keymap.rs	Bevy keymap
@@ -173,6 +175,7 @@ P	crates/idaptik-bevy/src/scene.rs	Bevy scene
 P	crates/idaptik-bevy/src/screen.rs	Bevy screens: using a console and drawing what it shows
 P	crates/idaptik-bevy/src/seats.rs	Bevy two-seat split: the infiltrator's floor and the hacker's van
 P	crates/idaptik-bevy/src/sprites.rs	Bevy sprites
+P	crates/idaptik-bevy/src/storeys.rs	Bevy storey bands: how a stacked floor is laid out and drawn; render-only
 P	crates/idaptik-bevy/src/wiring.rs	Bevy wiring overlay; draws and re-wires the signal network
 T	crates/idaptik-bevy/src/main.rs	binary entry point
 T	crates/idaptik-tui/src/main.rs	binary entry point
@@ -202,14 +205,17 @@ T	crates/idaptik-core/tests/mole_host.rs	test
 T	crates/idaptik-core/tests/moletaire.rs	test
 T	crates/idaptik-core/tests/no_panic_fuzz.rs	test
 T	crates/idaptik-core/tests/phase_asymmetry.rs	test
+T	crates/idaptik-core/tests/played_floor_routes.rs	test
 T	crates/idaptik-core/tests/power_network.rs	test
 T	crates/idaptik-core/tests/replay_determinism.rs	test
+T	crates/idaptik-core/tests/route/mod.rs	test support: the route driver shared by the two routed-floor tests
 T	crates/idaptik-core/tests/rng_vectors.rs	test
 T	crates/idaptik-core/tests/scoring_grades.rs	test
 T	crates/idaptik-core/tests/session_relay_fixture.rs	test
 T	crates/idaptik-core/tests/signal_network.rs	test
 T	crates/idaptik-core/tests/snapshot_equivalence.rs	test
 T	crates/idaptik-core/tests/supervised_coverage.rs	test
+T	crates/idaptik-core/tests/ums_two_storey.rs	test
 T	crates/idaptik-core/tests/validate_ghost_lobby.rs	test
 T	crates/idaptik-bevy/tests/frontend_render_smoke.rs	test
 T	crates/idaptik-bevy/tests/interp_parity.rs	test
@@ -245,6 +251,7 @@ T	crates/idaptik-evil-weevil/tests/corpus.rs	fixed adversarial corpus acceptance
 T	crates/idaptik-evil-weevil/tests/infra_orders.rs	EW-06 observation-premise and source-attribution regressions (issue #191)
 T	crates/idaptik-evil-weevil/tests/regression.rs	adversarial adapter invariant and regression tests
 T	crates/idaptik-bevy/tests/button_activation.rs	UI activation observer tests: pointer and keyboard Activate routed to the card verb and the role buttons
+T	crates/idaptik-bevy/tests/restart_frontend.rs	test
 T	crates/idaptik-net/tests/deployment_contract.rs	boundary and negative cases for the declarative ADR-0015 deployment and state-ownership model; claims no running transport
 D	crates/idaptik-persist/src/digest.rs	FNV-1a content digest for definition blobs; deduplication and corruption detection only, never a security boundary
 D	crates/idaptik-persist/src/error.rs	hand-written error enum for the store; four Display arms, no policy

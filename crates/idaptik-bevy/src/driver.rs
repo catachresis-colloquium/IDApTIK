@@ -211,8 +211,8 @@ impl SimDriverPlugin {
         cfg: RunConfig,
         seed: u32,
     ) {
-        let state = SimState::with_definition(def, cfg, seed)
-            .expect("the floor's definition is valid");
+        let state =
+            SimState::with_definition(def, cfg, seed).expect("the floor's definition is valid");
         let visual = VisualBuffers::primed(&state.sim);
         app.insert_resource(state)
             .insert_resource(visual)
