@@ -32,9 +32,10 @@ pub struct Verb {
     pub note: &'static str,
 }
 
-/// The verb each kind of device answers to.
-pub fn verb_for(kind: ScreenKind) -> Verb {
-    match kind {
+/// The verb each kind of device answers to, if it has one: a sensor only
+/// reports.
+pub fn verb_for(kind: ScreenKind) -> Option<Verb> {
+    Some(match kind {
         ScreenKind::Door => Verb {
             label: "HOLD OPEN",
             risk: 2,
@@ -59,7 +60,14 @@ pub fn verb_for(kind: ScreenKind) -> Verb {
             ot: true,
             note: "Noise on the floor. A guard within earshot goes to look.",
         },
-    }
+        ScreenKind::Lift => Verb {
+            label: "SEND CAR",
+            risk: 2,
+            ot: true,
+            note: "The car sets off for its next stop, empty. It chimes when it gets there.",
+        },
+        ScreenKind::Sensor => return None,
+    })
 }
 
 /// Risk as five pips, ASCII so every pixel font has them.
@@ -137,12 +145,16 @@ pub struct Divider;
 pub struct DeckHint;
 #[derive(Component)]
 pub struct CardVerb;
+/// The card's second button: tap or close a camera's feed.
+#[derive(Component)]
+pub struct CardFeed;
 /// Which line of the card a text is.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CardText {
     Title,
     State,
     Verb,
+    Feed,
     Note,
 }
 
@@ -232,6 +244,19 @@ pub fn setup_deck(mut commands: Commands) {
                     .with_children(|b| {
                         b.spawn((CardText::Verb, line("", DECK_GLASS)));
                     });
+                    card.spawn((
+                        CardFeed,
+                        UiButton,
+                        Node {
+                            padding: UiRect::axes(Val::Px(8.0), Val::Px(2.0)),
+                            display: Display::None,
+                            ..Default::default()
+                        },
+                        BackgroundColor(PHOSPHOR),
+                    ))
+                    .with_children(|b| {
+                        b.spawn((CardText::Feed, line("", DECK_GLASS)));
+                    });
                     card.spawn((CardText::Note, line("", DIM)));
                 });
             // The keys the deck answers to.
@@ -248,6 +273,7 @@ pub fn setup_deck(mut commands: Commands) {
                         "click  select a device",
                         "H      close the deck",
                         "C      wiring",
+                        "F      tap / close a camera's feed",
                         "X      back out",
                         "B      both / floor / van",
                     ] {
@@ -280,6 +306,20 @@ type VerbButton<'w, 's> = Query<
     ),
     (
         With<CardVerb>,
+        Without<CardFeed>,
+        Without<Divider>,
+        Without<DeckBezel>,
+        Without<DeckPanel>,
+    ),
+>;
+
+type FeedButton<'w, 's> = Query<
+    'w,
+    's,
+    (&'static mut Node, &'static mut BackgroundColor),
+    (
+        With<CardFeed>,
+        Without<CardVerb>,
         Without<Divider>,
         Without<DeckBezel>,
         Without<DeckPanel>,
@@ -310,6 +350,7 @@ pub fn update_deck(
     mut texts: Query<(&CardText, &mut Text)>,
     mut colours: Query<(&CardText, &mut TextColor)>,
     mut verb: VerbButton,
+    mut feed_button: FeedButton,
 ) {
     let panes = seats.as_ref().map(|s| s.panes).unwrap_or_default();
     let divider = match (panes.infiltrator, panes.hacker) {
@@ -356,14 +397,61 @@ pub fn update_deck(
         set(
             &mut texts,
             CardText::Note,
-            "Click a door, a camera, a light or the vacuum on the schematic.".into(),
+            "Click a door, a camera, a sensor, a light or the vacuum on the schematic.".into(),
         );
+        if let Ok((mut node, _, _)) = verb.single_mut() {
+            node.display = Display::None;
+        }
+        if let Ok((mut node, _)) = feed_button.single_mut() {
+            node.display = Display::None;
+        }
+        return;
+    };
+    // A camera can also be watched.
+    if let Ok((mut node, mut bg)) = feed_button.single_mut() {
+        match crate::feed::camera_index(d.kind, &d.node) {
+            Some(camera) => {
+                let open = s.feeds.of(Seat::Hacker) == Some(usize::from(camera));
+                node.display = Display::Flex;
+                set(
+                    &mut texts,
+                    CardText::Feed,
+                    if open {
+                        "CLOSE FEED".to_owned()
+                    } else {
+                        format!(
+                            "TAP FEED   -{:.0} bw/s",
+                            idaptik_core::scenario::console::FEED_BANDWIDTH_PER_S
+                        )
+                    },
+                );
+                let ready =
+                    open || s.bandwidth >= idaptik_core::scenario::console::FEED_BANDWIDTH_PER_S;
+                bg.0 = if ready { PHOSPHOR } else { FAINT };
+            }
+            None => node.display = Display::None,
+        }
+    }
+    // What the device is, in one line, and whether it has a panel.
+    let about = format!(
+        "{}{}",
+        d.kind.signal_kind().summary(),
+        if d.hidden {
+            "\nHidden: no panel on the floor, so only the network can work it."
+        } else {
+            ""
+        }
+    );
+    set(&mut texts, CardText::State, d.status.clone());
+    let Some(v) = verb_for(d.kind) else {
+        // Nothing to do to it: it reports.
+        set(&mut texts, CardText::Title, d.node.to_uppercase());
+        set(&mut texts, CardText::Note, about);
         if let Ok((mut node, _, _)) = verb.single_mut() {
             node.display = Display::None;
         }
         return;
     };
-    let v = verb_for(d.kind);
     set(
         &mut texts,
         CardText::Title,
@@ -373,7 +461,6 @@ pub fn update_deck(
             if v.ot { "OT" } else { "" }
         ),
     );
-    set(&mut texts, CardText::State, d.status.clone());
     let ready = d.actionable && s.bandwidth >= c::NET_HACK_COST && s.net_hack_cd <= 0.0;
     let why = if !d.actionable {
         "Out of reach from here: pivot in (P).".to_owned()
@@ -392,7 +479,12 @@ pub fn update_deck(
     set(
         &mut texts,
         CardText::Note,
-        format!("bandwidth {:.0}   {}\n{}", c::NET_HACK_COST, why, v.note),
+        format!(
+            "bandwidth {:.0}   {}\n{}\n{about}",
+            c::NET_HACK_COST,
+            why,
+            v.note
+        ),
     );
     let style = verb_style(ready, v.ot);
     if let Ok((mut node, mut bg, mut border)) = verb.single_mut() {
@@ -445,10 +537,9 @@ fn set(texts: &mut Query<(&CardText, &mut Text)>, which: CardText, text: String)
     }
 }
 
-/// The card's button sends its verb when activated by pointer or keyboard.
-/// Queues a hack for the selected actionable device in the hacker's current
-/// screen view. Ignores other activation targets, activations outside Ghost
-/// Lobby, and selections with no actionable device in that view.
+/// The card's buttons send its verb, or tap the camera's feed, when activated
+/// by pointer or keyboard. Ignores other activation targets and activations
+/// outside Ghost Lobby.
 pub fn card_press(
     activation: On<Activate>,
     card_buttons: Query<(), With<CardVerb>>,
@@ -456,17 +547,36 @@ pub fn card_press(
     sim: Res<SimState>,
     screen: Res<Screen>,
     selection: Res<DeckSelection>,
+    feed_buttons: Query<(), With<CardFeed>>,
     mut queue: ResMut<CommandQueue>,
 ) {
     if *app_mode.get() != crate::net_view::AppMode::GhostLobby {
         return;
     }
-    if card_buttons.get(activation.entity).is_err() {
+    let (verb, feed) = (
+        card_buttons.get(activation.entity).is_ok(),
+        feed_buttons.get(activation.entity).is_ok(),
+    );
+    if !verb && !feed {
         return;
     }
     let Some(view) = current_view(&sim, &screen, Seat::Hacker) else {
         return;
     };
+    if feed {
+        if let Some(camera) = selection
+            .0
+            .as_deref()
+            .and_then(|n| view.devices.iter().find(|d| d.node == n))
+            .and_then(|d| crate::feed::camera_index(d.kind, &d.node))
+        {
+            queue.push(crate::feed::feed_toggle(
+                sim.sim.state().feeds.of(Seat::Hacker),
+                camera,
+            ));
+        }
+        return;
+    }
     if let Some(d) = selection
         .0
         .as_deref()
@@ -489,9 +599,15 @@ mod tests {
 
     #[test]
     fn lights_and_the_vacuum_are_ot() {
-        assert!(verb_for(ScreenKind::Light).ot);
-        assert!(verb_for(ScreenKind::Vacuum).ot);
-        assert!(!verb_for(ScreenKind::Door).ot);
-        assert!(!verb_for(ScreenKind::Camera).ot);
+        let ot = |k| verb_for(k).expect("has a verb").ot;
+        assert!(ot(ScreenKind::Light));
+        assert!(ot(ScreenKind::Vacuum));
+        assert!(!ot(ScreenKind::Door));
+        assert!(!ot(ScreenKind::Camera));
+    }
+
+    #[test]
+    fn a_sensor_only_reports() {
+        assert!(verb_for(ScreenKind::Sensor).is_none());
     }
 }

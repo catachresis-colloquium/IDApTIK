@@ -9,16 +9,29 @@
 //! * the hatch over the laundry: quiet to reach, but it drops you in at the
 //!   far end of the floor, and the landing is heard.
 //!
+//! The building is wired as installed: the kitchen is dark, the front door
+//! flips its lights as it opens and as it closes, and the service door opens
+//! for anyone in the exit room (a request-to-exit sensor). Hidden presence
+//! sensors in the hall and office are spare, for whoever can reach them.
+//!
 //! Billy's arrival clock waits until the infiltrator is inside the building.
 //! Everything else is the wired floor (signal network, consoles), so the
 //! canonical floor and its replays are untouched.
 
 use crate::scenario::constants as c;
 use crate::scenario::definition::{DoorDef, ExteriorDef, HatchDef, RopeDef, ScenarioDefinition};
-use crate::scenario::signal::ghost_lobby_wiring::ghost_lobby_wired;
+use crate::scenario::signal::ghost_lobby_wiring::{floor_wiring, ghost_lobby_wired};
+use crate::scenario::signal::{LinkDef, SignalDeviceDef, SignalKind};
 
 /// The front door's id.
 pub const FRONT_DOOR: &str = "D0";
+/// The front door as a signal device.
+pub const FRONT_DOOR_DEVICE: &str = "door-d0";
+/// The kitchen's lights.
+pub const KITCHEN_LIGHT: &str = "light-kitchen";
+/// The service exit door, and the request-to-exit sensor that opens it.
+pub const SERVICE_DOOR: &str = "door-d4";
+pub const EXIT_SENSOR: &str = "sensor-exit";
 
 /// Build the rooftop start of the played floor.
 pub fn ghost_lobby_rooftop() -> ScenarioDefinition {
@@ -53,6 +66,44 @@ pub fn ghost_lobby_rooftop() -> ScenarioDefinition {
         pick_time: c::PICK_TIME,
         support: c::EXTERIOR_SUPPORT,
     };
+    // The front door is a door like any other: a signal device too.
+    let mut net = floor_wiring(&def);
+    // Presence sensors, part of the security installation: hidden, so they
+    // are worked only over the network. The hall's and the office's are
+    // spare; the exit's is the service door's request-to-exit sensor.
+    for (room, label) in [
+        ("hall", "Hall presence"),
+        ("office", "Office presence"),
+        ("exit", "Exit request"),
+    ] {
+        let id = format!("sensor-{room}");
+        net.devices.push(SignalDeviceDef {
+            id: id.as_str().into(),
+            kind: SignalKind::Sensor,
+            label: label.to_owned(),
+            node: Some(id),
+            room: Some(room.to_owned()),
+            start_on: false,
+            hidden: true,
+        });
+    }
+    // A closed building at night: the kitchen is dark until someone comes in.
+    if let Some(kitchen) = net
+        .devices
+        .iter_mut()
+        .find(|d| d.id.as_str() == KITCHEN_LIGHT)
+    {
+        kitchen.start_on = false;
+    }
+    // The building's own wiring.
+    net.links = vec![
+        // The service door opens for anyone leaving.
+        LinkDef::new(EXIT_SENSOR, SERVICE_DOOR),
+        // The entry light: the front door opening flips the kitchen on, and
+        // its closing flips it back.
+        LinkDef::new(FRONT_DOOR_DEVICE, KITCHEN_LIGHT),
+    ];
+    def.signal = Some(net);
     // On the roof, over the kitchen, a few steps from the rope.
     def.player.spawn_x = left + 120.0;
     def.player.spawn_y = ext.roof_y - def.player.h;
@@ -110,6 +161,35 @@ mod tests {
 
     fn rope(def: &ScenarioDefinition) -> RopeDef {
         def.exterior.as_ref().unwrap().rope
+    }
+
+    #[test]
+    fn the_front_door_is_a_signal_device_like_every_door() {
+        let def = ghost_lobby_rooftop();
+        let net = def.signal.as_ref().expect("wired");
+        for door in &def.doors {
+            let node = crate::scenario::floor_graph::door_node_id(door.id.clone());
+            assert!(
+                net.devices
+                    .iter()
+                    .any(|d| d.node.as_deref() == Some(node.as_str())),
+                "{} is not wired",
+                door.id
+            );
+        }
+        // A floor that adds a door without wiring it does not validate.
+        let mut bare = ghost_lobby_rooftop();
+        bare.signal = crate::scenario::signal::ghost_lobby_wiring::ghost_lobby_wired().signal;
+        let errs = bare.validate();
+        assert!(
+            errs.ok().is_err_and(|e| e.iter().any(|e| matches!(
+                e,
+                crate::scenario::definition::ValidationError::SignalDoorMissing { door }
+                    if door.as_str() == FRONT_DOOR
+            ))),
+            "{:?}",
+            bare.validate().ok()
+        );
     }
 
     #[test]

@@ -1,5 +1,5 @@
 {
-  "format": "idaptik-signal/1",
+  "format": "idaptik-signal/2",
   "network_id": "ghost-lobby-wiring",
   "name": "Envelope 001 — Ghost Lobby — signal network",
   "devices": [
@@ -57,99 +57,57 @@
       "kind": "light",
       "label": "KITCHEN / BREAK ROOM",
       "node": "light-kitchen",
-      "room": "kitchen"
+      "room": "kitchen",
+      "start_on": true
     },
     {
       "id": "light-hall",
       "kind": "light",
       "label": "HALLWAY",
       "node": "light-hall",
-      "room": "hall"
+      "room": "hall",
+      "start_on": true
     },
     {
       "id": "light-office",
       "kind": "light",
       "label": "LIT OFFICE / USB TRAP",
       "node": "light-office",
-      "room": "office"
+      "room": "office",
+      "start_on": true
     },
     {
       "id": "light-laundry",
       "kind": "light",
       "label": "LAUNDRY / WARDROBE",
       "node": "light-laundry",
-      "room": "laundry"
+      "room": "laundry",
+      "start_on": true
     },
     {
       "id": "light-exit",
       "kind": "light",
       "label": "SERVICE EXIT",
       "node": "light-exit",
-      "room": "exit"
+      "room": "exit",
+      "start_on": true
     },
     {
       "id": "vac-0",
       "kind": "vacuum",
       "label": "Robot vacuum",
       "node": "vac-0"
-    },
-    {
-      "id": "billy",
-      "kind": "guard",
-      "label": "Billy"
-    },
-    {
-      "id": "bms-bridge",
-      "kind": "terminal",
-      "label": "Maintenance bridge",
-      "node": "bms-bridge"
-    },
-    {
-      "id": "bms-interlock",
-      "kind": "relay",
-      "label": "Bridge interlock",
-      "node": "bms-bridge",
-      "gate": "or",
-      "hacker_only": true
     }
   ],
-  "links": [
-    {
-      "from": "billy",
-      "from_port": "tripped",
-      "to": "bms-interlock",
-      "to_port": "a",
-      "builtin": true
-    },
-    {
-      "from": "cam-0",
-      "from_port": "tripped",
-      "to": "bms-interlock",
-      "to_port": "b",
-      "builtin": true
-    },
-    {
-      "from": "bms-interlock",
-      "from_port": "q",
-      "to": "door-d4",
-      "to_port": "lock",
-      "builtin": true
-    }
-  ],
-  "budget": 3,
+  "links": [],
   "tuning": {
-    "infiltrator": {
-      "wire_bandwidth": 0,
-      "wire_busy_ticks": 90,
-      "may_reprogram": false,
-      "may_wire_hacker_only": false
+    "by_hand": {
+      "bandwidth": 0,
+      "busy_ticks": 90
     },
-    "hacker": {
-      "wire_bandwidth": 10,
-      "wire_busy_ticks": 0,
-      "may_reprogram": true,
-      "may_wire_hacker_only": true
-    },
-    "door_pulse_ticks": 192
+    "remote": {
+      "bandwidth": 10,
+      "busy_ticks": 0
+    }
   }
 }

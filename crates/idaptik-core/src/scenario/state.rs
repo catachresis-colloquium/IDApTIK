@@ -36,6 +36,10 @@ pub enum Place {
         /// Abseiling down (or climbing up).
         down: bool,
     },
+    /// Inside lift `lift`'s car: carried with it, seen by nothing.
+    Lift {
+        lift: usize,
+    },
 }
 
 impl Place {
@@ -105,6 +109,9 @@ pub struct BillyState {
     pub called: bool,
     pub has_note: bool,
     pub has_usb: bool,
+    /// Inside a lift's car, and which (only ever set on a floor with lifts).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub riding: Option<usize>,
 }
 
 /// A door's runtime state (route countdown, hold, badge latch).
@@ -391,6 +398,40 @@ pub struct RuntimeState {
     /// skipped) on any floor without infrastructure or a hosted companion.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub guard_noticed: BTreeSet<String>,
+    /// Camera feeds open, one per seat (only ever set on floors with
+    /// consoles).
+    #[serde(
+        default,
+        skip_serializing_if = "crate::scenario::console::Feeds::is_empty"
+    )]
+    pub feeds: crate::scenario::console::Feeds,
+    /// Each lift's car (only on a floor with lifts).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub lifts: Vec<LiftState>,
+}
+
+/// A lift's car: standing at a stop, or on its way to one.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct LiftState {
+    /// The stop it stands at, or left from.
+    pub at: usize,
+    /// Under way: to which stop, and seconds left.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub trip: Option<LiftTrip>,
+}
+
+impl LiftState {
+    /// Standing at a stop, doors able to open.
+    pub fn idle(&self) -> bool {
+        self.trip.is_none()
+    }
+}
+
+/// A lift car's journey.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct LiftTrip {
+    pub to: usize,
+    pub left: f64,
 }
 
 impl RuntimeState {
@@ -502,6 +543,7 @@ impl RuntimeState {
                 called: false,
                 has_note: false,
                 has_usb: false,
+                riding: None,
             },
             doors,
             note: NoteState {
@@ -573,6 +615,15 @@ impl RuntimeState {
             mole: None,
             diversion: None,
             guard_noticed: BTreeSet::new(),
+            feeds: crate::scenario::console::Feeds::default(),
+            lifts: def
+                .lifts
+                .iter()
+                .map(|l| LiftState {
+                    at: l.start,
+                    trip: None,
+                })
+                .collect(),
         }
     }
 }

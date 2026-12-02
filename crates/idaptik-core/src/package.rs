@@ -14,7 +14,7 @@ use std::fmt;
 
 pub const PACKAGE_FORMAT: &str = "idaptik-package/v1";
 pub const CONTRACT_ID: &str = "dev.metadatastician.idaptik.package";
-pub const CONTRACT_VERSION: &str = "1.0.0";
+pub const CONTRACT_VERSION: &str = "1.1.0";
 pub const GAME_ID: &str = "idaptik";
 pub const GAME_VERSION: &str = "0.1.0";
 pub const PROFILE_ID: &str = "idaptik";

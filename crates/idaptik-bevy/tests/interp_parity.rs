@@ -23,6 +23,7 @@ fn headless_app() -> App {
         cfg: RunConfig::standard(),
         seed: SEED,
         wired: false,
+        floor: None,
     });
     app
 }

@@ -84,6 +84,11 @@ impl GhostLobbySim {
             self.rope_step(down);
             return;
         }
+        // In a lift's car the body goes where the car goes.
+        if let Place::Lift { .. } = self.state.player.place {
+            self.state.player.vx = 0.0;
+            return;
+        }
         let old_x = self.state.player.x;
         let left = input.buttons.has(Button::Left);
         let right = input.buttons.has(Button::Right);
@@ -161,8 +166,8 @@ impl GhostLobbySim {
 
         let (lo, hi) = match (place, ext) {
             (Place::Roof, Some(e)) => e.roof,
-            (_, Some(e)) => (e.street_lo, c::PLAYER_CLAMP_HI),
-            _ => (c::PLAYER_CLAMP_LO, c::PLAYER_CLAMP_HI),
+            (_, Some(e)) if self.def.storeys.is_empty() => (e.street_lo, c::PLAYER_CLAMP_HI),
+            _ => self.player_clamp(old_x),
         };
         self.state.player.x = clamp(self.state.player.x, lo, hi);
         // Doors stand on the floor line; the roof has none.
@@ -252,9 +257,19 @@ impl GhostLobbySim {
                 return;
             }
         }
+        // Inside a lift's car there is nothing to reach.
+        if matches!(self.state.player.place, Place::Lift { .. }) {
+            return;
+        }
+        // A lift stop in reach owns the interact key (nothing else answers E
+        // there), not the throw or the exit line.
+        let at_lift = !self.def.lifts.is_empty() && self.lift_interaction(interact_pressed);
+        if matches!(self.state.player.place, Place::Lift { .. }) {
+            return; // just boarded
+        }
         let room = Self::room_id_at(&self.def, self.state.player.x).map(|s| s.to_owned());
         let room = room.as_deref();
-        let mut active = false;
+        let mut active = at_lift;
 
         // note peel
         if !active
@@ -366,6 +381,9 @@ impl GhostLobbySim {
             && self.state.note.billy_has
             && dist(cx, billy_center) < c::PICKPOCKET_DIST
             && self.state.lights_flicker > 0.0
+            // not into a lift's car, nor through a storey's end
+            && self.state.billy.riding.is_none()
+            && self.same_storey(cx, billy_center)
         {
             // Pickpocket is the last priority; `active` is not read afterwards.
             if interact_held {
@@ -388,9 +406,10 @@ impl GhostLobbySim {
         }
 
         // service-exit extraction (x > EXIT_PROMPT_X shows the prompt; x >= EXIT_X extracts)
+        let (exit_prompt_x, exit_x) = self.exit_line();
         if room == Some("exit")
-            && self.state.player.x > c::EXIT_PROMPT_X
-            && self.state.player.x >= c::EXIT_X
+            && self.state.player.x > exit_prompt_x
+            && self.state.player.x >= exit_x
         {
             self.extract(ExtractMethod::ServiceExit);
             return;
@@ -623,7 +642,8 @@ impl GhostLobbySim {
                     self.state.usb.on_floor = true;
                 }
             }
-            self.state.usb.x = clamp(self.state.usb.x, c::USB_CLAMP_LO, c::USB_CLAMP_HI);
+            let (lo, hi) = self.usb_clamp();
+            self.state.usb.x = clamp(self.state.usb.x, lo, hi);
         }
         if (self.state.usb.held || self.state.usb.thrown)
             && !self.state.usb.wiped
@@ -654,7 +674,7 @@ impl GhostLobbySim {
         if !self.state.vacuum.active || self.state.vacuum.fallen || self.power_holds_vacuum() {
             return;
         }
-        if self.state.vacuum.x > c::VAC_LAG_X {
+        if self.state.vacuum.x > self.vacuum_lag_x() {
             self.state.vacuum.control =
                 (self.state.vacuum.control - c::VAC_CTRL_LOSS * dt).max(c::VAC_CTRL_MIN);
             if !self.state.vacuum.lag_warned && self.state.vacuum.control < c::VAC_LAG_WARN {
@@ -669,6 +689,10 @@ impl GhostLobbySim {
         if self.state.phase == Phase::Crisis
             && self.state.billy.belief.is_none()
             && dist(self.state.billy.x, self.state.vacuum.x) < self.actor.stats.distract_dist
+            && self.same_storey(
+                self.state.billy.x + self.def.billy.w / 2.0,
+                self.state.vacuum.x,
+            )
         {
             self.state.billy.last_known_x = self.state.vacuum.x;
             if !matches!(
@@ -988,7 +1012,11 @@ impl GhostLobbySim {
             return;
         }
         let noise_invest = self.state.player.noise > self.actor.stats.invest_noise
-            && dist(self.state.billy.x, self.state.player.x) < self.actor.stats.invest_dist;
+            && dist(self.state.billy.x, self.state.player.x) < self.actor.stats.invest_dist
+            && self.same_storey(
+                self.state.billy.x + self.def.billy.w / 2.0,
+                self.state.player.x + self.def.player.w / 2.0,
+            );
         // Building awareness (ADR-0014): when the guard neither sees the
         // player nor hears their footsteps, the strongest unusual noise he
         // can hear — splashing water, arcing shorts, a sounding alarm, a
@@ -1102,7 +1130,10 @@ impl GhostLobbySim {
             None => {}
         }
         self.move_billy_toward(tx, self.preset.billy_speed * self.actor.stats.secure_speed);
-        if dist(self.state.billy.x + self.def.billy.w / 2.0, tx) < self.actor.stats.grab_dist {
+        // Not from inside a lift's car: he is carried, his x is where he boarded.
+        if self.state.billy.riding.is_none()
+            && dist(self.state.billy.x + self.def.billy.w / 2.0, tx) < self.actor.stats.grab_dist
+        {
             match target {
                 Some(ObjectKind::Note) if !self.state.note.held && !self.state.note.billy_has => {
                     self.state.note.billy_has = true;
@@ -1227,8 +1258,10 @@ impl GhostLobbySim {
         {
             return;
         }
-        // Nobody grabs you on the roof, nor through the building's wall.
+        // Nobody grabs you on the roof, through the building's wall, or
+        // between a lift's doors.
         if self.state.player.place != Place::Floor
+            || self.state.billy.riding.is_some()
             || self.infiltrator_outside() != self.billy_outside()
         {
             return;
@@ -1254,7 +1287,8 @@ impl GhostLobbySim {
             } else {
                 c::RESCUE_DISPLACE
             };
-            self.state.player.x = clamp(self.state.player.x, 28.0, 1230.0);
+            let (lo, hi) = self.rescue_clamp();
+            self.state.player.x = clamp(self.state.player.x, lo, hi);
             self.events.push(Event::RescueUsed);
         } else {
             self.fail_mission(crate::scenario::common::FailReason::Caught);
@@ -1309,8 +1343,8 @@ impl GhostLobbySim {
             return false;
         };
         let s = &self.state;
-        // The cameras watch the rooms, not the roof or the street.
-        if self.infiltrator_outside() {
+        // The cameras watch the rooms, not the roof, the street or a lift.
+        if self.infiltrator_outside() || matches!(s.player.place, Place::Lift { .. }) {
             return false;
         }
         let ridx = Self::room_index_at(&self.def, s.player.x);

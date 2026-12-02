@@ -1,37 +1,45 @@
 //! The signal network (ADR-0012), end to end: the Ghost Lobby wiring fixture
-//! and its golden, the validator, tick semantics, both seats' access and skill,
-//! relays, and determinism through snapshot/restore.
+//! and its golden, the validator and the one-in/one-out wiring rules, what
+//! each kind emits and accepts, series circuits, access, and determinism
+//! through snapshot/restore.
 
 use idaptik_core::scenario::floor_graph::floor_graph;
 use idaptik_core::scenario::ghost_lobby::ghost_lobby;
 use idaptik_core::scenario::ids::SignalId;
 use idaptik_core::scenario::signal::ghost_lobby_wiring::{
-    BILLY, BRIDGE, GHOST_LOBBY_WIRING_JSON, INTERLOCK, ghost_lobby_wiring,
+    GHOST_LOBBY_WIRING_JSON, ghost_lobby_wiring,
 };
 use idaptik_core::scenario::signal::sim::{
     Access, Readout, Seat, SignalCommand, SignalDenyReason, SignalEvent, SignalSim, SignalSnapshot,
-    Switch, WireEnds, WorkCost,
 };
 use idaptik_core::scenario::signal::{
-    Gate, InPort, LinkDef, OutPort, SIGNAL_FORMAT, SignalDeviceDef, SignalKind, SignalNetworkDef,
-    SignalValidationError, load_signal_network,
+    InputMode, LinkDef, OutputMode, SIGNAL_FORMAT, SignalDeviceDef, SignalKind, SignalNetworkDef,
+    SignalTuning, SignalValidationError, Via, load_signal_network,
 };
 
 const D1: &str = "door-d1";
-const D4: &str = "door-d4";
+const D2: &str = "door-d2";
 const HALL_CAM: &str = "cam-0";
+const OFFICE_CAM: &str = "cam-1";
+const HALL_LIGHT: &str = "light-hall";
+const VACUUM: &str = "vac-0";
 
 fn sim() -> SignalSim {
     SignalSim::new(ghost_lobby_wiring()).expect("the fixture validates")
 }
 
-fn idle() -> Readout {
-    Readout::default()
+/// The fixture with `links` as the building's own wiring.
+fn wired(links: &[(&str, &str)]) -> SignalSim {
+    let mut def = ghost_lobby_wiring();
+    def.links = links.iter().map(|(f, t)| LinkDef::new(f, t)).collect();
+    SignalSim::new(def).expect("valid wiring")
 }
 
-fn high(device: &str, port: OutPort) -> Readout {
+fn on(devices: &[&str]) -> Readout {
     let mut r = Readout::default();
-    r.set(device, port);
+    for d in devices {
+        r.set(d);
+    }
     r
 }
 
@@ -39,23 +47,36 @@ fn run(s: &mut SignalSim, readout: &Readout, ticks: u32) -> Vec<SignalEvent> {
     (0..ticks).flat_map(|_| s.step(readout)).collect()
 }
 
-fn switched(events: &[SignalEvent], device: &str, what: Switch, on: bool) -> bool {
-    count_switched(events, device, what, on) > 0
-}
-
-fn count_switched(events: &[SignalEvent], device: &str, what: Switch, on: bool) -> usize {
-    let want = SignalEvent::Switched {
+fn driven(events: &[SignalEvent], device: &str, on: bool) -> usize {
+    let want = SignalEvent::Driven {
         device: device.into(),
-        what,
         on,
     };
     events.iter().filter(|e| **e == want).count()
 }
 
-fn wire(by: Seat, from: &str, fp: OutPort, to: &str, tp: InPort) -> SignalCommand {
+fn routed(events: &[SignalEvent]) -> usize {
+    events
+        .iter()
+        .filter(|e| matches!(e, SignalEvent::VacuumRouted { .. }))
+        .count()
+}
+
+fn input(s: &SignalSim, device: &str) -> bool {
+    s.device(device).expect("device").input
+}
+
+fn wire(by: Seat, from: &str, to: &str) -> SignalCommand {
     SignalCommand::Wire {
         by,
-        ends: WireEnds::new(from, fp, to, tp),
+        link: LinkDef::new(from, to),
+    }
+}
+
+fn cut(by: Seat, from: &str, to: &str) -> SignalCommand {
+    SignalCommand::Cut {
+        by,
+        link: LinkDef::new(from, to),
     }
 }
 
@@ -66,8 +87,15 @@ fn denied(events: &[SignalEvent]) -> Option<&SignalDenyReason> {
     }
 }
 
-fn only(ids: &[&str]) -> std::collections::BTreeSet<SignalId> {
-    ids.iter().map(|s| SignalId::from(*s)).collect()
+fn bad_wire(events: &[SignalEvent]) -> Vec<SignalValidationError> {
+    match denied(events) {
+        Some(SignalDenyReason::BadWire { problems }) => problems.clone(),
+        other => panic!("expected a bad wire, got {other:?}"),
+    }
+}
+
+fn only(ids: &[&str], via: Via) -> std::collections::BTreeMap<SignalId, Via> {
+    ids.iter().map(|s| (SignalId::from(*s), via)).collect()
 }
 
 // --- definition --------------------------------------------------------------
@@ -114,598 +142,440 @@ fn the_fixture_covers_every_ghost_lobby_door_camera_and_room() {
     assert_eq!(count(SignalKind::Door), def.doors.len());
     assert_eq!(count(SignalKind::Camera), def.cameras.len());
     assert_eq!(count(SignalKind::Light), def.rooms.len());
+    assert_eq!(count(SignalKind::Vacuum), 1);
+    assert!(net.links.is_empty(), "the building starts unwired");
+}
+
+#[test]
+fn each_kind_has_the_output_and_input_the_design_gives_it() {
+    use InputMode::{Hold, Toggle, Trigger};
+    use OutputMode::{Impulse, Presence};
+    let table = [
+        (SignalKind::Door, Impulse, Some(Hold)),
+        (SignalKind::Light, Impulse, Some(Toggle)),
+        (SignalKind::Vacuum, Impulse, Some(Trigger)),
+        (SignalKind::Camera, Presence, None),
+        (SignalKind::Sensor, Presence, None),
+    ];
+    for (kind, output, input) in table {
+        assert_eq!(kind.output(), output, "{kind:?}");
+        assert_eq!(kind.input(), input, "{kind:?}");
+    }
 }
 
 #[test]
 fn the_validator_names_every_authoring_mistake() {
+    use SignalValidationError as E;
     let mut def = ghost_lobby_wiring();
-    def.format = "idaptik-signal/0".into();
-    def.devices.push(def.devices[0].clone());
-    def.devices.push(SignalDeviceDef {
-        id: "gateless".into(),
-        kind: SignalKind::Relay,
-        label: "gateless".into(),
-        node: None,
-        room: None,
-        gate: None,
-        start_locked: true,
-        hacker_only: false,
-    });
-    def.links.push(LinkDef {
-        from: "light-hall".into(),
-        from_port: OutPort::Tripped,
-        to: "nope".into(),
-        to_port: InPort::Open,
-        invert: false,
-        builtin: false,
-    });
-    def.links.push(def.links[0].clone());
-    def.budget = 0;
+    def.format = "idaptik-signal/1".into();
+    let dup = def.devices[0].clone();
+    def.devices.push(dup);
+    def.links = vec![
+        LinkDef::new("ghost", D1),
+        LinkDef::new(D1, HALL_CAM),
+        LinkDef::new(D2, D2),
+        LinkDef::new(HALL_CAM, D1),
+        LinkDef::new(OFFICE_CAM, D1),
+        LinkDef::new(HALL_CAM, D2),
+    ];
     let errs = def.validate();
-    let has = |want: SignalValidationError| errs.contains(&want);
-    assert!(has(SignalValidationError::UnsupportedFormat {
-        found: "idaptik-signal/0".into()
-    }));
-    assert!(has(SignalValidationError::DuplicateDevice {
-        id: D1.into()
-    }));
-    assert!(has(SignalValidationError::RelayWithoutGate {
-        device: "gateless".into()
-    }));
-    assert!(has(SignalValidationError::LockOnNonDoor {
-        device: "gateless".into()
-    }));
-    assert!(has(SignalValidationError::NoSuchOutput {
-        device: "light-hall".into(),
-        port: OutPort::Tripped
-    }));
-    assert!(has(SignalValidationError::UnknownDevice {
-        id: "nope".into()
-    }));
-    assert!(has(SignalValidationError::DuplicateLink {
-        from: BILLY.into(),
-        to: INTERLOCK.into()
-    }));
-    assert!(has(SignalValidationError::OverBudget {
-        laid: 1,
-        budget: 0
-    }));
-}
-
-// --- the installer's wiring --------------------------------------------------
-
-#[test]
-fn billy_in_pursuit_locks_the_service_exit() {
-    let mut s = sim();
-    let events = run(&mut s, &high(BILLY, OutPort::Tripped), 3);
-    assert!(switched(&events, D4, Switch::Locked, true));
-    assert!(s.device(D4).expect("exit").locked);
+    let want = [
+        E::UnsupportedFormat {
+            found: "idaptik-signal/1".into(),
+        },
+        E::DuplicateDevice { id: D1.into() },
+        E::UnknownDevice { id: "ghost".into() },
+        E::NoInput {
+            device: HALL_CAM.into(),
+        },
+        E::SelfLink { device: D2.into() },
+        E::InputTaken { device: D1.into() },
+        E::OutputTaken {
+            device: HALL_CAM.into(),
+        },
+    ];
+    for w in &want {
+        assert!(errs.contains(w), "missing {w:?} in {errs:?}");
+    }
+    assert!(load_signal_network(&serde_json::to_string(&def).unwrap()).is_err());
 }
 
 #[test]
-fn a_disabled_camera_cannot_trip_the_interlock() {
-    let mut s = sim();
-    let all = Access::everyone(s.definition());
-    // The hacker wires the bridge to disable the hall camera once compromised;
-    // then the camera "sees" the infiltrator.
-    s.apply(
-        &wire(
-            Seat::Hacker,
-            BRIDGE,
-            OutPort::Compromised,
-            HALL_CAM,
-            InPort::Disable,
-        ),
-        &all,
-    );
-    // A signal crosses one wire per tick: disable first, then be seen.
-    let events = run(&mut s, &high(BRIDGE, OutPort::Compromised), 2);
-    assert!(switched(&events, HALL_CAM, Switch::Active, false));
-    let mut r = high(BRIDGE, OutPort::Compromised);
-    r.set(HALL_CAM, OutPort::Tripped);
-    let events = run(&mut s, &r, 5);
-    assert!(!switched(&events, D4, Switch::Locked, true));
-}
-
-#[test]
-fn edge_inputs_fire_once_however_long_the_wire_is_held() {
-    let mut s = sim();
-    let all = Access::everyone(s.definition());
-    s.apply(
-        &wire(
-            Seat::Hacker,
-            BRIDGE,
-            OutPort::Compromised,
-            D1,
-            InPort::Toggle,
-        ),
-        &all,
-    );
-    let events = run(&mut s, &high(BRIDGE, OutPort::Compromised), 120);
-    assert_eq!(count_switched(&events, D1, Switch::Open, true), 1);
-    assert_eq!(count_switched(&events, D1, Switch::Open, false), 0);
-}
-
-#[test]
-fn a_pulse_holds_a_door_for_the_routed_hold_duration() {
-    let mut s = sim();
-    let all = Access::everyone(s.definition());
-    let pulse = s.definition().tuning.door_pulse_ticks;
-    assert_eq!(pulse, 192, "ROUTE_DURATION 3.2 s at 60 Hz");
-    s.apply(
-        &wire(
-            Seat::Hacker,
-            BRIDGE,
-            OutPort::Compromised,
-            D1,
-            InPort::Pulse,
-        ),
-        &all,
-    );
-    let events = run(&mut s, &high(BRIDGE, OutPort::Compromised), pulse + 5);
-    assert_eq!(count_switched(&events, D1, Switch::Open, true), 1);
-    assert_eq!(count_switched(&events, D1, Switch::Open, false), 1);
-    assert!(!s.device(D1).expect("door").open);
-}
-
-#[test]
-fn a_wire_into_the_vacuum_asks_the_host_to_route_it() {
-    let mut s = sim();
-    let all = Access::everyone(s.definition());
-    s.apply(
-        &wire(
-            Seat::Infiltrator,
-            HALL_CAM,
-            OutPort::Tripped,
-            "vac-0",
-            InPort::Pulse,
-        ),
-        &all,
-    );
-    // The same trip also reaches the interlock; only the vacuum matters here.
-    let routed: Vec<_> = run(&mut s, &high(HALL_CAM, OutPort::Tripped), 4)
-        .into_iter()
-        .filter(|e| matches!(e, SignalEvent::VacuumRouted { .. }))
-        .collect();
+fn a_loop_is_refused_however_long() {
+    let def = SignalNetworkDef {
+        links: vec![
+            LinkDef::new(D1, D2),
+            LinkDef::new(D2, HALL_LIGHT),
+            LinkDef::new(HALL_LIGHT, D1),
+        ],
+        ..ghost_lobby_wiring()
+    };
     assert_eq!(
-        routed,
-        vec![SignalEvent::VacuumRouted {
-            vacuum: "vac-0".into()
+        def.validate(),
+        vec![SignalValidationError::Loop {
+            device: HALL_LIGHT.into()
         }]
     );
 }
 
-// --- access, skill and cost ----------------------------------------------------
+#[test]
+fn the_format_tag_is_v2() {
+    assert_eq!(SIGNAL_FORMAT, "idaptik-signal/2");
+    assert_eq!(ghost_lobby_wiring().format, SIGNAL_FORMAT);
+}
+
+// --- outputs -----------------------------------------------------------------
+
+#[test]
+fn a_camera_signals_for_as_long_as_anyone_is_in_view() {
+    let mut s = wired(&[(HALL_CAM, D1)]);
+    run(&mut s, &on(&[HALL_CAM]), 30);
+    assert!(input(&s, D1), "still on after 30 ticks in view");
+    run(&mut s, &Readout::default(), 1);
+    assert!(!input(&s, D1), "off the tick the view clears");
+}
+
+#[test]
+fn a_sensor_signals_like_a_camera() {
+    let mut def = ghost_lobby_wiring();
+    def.devices.push(SignalDeviceDef {
+        id: "sensor-hall".into(),
+        kind: SignalKind::Sensor,
+        label: "hall motion".into(),
+        node: None,
+        room: Some("hall".into()),
+        start_on: false,
+        hidden: true,
+    });
+    def.links = vec![LinkDef::new("sensor-hall", D1)];
+    let mut s = SignalSim::new(def).expect("valid");
+    run(&mut s, &on(&["sensor-hall"]), 10);
+    assert!(input(&s, D1));
+    run(&mut s, &Readout::default(), 1);
+    assert!(!input(&s, D1));
+}
+
+#[test]
+fn a_door_fires_one_impulse_as_it_opens_and_one_as_it_closes() {
+    let mut s = wired(&[(D2, VACUUM)]);
+    run(&mut s, &Readout::default(), 3);
+    // Opening: one tick of signal, however long it stays open.
+    let mut ev = run(&mut s, &on(&[D2]), 1);
+    assert!(input(&s, VACUUM));
+    ev.extend(run(&mut s, &on(&[D2]), 20));
+    assert!(!input(&s, VACUUM), "a steady open door sends nothing");
+    assert_eq!(routed(&ev), 1);
+    // Closing: one more.
+    run(&mut s, &Readout::default(), 1);
+    assert!(input(&s, VACUUM));
+    run(&mut s, &Readout::default(), 1);
+    assert!(!input(&s, VACUUM));
+}
+
+#[test]
+fn a_light_fires_one_impulse_as_it_goes_on_or_off() {
+    let mut s = wired(&[(HALL_LIGHT, VACUUM)]);
+    run(&mut s, &on(&[HALL_LIGHT]), 5);
+    assert!(!input(&s, VACUUM), "a steady light sends nothing");
+    run(&mut s, &Readout::default(), 1);
+    assert!(input(&s, VACUUM), "going dark is a change");
+    run(&mut s, &Readout::default(), 1);
+    assert!(!input(&s, VACUUM));
+}
+
+#[test]
+fn the_first_tick_reports_no_change() {
+    let mut s = wired(&[(D2, VACUUM)]);
+    run(&mut s, &on(&[D2]), 1);
+    assert!(
+        !input(&s, VACUUM),
+        "a door already open at the start is not opening"
+    );
+}
+
+// --- inputs ------------------------------------------------------------------
+
+fn lit(s: &SignalSim, light: &str) -> bool {
+    s.device(light).expect("light").on
+}
+
+#[test]
+fn lights_start_as_the_floor_says() {
+    let s = sim();
+    for d in &s.definition().devices {
+        if d.kind == SignalKind::Light {
+            assert!(d.start_on, "{}", d.id);
+            assert!(lit(&s, d.id.as_str()));
+        }
+    }
+}
+
+#[test]
+fn a_light_flips_once_each_time_its_signal_comes_on() {
+    let mut s = wired(&[(HALL_CAM, HALL_LIGHT)]);
+    // Seen: one flip, however long the view lasts.
+    let ev = run(&mut s, &on(&[HALL_CAM]), 30);
+    assert!(!lit(&s, HALL_LIGHT));
+    let flips = |ev: &[SignalEvent]| {
+        ev.iter()
+            .filter(|e| matches!(e, SignalEvent::Switched { .. }))
+            .count()
+    };
+    assert_eq!(flips(&ev), 1);
+    // The view clears: no flip back.
+    let ev = run(&mut s, &Readout::default(), 10);
+    assert_eq!(flips(&ev), 0);
+    assert!(!lit(&s, HALL_LIGHT));
+    // Seen again: flipped back on.
+    run(&mut s, &on(&[HALL_CAM]), 1);
+    assert!(lit(&s, HALL_LIGHT));
+}
+
+#[test]
+fn cutting_a_lights_wire_leaves_it_as_it_was() {
+    let mut s = wired(&[(HALL_CAM, HALL_LIGHT)]);
+    run(&mut s, &on(&[HALL_CAM]), 2);
+    assert!(!lit(&s, HALL_LIGHT));
+    let all = Access::everyone(s.definition(), Via::Hand);
+    s.apply(&cut(Seat::Infiltrator, HALL_CAM, HALL_LIGHT), &all);
+    run(&mut s, &on(&[HALL_CAM]), 5);
+    assert!(!lit(&s, HALL_LIGHT), "still off, and no longer switchable");
+}
+
+#[test]
+fn only_a_light_has_a_start_state() {
+    let mut def = ghost_lobby_wiring();
+    def.devices[0].start_on = true;
+    assert_eq!(
+        def.validate(),
+        vec![SignalValidationError::StartOnNonLight { device: D1.into() }]
+    );
+}
+
+#[test]
+fn a_door_is_held_while_its_signal_is_on_and_released_when_it_goes() {
+    let mut s = wired(&[(HALL_CAM, D1)]);
+    let ev = run(&mut s, &on(&[HALL_CAM]), 40);
+    assert_eq!(driven(&ev, D1, true), 1, "held once, not every tick");
+    let ev = run(&mut s, &Readout::default(), 5);
+    assert_eq!(driven(&ev, D1, false), 1);
+}
+
+#[test]
+fn the_vacuum_runs_on_any_signal_however_short() {
+    let mut s = wired(&[(D2, VACUUM)]);
+    run(&mut s, &Readout::default(), 2);
+    // A one-tick impulse is enough.
+    let ev = run(&mut s, &on(&[D2]), 1);
+    assert_eq!(routed(&ev), 1);
+}
+
+#[test]
+fn the_vacuum_needs_a_fresh_signal_after_its_route() {
+    let mut s = wired(&[(HALL_CAM, VACUUM)]);
+    // Seen: the vacuum sets off.
+    let ev = run(&mut s, &on(&[HALL_CAM]), 1);
+    assert_eq!(routed(&ev), 1);
+    // Still seen while it runs, and after it docks: no second run.
+    let ev = run(&mut s, &on(&[HALL_CAM, VACUUM]), 50);
+    assert_eq!(routed(&ev), 0);
+    let ev = run(&mut s, &on(&[HALL_CAM]), 50);
+    assert_eq!(
+        routed(&ev),
+        0,
+        "a signal held past the route does not rerun it"
+    );
+    // The view clears and is filled again: a new signal, a new run.
+    run(&mut s, &Readout::default(), 1);
+    let ev = run(&mut s, &on(&[HALL_CAM]), 1);
+    assert_eq!(routed(&ev), 1);
+}
+
+#[test]
+fn a_signal_arriving_mid_route_is_spent() {
+    let mut s = wired(&[(HALL_CAM, VACUUM)]);
+    run(&mut s, &on(&[VACUUM]), 3);
+    let ev = run(&mut s, &on(&[HALL_CAM, VACUUM]), 3);
+    assert_eq!(routed(&ev), 0, "already running");
+    let ev = run(&mut s, &on(&[HALL_CAM]), 20);
+    assert_eq!(
+        routed(&ev),
+        0,
+        "the signal that arrived mid-route does not queue a run"
+    );
+}
+
+// --- series circuits -----------------------------------------------------------
+
+#[test]
+fn a_chain_passes_its_signal_down_one_wire_a_tick() {
+    // camera -> D1 -> D2 -> hall light: the camera seeing someone holds both
+    // doors open and lights the hall, one wire further each tick.
+    let mut s = wired(&[(HALL_CAM, D1), (D1, D2), (D2, HALL_LIGHT)]);
+    let seen = on(&[HALL_CAM]);
+    run(&mut s, &seen, 1);
+    assert!(input(&s, D1) && !input(&s, D2) && !input(&s, HALL_LIGHT));
+    run(&mut s, &seen, 1);
+    assert!(input(&s, D2) && !input(&s, HALL_LIGHT));
+    run(&mut s, &seen, 1);
+    assert!(input(&s, HALL_LIGHT));
+    run(&mut s, &seen, 50);
+    assert!(input(&s, D1) && input(&s, D2) && input(&s, HALL_LIGHT));
+}
+
+#[test]
+fn a_device_in_a_chain_adds_its_own_impulses() {
+    // D1 is not driven, but Billy badges through it: its opening impulse
+    // still goes down the chain.
+    let mut s = wired(&[(D1, D2)]);
+    run(&mut s, &Readout::default(), 2);
+    run(&mut s, &on(&[D1]), 1);
+    assert!(input(&s, D2));
+}
+
+// --- the rules of wiring -------------------------------------------------------
+
+#[test]
+fn one_input_and_one_output_per_device() {
+    let mut s = sim();
+    let all = Access::everyone(s.definition(), Via::Remote);
+    assert!(denied(&s.apply(&wire(Seat::Hacker, HALL_CAM, D1), &all)).is_none());
+    assert_eq!(
+        bad_wire(&s.apply(&wire(Seat::Hacker, OFFICE_CAM, D1), &all)),
+        vec![SignalValidationError::InputTaken { device: D1.into() }]
+    );
+    assert_eq!(
+        bad_wire(&s.apply(&wire(Seat::Hacker, HALL_CAM, D2), &all)),
+        vec![SignalValidationError::OutputTaken {
+            device: HALL_CAM.into()
+        }]
+    );
+    assert_eq!(
+        bad_wire(&s.apply(&wire(Seat::Hacker, D1, HALL_CAM), &all)),
+        vec![SignalValidationError::NoInput {
+            device: HALL_CAM.into()
+        }]
+    );
+}
+
+#[test]
+fn a_wire_that_would_close_a_loop_is_refused() {
+    let mut s = wired(&[(D1, D2), (D2, HALL_LIGHT)]);
+    let all = Access::everyone(s.definition(), Via::Remote);
+    assert_eq!(
+        bad_wire(&s.apply(&wire(Seat::Hacker, HALL_LIGHT, D1), &all)),
+        vec![SignalValidationError::Loop {
+            device: HALL_LIGHT.into()
+        }]
+    );
+}
+
+#[test]
+fn there_is_no_wire_budget() {
+    let mut s = sim();
+    let all = Access::everyone(s.definition(), Via::Remote);
+    let chain = [
+        (HALL_CAM, D1),
+        (D1, D2),
+        (D2, "door-d3"),
+        ("door-d3", "door-d4"),
+        ("door-d4", "light-kitchen"),
+        ("light-kitchen", HALL_LIGHT),
+        (HALL_LIGHT, VACUUM),
+    ];
+    for (f, t) in chain {
+        let ev = s.apply(&wire(Seat::Infiltrator, f, t), &all);
+        assert!(denied(&ev).is_none(), "{f} -> {t}: {ev:?}");
+    }
+    assert_eq!(s.state().links.len(), chain.len());
+}
+
+#[test]
+fn the_buildings_own_wires_can_be_cut() {
+    let mut s = wired(&[(HALL_CAM, D1)]);
+    let all = Access::everyone(s.definition(), Via::Remote);
+    let ev = s.apply(&cut(Seat::Infiltrator, HALL_CAM, D1), &all);
+    assert!(matches!(ev.as_slice(), [SignalEvent::Cut { .. }]), "{ev:?}");
+    assert!(s.state().links.is_empty());
+    assert_eq!(
+        denied(&s.apply(&cut(Seat::Infiltrator, HALL_CAM, D1), &all)),
+        Some(&SignalDenyReason::NoSuchWire)
+    );
+}
+
+// --- access ----------------------------------------------------------------------
 
 #[test]
 fn a_seat_wires_only_what_it_can_touch_at_the_receiving_end() {
     let mut s = sim();
-    // The infiltrator is in the kitchen; the hacker has pivoted onto the bridge.
     let access = Access {
-        infiltrator: only(&["light-kitchen"]),
-        hacker: only(&[BRIDGE, INTERLOCK]),
+        infiltrator: only(&[D1], Via::Hand),
+        hacker: only(&[], Via::Remote),
     };
-    let to_d1 = |by| wire(by, BRIDGE, OutPort::Compromised, D1, InPort::Open);
-    for by in [Seat::Infiltrator, Seat::Hacker] {
-        assert_eq!(
-            denied(&s.apply(&to_d1(by), &access)),
-            Some(&SignalDenyReason::NoAccess { device: D1.into() })
-        );
-    }
-    // In the kitchen, the infiltrator can wire the kitchen lights by hand.
-    let kitchen = wire(
-        Seat::Infiltrator,
-        HALL_CAM,
-        OutPort::Tripped,
-        "light-kitchen",
-        InPort::Disable,
+    // The sending end need not be within reach.
+    assert!(denied(&s.apply(&wire(Seat::Infiltrator, HALL_CAM, D1), &access)).is_none());
+    assert_eq!(
+        denied(&s.apply(&wire(Seat::Infiltrator, OFFICE_CAM, D2), &access)),
+        Some(&SignalDenyReason::NoAccess { device: D2.into() })
     );
-    assert!(matches!(
-        s.apply(&kitchen, &access).as_slice(),
-        [SignalEvent::Wired { .. }]
-    ));
+    assert_eq!(
+        denied(&s.apply(&cut(Seat::Hacker, HALL_CAM, D1), &access)),
+        Some(&SignalDenyReason::NoAccess { device: D1.into() })
+    );
 }
 
 #[test]
-fn both_seats_can_wire_but_they_pay_differently() {
-    let mut s = sim();
-    let all = Access::everyone(s.definition());
-    let cost = |events: &[SignalEvent]| match events {
-        [SignalEvent::Wired { cost, .. }] => *cost,
-        other => panic!("expected a wire, got {other:?}"),
-    };
-    let by_hand = cost(&s.apply(
-        &wire(
-            Seat::Infiltrator,
-            BRIDGE,
-            OutPort::Compromised,
-            D1,
-            InPort::Open,
-        ),
-        &all,
-    ));
-    let remote = cost(&s.apply(
-        &wire(
-            Seat::Hacker,
-            BRIDGE,
-            OutPort::Compromised,
-            "door-d2",
-            InPort::Open,
-        ),
-        &all,
-    ));
-    assert_eq!(
-        by_hand,
-        WorkCost {
-            bandwidth: 0,
-            busy_ticks: 90
+fn both_seats_wire_alike_and_pay_by_means_not_seat() {
+    let tuning = SignalTuning::default();
+    for via in [Via::Hand, Via::Remote] {
+        for by in [Seat::Infiltrator, Seat::Hacker] {
+            let mut s = sim();
+            let reach = only(&[D1], via);
+            let access = Access {
+                infiltrator: reach.clone(),
+                hacker: reach,
+            };
+            let ev = s.apply(&wire(by, HALL_CAM, D1), &access);
+            assert_eq!(
+                ev,
+                vec![SignalEvent::Wired {
+                    link: LinkDef::new(HALL_CAM, D1),
+                    by,
+                    cost: tuning.cost(via),
+                }],
+                "{by:?} {via:?}"
+            );
         }
-    );
-    assert_eq!(
-        remote,
-        WorkCost {
-            bandwidth: 10,
-            busy_ticks: 0
-        }
-    );
-}
-
-#[test]
-fn only_the_hacker_wires_into_a_hacker_only_device() {
-    let mut s = sim();
-    let all = Access::everyone(s.definition());
-    let into_relay = |by| wire(by, BRIDGE, OutPort::Compromised, INTERLOCK, InPort::A);
-    assert_eq!(
-        denied(&s.apply(&into_relay(Seat::Infiltrator), &all)),
-        Some(&SignalDenyReason::HackerOnly {
-            device: INTERLOCK.into()
-        })
-    );
-    assert!(matches!(
-        s.apply(&into_relay(Seat::Hacker), &all).as_slice(),
-        [SignalEvent::Wired { .. }]
-    ));
-}
-
-#[test]
-fn only_the_hacker_can_reprogram_a_relay() {
-    let mut s = sim();
-    let all = Access::everyone(s.definition());
-    let re = |by| SignalCommand::Reprogram {
-        by,
-        relay: INTERLOCK.into(),
-        gate: Gate::And,
-    };
-    assert_eq!(
-        denied(&s.apply(&re(Seat::Infiltrator), &all)),
-        Some(&SignalDenyReason::Unskilled)
-    );
-    assert!(matches!(
-        s.apply(&re(Seat::Hacker), &all).as_slice(),
-        [SignalEvent::Reprogrammed {
-            gate: Gate::And,
-            ..
-        }]
-    ));
-    // Now Billy alone no longer locks the exit: AND needs the camera too.
-    let events = run(&mut s, &high(BILLY, OutPort::Tripped), 5);
-    assert!(!switched(&events, D4, Switch::Locked, true));
-
-    let not_relay = SignalCommand::Reprogram {
-        by: Seat::Hacker,
-        relay: D1.into(),
-        gate: Gate::Or,
-    };
-    assert_eq!(
-        denied(&s.apply(&not_relay, &all)),
-        Some(&SignalDenyReason::NotARelay { device: D1.into() })
-    );
-}
-
-#[test]
-fn hardwired_wires_cannot_be_cut_and_the_budget_is_shared() {
-    let mut s = sim();
-    let all = Access::everyone(s.definition());
-    let cut = SignalCommand::Cut {
-        by: Seat::Hacker,
-        ends: WireEnds::new(INTERLOCK, OutPort::Q, D4, InPort::Lock),
-    };
-    assert_eq!(
-        denied(&s.apply(&cut, &all)),
-        Some(&SignalDenyReason::Hardwired)
-    );
-
-    let w = |by, to: &str| wire(by, BRIDGE, OutPort::Compromised, to, InPort::Open);
-    s.apply(&w(Seat::Infiltrator, D1), &all);
-    s.apply(&w(Seat::Hacker, "door-d2"), &all);
-    s.apply(&w(Seat::Hacker, "door-d3"), &all);
-    assert_eq!(s.wires_laid(), 3);
-    assert_eq!(
-        denied(&s.apply(&w(Seat::Hacker, D4), &all)),
-        Some(&SignalDenyReason::BudgetFull { budget: 3 })
-    );
-    assert_eq!(
-        denied(&s.apply(&w(Seat::Infiltrator, D1), &all)),
-        Some(&SignalDenyReason::AlreadyWired)
-    );
-
-    // Cutting either seat's wire frees a slot for the other.
-    let cut_theirs = SignalCommand::Cut {
-        by: Seat::Infiltrator,
-        ends: WireEnds::new(BRIDGE, OutPort::Compromised, "door-d2", InPort::Open),
-    };
-    assert!(matches!(
-        s.apply(&cut_theirs, &all).as_slice(),
-        [SignalEvent::Cut { .. }]
-    ));
-    assert!(matches!(
-        s.apply(&w(Seat::Hacker, D4), &all).as_slice(),
-        [SignalEvent::Wired { .. }]
-    ));
-}
-
-#[test]
-fn an_inverted_wire_carries_the_negation() {
-    let mut s = sim();
-    let all = Access::everyone(s.definition());
-    let ends = WireEnds::new(BRIDGE, OutPort::Compromised, D1, InPort::Open);
-    s.apply(
-        &SignalCommand::Wire {
-            by: Seat::Hacker,
-            ends: ends.clone(),
-        },
-        &all,
-    );
-    assert!(matches!(
-        s.apply(&SignalCommand::Invert { by: Seat::Hacker, ends }, &all).as_slice(),
-        [SignalEvent::Inverted { link, .. }] if link.invert
-    ));
-    // Bridge not compromised, inverted wire: the door opens anyway.
-    let events = run(&mut s, &idle(), 2);
-    assert!(switched(&events, D1, Switch::Open, true));
-}
-
-#[test]
-fn a_wire_into_a_port_the_device_lacks_is_refused() {
-    let mut s = sim();
-    let all = Access::everyone(s.definition());
-    let events = s.apply(
-        &wire(
-            Seat::Hacker,
-            BRIDGE,
-            OutPort::Compromised,
-            BILLY,
-            InPort::Open,
-        ),
-        &all,
-    );
-    assert!(matches!(
-        denied(&events),
-        Some(SignalDenyReason::BadWire { .. })
-    ));
-}
-
-// --- relays --------------------------------------------------------------------
-
-/// A terminal into a relay into a light.
-fn relay_rig(gate: Gate) -> SignalSim {
-    let dev = |id: &str, kind| SignalDeviceDef {
-        id: id.into(),
-        kind,
-        label: id.into(),
-        node: None,
-        room: None,
-        gate: (kind == SignalKind::Relay).then_some(gate),
-        start_locked: false,
-        hacker_only: false,
-    };
-    let link = |from: &str, fp, to: &str, tp| LinkDef {
-        from: from.into(),
-        from_port: fp,
-        to: to.into(),
-        to_port: tp,
-        invert: false,
-        builtin: true,
-    };
-    SignalSim::new(SignalNetworkDef {
-        format: SIGNAL_FORMAT.into(),
-        network_id: "rig".into(),
-        name: "rig".into(),
-        devices: vec![
-            dev("T", SignalKind::Terminal),
-            dev("R", SignalKind::Relay),
-            dev("L", SignalKind::Light),
-        ],
-        links: vec![
-            link("T", OutPort::Compromised, "R", InPort::A),
-            link("R", OutPort::Q, "L", InPort::Toggle),
-        ],
-        budget: 0,
-        tuning: Default::default(),
-    })
-    .expect("rig validates")
-}
-
-#[test]
-fn every_gate_computes_its_truth_table() {
-    let table = |g: Gate| -> Vec<bool> {
-        [(false, false), (false, true), (true, false), (true, true)]
-            .iter()
-            .map(|&(a, b)| g.eval(a, b, false))
-            .collect()
-    };
-    assert_eq!(table(Gate::And), [false, false, false, true]);
-    assert_eq!(table(Gate::Or), [false, true, true, true]);
-    assert_eq!(table(Gate::Xor), [false, true, true, false]);
-    assert_eq!(table(Gate::Nand), [true, true, true, false]);
-    assert_eq!(table(Gate::Nor), [true, false, false, false]);
-}
-
-#[test]
-fn a_latch_flips_on_each_rising_edge_not_each_tick() {
-    let mut s = relay_rig(Gate::Latch);
-    let on = high("T", OutPort::Compromised);
-    let toggles = |events: &[SignalEvent]| {
-        events
-            .iter()
-            .filter(|e| matches!(e, SignalEvent::Switched { device, .. } if device.as_str() == "L"))
-            .count()
-    };
-    // Edge 1 (held 20 ticks): latch sets, Q rises once, the light toggles once.
-    assert_eq!(toggles(&run(&mut s, &on, 20)), 1);
-    assert_eq!(toggles(&run(&mut s, &idle(), 5)), 0);
-    // Edge 2: latch clears, Q falls — a falling edge does not toggle.
-    assert_eq!(toggles(&run(&mut s, &on, 20)), 0);
-    assert_eq!(toggles(&run(&mut s, &idle(), 5)), 0);
-    // Edge 3: Q rises again.
-    assert_eq!(toggles(&run(&mut s, &on, 20)), 1);
-}
-
-/// A readout that holds `ids` inert: no supply, damaged, warming up — the
-/// device cannot operate whatever its wires say.
-fn unpowered(ids: &[&str]) -> Readout {
-    let mut r = Readout::default();
-    for id in ids {
-        r.unpower(id);
     }
-    r
 }
 
 #[test]
-fn a_pulse_interrupted_by_an_outage_finishes_when_power_returns() {
-    // A momentary pulse opens a normally closed door. The supply dies halfway
-    // through it. The mechanism cannot move while it is dark — but the *order*
-    // it was given is still standing, so the door must end up closed once it
-    // has current again. Clearing the countdown and the saved state together
-    // would leave a pulse as an indefinitely open door.
-    let mut s = sim();
-    let all = Access::everyone(s.definition());
-    let pulse = s.definition().tuning.door_pulse_ticks;
-    s.apply(
-        &wire(
-            Seat::Hacker,
-            BRIDGE,
-            OutPort::Compromised,
-            D1,
-            InPort::Pulse,
-        ),
-        &all,
-    );
-    let held = high(BRIDGE, OutPort::Compromised);
-    run(&mut s, &held, 3);
-    assert!(s.device(D1).expect("door").open, "the pulse opened it");
-
-    // Dark for the rest of the pulse and well beyond it.
-    run(&mut s, &unpowered(&[D1]), pulse + 10);
-    // Still open: a mechanism with no current has not finished travelling.
-    assert!(s.device(D1).expect("door").open);
-
-    // Current returns with the input low; the interrupted pulse completes.
-    run(&mut s, &idle(), pulse + 5);
-    assert!(
-        !s.device(D1).expect("door").open,
-        "the pulse ran out and the door went back to closed"
-    );
-}
-
-#[test]
-fn a_relay_that_goes_dark_mid_edge_remembers_no_edge() {
-    // A relay computes `Q` from its cached edge bits, so a coil that dies on the
-    // tick it received an edge is holding a flag it never got to use — and
-    // `Q` would rise again, unprompted, the moment the coil had current.
-    //
-    // Two things must survive an outage: the *level* history (so a wire held
-    // high through the dark does not fire on restore) and the absence of any
-    // edge (because none was delivered). The state is asserted directly: the
-    // pulse a stale flag produces travels R.Q -> L.Toggle and is already tested
-    // for elsewhere.
-    let mut s = relay_rig(Gate::Or);
-    let on = high("T", OutPort::Compromised);
-    s.step(&on);
-    assert!(
-        s.device("R").expect("a relay").a,
-        "the edge landed while the coil was live"
-    );
-
-    let mut dark = on.clone();
-    dark.unpower("R");
-    run(&mut s, &dark, 3);
-
-    let relay = s.device("R").expect("a relay").clone();
-    assert!(
-        !relay.a,
-        "no edge was delivered while inert, so none is kept"
-    );
-    assert!(!relay.b);
-    assert_ne!(
-        relay.prev_in, 0,
-        "but the input level was, so restore is not an edge"
-    );
-}
-
-#[test]
-fn signals_cross_one_wire_per_tick() {
-    let mut s = relay_rig(Gate::Or);
-    let on = high("T", OutPort::Compromised);
-    // t0: the relay samples the terminal. t1: Q is high, the light toggles.
-    assert!(s.step(&on).is_empty());
-    assert_eq!(
-        s.step(&on),
-        vec![SignalEvent::Switched {
-            device: "L".into(),
-            what: Switch::Active,
-            on: false
-        }]
-    );
+fn by_hand_costs_time_and_remotely_costs_bandwidth() {
+    let t = SignalTuning::default();
+    assert!(t.by_hand.busy_ticks > 0 && t.by_hand.bandwidth == 0);
+    assert!(t.remote.bandwidth > 0 && t.remote.busy_ticks == 0);
 }
 
 // --- determinism -------------------------------------------------------------------
 
 /// A scripted run: commands at fixed ticks, the world changing underneath.
 fn scripted(s: &mut SignalSim, from: u32, to: u32) -> Vec<SignalEvent> {
-    let all = Access::everyone(s.definition());
+    let all = Access::everyone(s.definition(), Via::Remote);
     let mut out = Vec::new();
     for t in from..to {
         match t {
-            5 => out.extend(s.apply(
-                &wire(
-                    Seat::Hacker,
-                    BRIDGE,
-                    OutPort::Compromised,
-                    D1,
-                    InPort::Pulse,
-                ),
-                &all,
-            )),
-            9 => out.extend(s.apply(
-                &wire(
-                    Seat::Infiltrator,
-                    HALL_CAM,
-                    OutPort::Tripped,
-                    "light-hall",
-                    InPort::Toggle,
-                ),
-                &all,
-            )),
-            30 => out.extend(s.apply(
-                &SignalCommand::Reprogram {
-                    by: Seat::Hacker,
-                    relay: INTERLOCK.into(),
-                    gate: Gate::Latch,
-                },
-                &all,
-            )),
+            5 => out.extend(s.apply(&wire(Seat::Hacker, HALL_CAM, D1), &all)),
+            9 => out.extend(s.apply(&wire(Seat::Infiltrator, D1, VACUUM), &all)),
+            30 => out.extend(s.apply(&cut(Seat::Hacker, D1, VACUUM), &all)),
+            31 => out.extend(s.apply(&wire(Seat::Hacker, D1, HALL_LIGHT), &all)),
             _ => {}
         }
         let mut r = Readout::default();
-        if (10..300).contains(&t) {
-            r.set(BRIDGE, OutPort::Compromised);
-        }
         if (20..60).contains(&t) || (80..90).contains(&t) {
-            r.set(HALL_CAM, OutPort::Tripped);
+            r.set(HALL_CAM);
         }
-        if (40..70).contains(&t) {
-            r.set(BILLY, OutPort::Tripped);
+        if (22..62).contains(&t) {
+            r.set(D1);
         }
         out.extend(s.step(&r));
     }
@@ -716,7 +586,7 @@ fn scripted(s: &mut SignalSim, from: u32, to: u32) -> Vec<SignalEvent> {
 fn a_run_is_a_pure_function_of_its_commands() {
     let a = scripted(&mut sim(), 0, 300);
     let b = scripted(&mut sim(), 0, 300);
-    assert!(a.len() > 5);
+    assert!(a.len() > 5, "{a:?}");
     assert_eq!(a, b);
 }
 
@@ -740,6 +610,38 @@ fn a_restored_snapshot_continues_identically() {
 #[test]
 fn a_snapshot_with_the_wrong_format_is_refused() {
     let mut snap = sim().snapshot();
-    snap.format = "idaptik-signal-snapshot/0".into();
+    snap.format = "idaptik-signal-snapshot/1".into();
     assert!(SignalSim::restore(snap).is_err());
+}
+
+// --- inert devices (ADR-0016) ------------------------------------------------
+
+/// `on` with `ids` held inert: no supply, damaged or warming up.
+fn unpowered(on_ids: &[&str], ids: &[&str]) -> Readout {
+    let mut r = on(on_ids);
+    for id in ids {
+        r.unpower(id);
+    }
+    r
+}
+
+#[test]
+fn an_inert_device_emits_nothing_and_ignores_its_input() {
+    let mut s = wired(&[(HALL_CAM, D1), (OFFICE_CAM, HALL_LIGHT)]);
+    run(&mut s, &unpowered(&[HALL_CAM], &[HALL_CAM]), 3);
+    assert!(!input(&s, D1), "a blind camera does not trip");
+    let ev = run(&mut s, &unpowered(&[OFFICE_CAM], &[HALL_LIGHT]), 3);
+    assert!(lit(&s, HALL_LIGHT), "a dead light is not switched");
+    assert!(
+        !ev.iter().any(|e| matches!(e, SignalEvent::Switched { .. })),
+        "{ev:?}"
+    );
+}
+
+#[test]
+fn a_signal_held_through_an_outage_does_not_fire_on_restore() {
+    let mut s = wired(&[(HALL_CAM, HALL_LIGHT)]);
+    run(&mut s, &unpowered(&[HALL_CAM], &[HALL_LIGHT]), 5);
+    run(&mut s, &on(&[HALL_CAM]), 5);
+    assert!(lit(&s, HALL_LIGHT), "no edge was delivered while inert");
 }

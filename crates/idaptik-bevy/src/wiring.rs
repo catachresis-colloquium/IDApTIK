@@ -4,31 +4,33 @@
 //! Wiring is screen work. It is drawn on the schematic of a console that can
 //! show it (`C` while a screen is on), never floating over the infiltrator's
 //! world — art rule 5. The mouse wires as the seat whose screen it is over
-//! (`B` chooses which seats are on screen). Both can wire, from
-//! different places at different prices: the infiltrator from a console they
-//! sit at, slowly and for free; the hacker from the van deck, anything
-//! reachable from the host they act from, instantly, for bandwidth, and alone
-//! can re-program relays and wire into hacker-only devices.
+//! (`B` chooses which seats are on screen). Both seats wire alike: what they
+//! can touch depends on where they act from, not on who they are.
 //!
-//! Drag from an output port (right of a device) to an input port (left of a
-//! device) to lay a wire. Right-click a wire to cut it; Ctrl+right-click to
-//! invert it. Click a relay to cycle its gate. Every gesture becomes a
-//! `Command::Signal` in the same queue the keyboard fills; nothing here
-//! decides anything.
+//! Every device has one output (right of it) and at most one input (left of
+//! it). Drag from an output to an input to lay a wire; dropping onto a taken
+//! input, or dragging from a taken output, replaces the wire that was there.
+//! Right-click a wire to cut it — the building's own wires too. Every gesture
+//! becomes a `Command::Signal` in the same queue the keyboard fills; nothing
+//! here decides anything.
 //!
-//! Colour follows the storyboard's seat law: everything wireable is phosphor;
-//! the installer's hardwired runs are grey; a wire carrying a high signal is
-//! drawn bright. Devices the active seat cannot touch are dimmed. A locked
-//! door is marked red and a room whose lights a wire has killed is shaded
-//! whether or not the overlay is open — those are facts about the world, not
+//! Colour follows the storyboard's seat law: everything is drawn in the seat's
+//! colour, and a wire carrying a signal is drawn bright. The building's own
+//! wires — the floor's installed wiring — are grey, so it is plain what was
+//! there before anyone touched it. Devices the seat cannot touch are dimmed,
+//! and a hidden device (no panel on the floor) wears a faint second frame.
+//! Hover a device for what it does. A room whose wired lights are off is shaded
+//! whether or not the overlay is open — that is a fact about the world, not
 //! about the wiring.
 
 use bevy::prelude::*;
 use idaptik_core::scenario::GhostLobbySim;
 use idaptik_core::scenario::command::Command;
-use idaptik_core::scenario::floor_graph::{camera_node_id, door_node_id, light_node_id};
+use idaptik_core::scenario::floor_graph::{
+    camera_node_id, door_node_id, lift_node_id, light_node_id,
+};
+use idaptik_core::scenario::signal::SignalKind;
 use idaptik_core::scenario::signal::sim::{Access, Seat, SignalIndex, SignalOp};
-use idaptik_core::scenario::signal::{Gate, InPort, OutPort, SignalKind};
 
 use crate::driver::{CommandQueue, SimState};
 use crate::scene::{CEILING_Y, GhostLobbySceneMarker, SceneMap};
@@ -36,7 +38,9 @@ use crate::screen::{Place, Screen, ScreenMap};
 
 use crate::palette::{PHOSPHOR, SIGNAL};
 
-const HARDWIRED: Color = Color::srgba(0.55, 0.57, 0.62, 0.7);
+/// The building's own wiring, idle and carrying a signal.
+const BUILDING_WIRE: Color = Color::srgba(0.55, 0.57, 0.62, 0.7);
+const BUILDING_WIRE_HIGH: Color = Color::srgb(0.85, 0.86, 0.9);
 
 /// The seat law: the hacker wires in phosphor, the infiltrator in signal yellow.
 fn seat_tone(seat: Seat) -> Color {
@@ -51,8 +55,6 @@ pub const PORT_R: f32 = 5.0;
 pub const PORT_HIT: f32 = 10.0;
 /// How close a right-click must land to a wire to hit it.
 pub const WIRE_HIT: f32 = 7.0;
-/// Vertical spacing of a device's stacked ports.
-const PORT_GAP: f32 = 14.0;
 /// Horizontal offset of a device's ports from its anchor.
 const PORT_SIDE: f32 = 16.0;
 
@@ -62,8 +64,8 @@ const PORT_SIDE: f32 = 16.0;
 pub struct Wiring {
     pub shown: bool,
     pub seat: Seat,
-    /// The output port a drag started from, and on whose screen.
-    pub drag: Option<(usize, OutPort, Seat)>,
+    /// The device whose output a drag started from, and on whose screen.
+    pub drag: Option<(usize, Seat)>,
 }
 
 impl Default for Wiring {
@@ -81,16 +83,16 @@ impl Default for Wiring {
 pub struct DeviceLayout {
     pub index: usize,
     pub anchor: Vec2,
-    pub outs: Vec<(OutPort, Vec2)>,
-    pub ins: Vec<(InPort, Vec2)>,
+    /// Its output port.
+    pub out: Vec2,
+    /// Its input port, if the kind has one.
+    pub input: Option<Vec2>,
 }
 
 /// Where device `i` stands, in canvas coordinates (x right, y down). Fixtures
 /// sit on the same rows the screen draws them on (see
 /// [`crate::screen::device_row`]), so the ports wrap the screen's own device
-/// squares. Everything without a fixture — the bridge terminal, its relay,
-/// and Billy, who is a signal source but never a picture — sits in a plant
-/// strip above the floor plan.
+/// squares; a sensor sits on its row over the middle of the room it watches.
 fn canvas_anchor(sim: &GhostLobbySim, i: usize) -> Option<(f64, f64)> {
     use crate::screen::device_row;
     use idaptik_core::scenario::console::ScreenKind;
@@ -119,32 +121,42 @@ fn canvas_anchor(sim: &GhostLobbySim, i: usize) -> Option<(f64, f64)> {
             .find(|r| Some(light_node_id(r.id.as_str()).as_str()) == node)
             .map(|r| (r.x + r.w * 0.5, row(ScreenKind::Light))),
         SignalKind::Vacuum => Some((s.vacuum.x, row(ScreenKind::Vacuum))),
-        SignalKind::Terminal | SignalKind::Relay | SignalKind::Guard | SignalKind::Sensor => {
-            // The plant strip: left to right in definition order.
-            let k = net.devices[..i]
-                .iter()
-                .filter(|o| {
-                    matches!(
-                        o.kind,
-                        SignalKind::Terminal
-                            | SignalKind::Relay
-                            | SignalKind::Guard
-                            | SignalKind::Sensor
-                    )
-                })
-                .count();
-            Some((140.0 + k as f64 * 220.0, CEILING_Y - 70.0))
-        }
+        SignalKind::Lift => def
+            .lifts
+            .iter()
+            .find(|l| Some(lift_node_id(&l.id).as_str()) == node)
+            .and_then(|l| l.stops.first())
+            .map(|stop| (stop.x, row(ScreenKind::Lift))),
+        SignalKind::Sensor => def
+            .rooms
+            .iter()
+            .find(|r| d.room.as_deref() == Some(r.id.as_str()))
+            .map(|r| (r.x + r.w * 0.5, row(ScreenKind::Sensor))),
     }
 }
 
-/// Whether the screen already labels device `i` itself (fixtures do; the
-/// plant strip does not).
-fn screen_labels(kind: SignalKind) -> bool {
-    matches!(
-        kind,
-        SignalKind::Door | SignalKind::Camera | SignalKind::Light | SignalKind::Vacuum
-    )
+/// Whether the screen already labels device `i` itself (it labels every kind
+/// it lists).
+fn screen_labels(_kind: SignalKind) -> bool {
+    true
+}
+
+/// Whether `link` is part of the floor's installed wiring.
+pub fn is_building_wire(
+    net: &idaptik_core::scenario::signal::SignalNetworkDef,
+    link: &idaptik_core::scenario::signal::LinkDef,
+) -> bool {
+    net.links.contains(link)
+}
+
+/// The device whose marker is nearest `at`, within reach of a hover.
+pub fn device_near(layouts: &[DeviceLayout], at: Vec2) -> Option<usize> {
+    layouts
+        .iter()
+        .map(|l| (l.index, l.anchor.distance(at)))
+        .filter(|(_, d)| *d <= PORT_HIT * 1.5)
+        .min_by(|a, b| a.1.total_cmp(&b.1))
+        .map(|(i, _)| i)
 }
 
 /// Every signal device's on-screen layout, in definition order.
@@ -158,57 +170,39 @@ pub fn layout(sim: &GhostLobbySim, map: &impl Place) -> Vec<DeviceLayout> {
         .filter_map(|(i, d)| {
             let (x, y) = canvas_anchor(sim, i)?;
             let anchor = map.place(x, y);
-            let stack =
-                |n: usize, k: usize| (n as f32 - 1.0) * PORT_GAP * 0.5 - k as f32 * PORT_GAP;
-            let outs = d.kind.outputs();
-            let ins = d.kind.inputs();
             Some(DeviceLayout {
                 index: i,
                 anchor,
-                outs: outs
-                    .iter()
-                    .enumerate()
-                    .map(|(k, p)| (*p, anchor + Vec2::new(PORT_SIDE, stack(outs.len(), k))))
-                    .collect(),
-                ins: ins
-                    .iter()
-                    .enumerate()
-                    .map(|(k, p)| (*p, anchor + Vec2::new(-PORT_SIDE, stack(ins.len(), k))))
-                    .collect(),
+                out: anchor + Vec2::new(PORT_SIDE, 0.0),
+                input: d.kind.input().map(|_| anchor + Vec2::new(-PORT_SIDE, 0.0)),
             })
         })
         .collect()
 }
 
-/// The output port nearest `at`, within [`PORT_HIT`].
-pub fn out_port_at(layouts: &[DeviceLayout], at: Vec2) -> Option<(usize, OutPort)> {
-    layouts
-        .iter()
-        .flat_map(|l| l.outs.iter().map(move |(p, pos)| (l.index, *p, *pos)))
-        .filter(|(_, _, pos)| pos.distance(at) <= PORT_HIT)
-        .min_by(|a, b| a.2.distance(at).total_cmp(&b.2.distance(at)))
-        .map(|(i, p, _)| (i, p))
+/// The device whose output port is nearest `at`, within [`PORT_HIT`].
+pub fn out_port_at(layouts: &[DeviceLayout], at: Vec2) -> Option<usize> {
+    nearest(layouts.iter().map(|l| (l.index, l.out)), at)
 }
 
-/// The input port nearest `at`, within [`PORT_HIT`].
-pub fn in_port_at(layouts: &[DeviceLayout], at: Vec2) -> Option<(usize, InPort)> {
-    layouts
-        .iter()
-        .flat_map(|l| l.ins.iter().map(move |(p, pos)| (l.index, *p, *pos)))
-        .filter(|(_, _, pos)| pos.distance(at) <= PORT_HIT)
-        .min_by(|a, b| a.2.distance(at).total_cmp(&b.2.distance(at)))
-        .map(|(i, p, _)| (i, p))
+/// The device whose input port is nearest `at`, within [`PORT_HIT`].
+pub fn in_port_at(layouts: &[DeviceLayout], at: Vec2) -> Option<usize> {
+    nearest(layouts.iter().filter_map(|l| Some((l.index, l.input?))), at)
 }
 
-/// The position of one port, if the device is laid out.
-fn out_pos(layouts: &[DeviceLayout], i: usize, p: OutPort) -> Option<Vec2> {
-    let l = layouts.iter().find(|l| l.index == i)?;
-    l.outs.iter().find(|(q, _)| *q == p).map(|(_, pos)| *pos)
+fn nearest(ports: impl Iterator<Item = (usize, Vec2)>, at: Vec2) -> Option<usize> {
+    ports
+        .filter(|(_, pos)| pos.distance(at) <= PORT_HIT)
+        .min_by(|a, b| a.1.distance(at).total_cmp(&b.1.distance(at)))
+        .map(|(i, _)| i)
 }
 
-fn in_pos(layouts: &[DeviceLayout], i: usize, p: InPort) -> Option<Vec2> {
-    let l = layouts.iter().find(|l| l.index == i)?;
-    l.ins.iter().find(|(q, _)| *q == p).map(|(_, pos)| *pos)
+/// The two ends of the wire from device `from` to device `to`, if both are
+/// laid out.
+fn wire_ends(layouts: &[DeviceLayout], from: usize, to: usize) -> Option<(Vec2, Vec2)> {
+    let a = layouts.iter().find(|l| l.index == from)?.out;
+    let b = layouts.iter().find(|l| l.index == to)?.input?;
+    Some((a, b))
 }
 
 /// Distance from `p` to the segment `a`–`b`.
@@ -230,8 +224,7 @@ pub fn wire_at(sim: &GhostLobbySim, layouts: &[DeviceLayout], at: Vec2) -> Optio
         .iter()
         .enumerate()
         .filter_map(|(k, l)| {
-            let a = out_pos(layouts, net.index_of(&l.from)?, l.from_port)?;
-            let b = in_pos(layouts, net.index_of(&l.to)?, l.to_port)?;
+            let (a, b) = wire_ends(layouts, net.index_of(&l.from)?, net.index_of(&l.to)?)?;
             Some((k, segment_distance(at, a, b)))
         })
         .filter(|(_, d)| *d <= WIRE_HIT)
@@ -327,7 +320,6 @@ type HudText<'w, 's> = Query<
 /// Mouse gestures → `Command::Signal`.
 pub fn wiring_mouse(
     buttons: Res<ButtonInput<MouseButton>>,
-    keys: Res<ButtonInput<KeyCode>>,
     cursor: Cursor,
     sim: Res<SimState>,
     screen: Res<Screen>,
@@ -339,99 +331,68 @@ pub fn wiring_mouse(
         return;
     }
     let def = sim.sim.definition();
-    let Some(net) = def.signal.as_ref() else {
+    let (Some(net), Some(st)) = (def.signal.as_ref(), sim.sim.state().signal.as_ref()) else {
         return;
     };
     let Some((by, at)) = cursor.on_screen(&wiring_seats(&sim, &screen)) else {
         return;
     };
-    let layouts = layout(
-        &sim.sim,
-        &ScreenMap::new(def.world.width, def.world.floor, by),
-    );
+    let layouts = layout(&sim.sim, &ScreenMap::of(def, by));
     let ix = |i: usize| SignalIndex(i as u16);
+    let cut = |l: &idaptik_core::scenario::signal::LinkDef| {
+        let (from, to) = (net.index_of(&l.from)?, net.index_of(&l.to)?);
+        Some(Command::Signal {
+            op: SignalOp::Cut {
+                by,
+                from: ix(from),
+                to: ix(to),
+            },
+        })
+    };
 
-    if buttons.just_pressed(MouseButton::Left) {
-        if let Some((i, p)) = out_port_at(&layouts, at) {
-            wiring.drag = Some((i, p, by));
-        } else if let Some(relay) = layouts.iter().find(|l| {
-            net.devices[l.index].kind == SignalKind::Relay
-                && l.anchor.distance(at) <= PORT_HIT * 1.5
-        }) {
-            let current = sim
-                .sim
-                .state()
-                .signal
-                .as_ref()
-                .and_then(|st| st.devices.get(relay.index))
-                .and_then(|d| d.gate)
-                .unwrap_or(Gate::And);
-            queue.push(Command::Signal {
-                op: SignalOp::Reprogram {
-                    by,
-                    relay: ix(relay.index),
-                    gate: next_gate(current),
-                },
-            });
-        }
+    if buttons.just_pressed(MouseButton::Left)
+        && let Some(i) = out_port_at(&layouts, at)
+    {
+        wiring.drag = Some((i, by));
     }
     if buttons.just_released(MouseButton::Left)
-        && let Some((from, from_port, on)) = wiring.drag.take()
+        && let Some((from, on)) = wiring.drag.take()
         && on == by
-        && let Some((to, to_port)) = in_port_at(&layouts, at)
+        && let Some(to) = in_port_at(&layouts, at)
     {
+        let (from_id, to_id) = (&net.devices[from].id, &net.devices[to].id);
+        // Already wired just so: nothing to do.
+        if st
+            .links
+            .iter()
+            .any(|l| &l.from == from_id && &l.to == to_id)
+        {
+            return;
+        }
+        // One wire out of each output and into each input: the new wire
+        // replaces whatever held either end.
+        for l in st
+            .links
+            .iter()
+            .filter(|l| &l.from == from_id || &l.to == to_id)
+        {
+            if let Some(cmd) = cut(l) {
+                queue.push(cmd);
+            }
+        }
         queue.push(Command::Signal {
             op: SignalOp::Wire {
                 by,
                 from: ix(from),
-                from_port,
                 to: ix(to),
-                to_port,
             },
         });
     }
     if buttons.just_pressed(MouseButton::Right)
         && let Some(k) = wire_at(&sim.sim, &layouts, at)
-        && let Some(link) = sim
-            .sim
-            .state()
-            .signal
-            .as_ref()
-            .and_then(|st| st.links.get(k))
-        && let (Some(from), Some(to)) = (net.index_of(&link.from), net.index_of(&link.to))
+        && let Some(cmd) = st.links.get(k).and_then(cut)
     {
-        let ctrl = keys.pressed(KeyCode::ControlLeft) || keys.pressed(KeyCode::ControlRight);
-        let (from, from_port, to, to_port) = (ix(from), link.from_port, ix(to), link.to_port);
-        let op = if ctrl {
-            SignalOp::Invert {
-                by,
-                from,
-                from_port,
-                to,
-                to_port,
-            }
-        } else {
-            SignalOp::Cut {
-                by,
-                from,
-                from_port,
-                to,
-                to_port,
-            }
-        };
-        queue.push(Command::Signal { op });
-    }
-}
-
-/// The gate a relay click moves to.
-pub fn next_gate(g: Gate) -> Gate {
-    match g {
-        Gate::And => Gate::Or,
-        Gate::Or => Gate::Xor,
-        Gate::Xor => Gate::Nand,
-        Gate::Nand => Gate::Nor,
-        Gate::Nor => Gate::Latch,
-        Gate::Latch => Gate::And,
+        queue.push(cmd);
     }
 }
 
@@ -452,7 +413,7 @@ pub struct WiringHud;
 /// Spawn the per-device labels, the room shades and the HUD line.
 pub fn setup_wiring(mut commands: Commands, sim: Res<SimState>) {
     let def = sim.sim.definition();
-    let map = SceneMap::new(def.world.width, def.world.floor, def.floor_id);
+    let map = SceneMap::of(def);
     let room_h = def.world.floor - CEILING_Y;
     for room in &def.rooms {
         commands.spawn((
@@ -462,10 +423,7 @@ pub fn setup_wiring(mut commands: Commands, sim: Res<SimState>) {
                 Color::srgba(0.0, 0.0, 0.02, 0.62),
                 Vec2::new(room.w as f32 - 6.0, room_h as f32),
             ),
-            Transform::from_translation(
-                map.box_center(room.x, CEILING_Y, room.w, room_h)
-                    .extend(1.2),
-            ),
+            Transform::from_translation(map.box_at(room.x, CEILING_Y, room.w, room_h).extend(1.2)),
             Visibility::Hidden,
         ));
     }
@@ -512,6 +470,7 @@ pub fn sync_wiring(
     )>,
     mut shades: Query<(&DarkShade, &mut Visibility), Without<WiringLabel>>,
     mut hud: HudText,
+    cursor: Cursor,
 ) {
     let sim_ref = &sim.sim;
     for (shade, mut vis) in &mut shades {
@@ -532,10 +491,7 @@ pub fn sync_wiring(
     } else {
         can.first().copied().unwrap_or(wiring.seat)
     };
-    let layouts = layout(
-        sim_ref,
-        &ScreenMap::new(def.world.width, def.world.floor, on),
-    );
+    let layouts = layout(sim_ref, &ScreenMap::of(def, on));
     let access = sim_ref.signal_access();
     let st = sim_ref.state().signal.as_ref();
     for (label, mut transform, mut vis, mut text, mut color) in &mut labels {
@@ -550,12 +506,7 @@ pub fn sync_wiring(
         };
         transform.translation = (l.anchor + Vec2::new(0.0, 22.0)).extend(9.0);
         let d = &net.devices[label.0];
-        let gate = st
-            .and_then(|st| st.devices.get(label.0))
-            .and_then(|s| s.gate)
-            .map(|g| format!(" [{g:?}]"))
-            .unwrap_or_default();
-        text.0 = format!("{}{gate}", d.id);
+        text.0 = d.id.as_str().to_owned();
         let tone = seat_tone(on);
         color.0 = if seat_can(&access, on, &d.id) {
             tone
@@ -565,22 +516,35 @@ pub fn sync_wiring(
     }
     if let Ok((mut text, mut color)) = hud.single_mut() {
         let s = sim_ref.state();
-        let laid = st.map(|st| st.wires_laid()).unwrap_or(0);
+        let laid = st.map(|st| st.links.len()).unwrap_or(0);
         let (seat, badge) = match wiring.seat {
             Seat::Hacker => ("HACKER", PHOSPHOR),
             Seat::Infiltrator => ("INFILTRATOR", SIGNAL),
         };
         color.0 = badge;
         text.0 = if wiring.shown {
+            // The device under the cursor, in one line, and its wires.
+            let hovered = cursor
+                .on_screen(&can)
+                .and_then(|(over, at)| {
+                    let layouts = layout(sim_ref, &ScreenMap::of(def, over));
+                    device_near(&layouts, at)
+                })
+                .map(|i| describe(net, st, i))
+                .unwrap_or_default();
             format!(
-                "WIRING as {seat}   wires {laid}/{}   bandwidth {:.0}{}\n\
-                 drag output -> input to wire / right-click cut / ctrl+right-click invert / click relay to re-program / C close",
-                net.budget,
+                "WIRING as {seat}   wires {laid}   bandwidth {:.0}{}\n\
+                 drag output -> input to wire (replaces what was there) / right-click cut / C close{}",
                 s.bandwidth,
                 if s.signal_busy > 0.0 {
                     format!("   hands busy {:.1}s", s.signal_busy)
                 } else {
                     String::new()
+                },
+                if hovered.is_empty() {
+                    String::new()
+                } else {
+                    format!("\n{hovered}")
                 }
             )
         } else {
@@ -601,6 +565,35 @@ pub fn sync_wiring(
             }
         };
     }
+}
+
+/// The hover line for device `i`: what it is, whether it has a panel, and
+/// what its one wire in and one wire out are.
+pub fn describe(
+    net: &idaptik_core::scenario::signal::SignalNetworkDef,
+    st: Option<&idaptik_core::scenario::signal::sim::SignalState>,
+    i: usize,
+) -> String {
+    let d = &net.devices[i];
+    let links = st.map(|st| st.links.as_slice()).unwrap_or(&[]);
+    let whose = |l: &idaptik_core::scenario::signal::LinkDef| {
+        if is_building_wire(net, l) {
+            "building"
+        } else {
+            "laid"
+        }
+    };
+    let mut line = format!("{}: {}", d.id, d.kind.summary());
+    if d.hidden {
+        line.push_str(" Hidden: network only.");
+    }
+    if let Some(l) = links.iter().find(|l| l.to == d.id) {
+        line.push_str(&format!(" In from {} ({}).", l.from, whose(l)));
+    }
+    if let Some(l) = links.iter().find(|l| l.from == d.id) {
+        line.push_str(&format!(" Out to {} ({}).", l.to, whose(l)));
+    }
+    line
 }
 
 /// Gizmo pass on the screen: device markers, ports, wires, the drag line.
@@ -628,10 +621,7 @@ pub fn draw_wiring(
     let outs = st.outputs(net, &sim_ref.signal_readout());
     let can = wiring_seats(&sim, &screen);
     for &on in &can {
-        let layouts = layout(
-            sim_ref,
-            &ScreenMap::new(def.world.width, def.world.floor, on),
-        );
+        let layouts = layout(sim_ref, &ScreenMap::of(def, on));
 
         for l in &layouts {
             let d = &net.devices[l.index];
@@ -643,17 +633,15 @@ pub fn draw_wiring(
                 seat.with_alpha(0.22)
             };
             gizmos.rect_2d(l.anchor, Vec2::splat(12.0), tone);
-            for (p, pos) in &l.outs {
-                let high = outs
-                    .get(l.index)
-                    .is_some_and(|b| b & (1 << (*p as u8)) != 0);
-                gizmos.circle_2d(*pos, PORT_R, tone);
-                if high {
-                    gizmos.circle_2d(*pos, PORT_R * 0.5, seat);
-                }
+            if d.hidden {
+                gizmos.rect_2d(l.anchor, Vec2::splat(18.0), tone.with_alpha(0.35));
             }
-            for (_, pos) in &l.ins {
-                gizmos.rect_2d(*pos, Vec2::splat(PORT_R * 1.6), tone);
+            gizmos.circle_2d(l.out, PORT_R, tone);
+            if outs.get(l.index).copied().unwrap_or(false) {
+                gizmos.circle_2d(l.out, PORT_R * 0.5, seat);
+            }
+            if let Some(pos) = l.input {
+                gizmos.rect_2d(pos, Vec2::splat(PORT_R * 1.6), tone);
             }
         }
 
@@ -661,19 +649,13 @@ pub fn draw_wiring(
             let (Some(fi), Some(ti)) = (net.index_of(&link.from), net.index_of(&link.to)) else {
                 continue;
             };
-            let (Some(a), Some(b)) = (
-                out_pos(&layouts, fi, link.from_port),
-                in_pos(&layouts, ti, link.to_port),
-            ) else {
+            let Some((a, b)) = wire_ends(&layouts, fi, ti) else {
                 continue;
             };
-            let high = outs
-                .get(fi)
-                .is_some_and(|bits| bits & (1 << (link.from_port as u8)) != 0)
-                != link.invert;
-            let color = match (link.builtin, high) {
-                (true, false) => HARDWIRED,
-                (true, true) => Color::srgb(0.85, 0.86, 0.9),
+            let high = outs.get(fi).copied().unwrap_or(false);
+            let color = match (is_building_wire(net, link), high) {
+                (true, false) => BUILDING_WIRE,
+                (true, true) => BUILDING_WIRE_HIGH,
                 (false, false) => Color::srgba(0.50, 0.88, 0.69, 0.55),
                 (false, true) => PHOSPHOR,
             };
@@ -681,14 +663,11 @@ pub fn draw_wiring(
             if high {
                 gizmos.line_2d(a + Vec2::Y, b + Vec2::Y, color);
             }
-            if link.invert {
-                gizmos.circle_2d(b + (a - b).normalize_or_zero() * 9.0, 3.0, color);
-            }
         }
 
-        if let Some((i, p, by)) = wiring.drag
+        if let Some((i, by)) = wiring.drag
             && by == on
-            && let Some(a) = out_pos(&layouts, i, p)
+            && let Some(a) = layouts.iter().find(|l| l.index == i).map(|l| l.out)
             && let Some((over, cursor)) = cursor.on_screen(&can)
             && over == on
         {
@@ -709,21 +688,18 @@ mod tests {
 
     fn map(sim: &GhostLobbySim) -> SceneMap {
         let def = sim.definition();
-        SceneMap::new(def.world.width, def.world.floor, def.floor_id)
+        SceneMap::of(def)
     }
 
     #[test]
-    fn every_device_is_laid_out_with_every_port() {
+    fn every_device_is_laid_out_with_its_ports() {
         let sim = sim();
         let layouts = layout(&sim, &map(&sim));
         let net = sim.definition().signal.as_ref().expect("wired");
-        // Billy is a signal source in the plant strip, never a picture, so
-        // every device is laid out from the start.
         assert_eq!(layouts.len(), net.devices.len());
         for l in &layouts {
             let kind = net.devices[l.index].kind;
-            assert_eq!(l.outs.len(), kind.outputs().len());
-            assert_eq!(l.ins.len(), kind.inputs().len());
+            assert_eq!(l.input.is_some(), kind.input().is_some(), "{kind:?}");
         }
     }
 
@@ -732,43 +708,72 @@ mod tests {
         let sim = sim();
         let layouts = layout(&sim, &map(&sim));
         for l in &layouts {
-            for (p, pos) in &l.outs {
-                assert_eq!(out_port_at(&layouts, *pos), Some((l.index, *p)));
-            }
-            for (p, pos) in &l.ins {
-                assert_eq!(in_port_at(&layouts, *pos), Some((l.index, *p)));
+            assert_eq!(out_port_at(&layouts, l.out), Some(l.index));
+            if let Some(pos) = l.input {
+                assert_eq!(in_port_at(&layouts, pos), Some(l.index));
             }
         }
     }
 
     #[test]
-    fn the_hardwired_interlock_is_hit_by_a_click_on_its_midpoint() {
-        let sim = sim();
+    fn a_wire_is_hit_by_a_click_on_its_midpoint() {
+        let mut def = ghost_lobby_wired();
+        if let Some(net) = def.signal.as_mut() {
+            net.links = vec![idaptik_core::scenario::signal::LinkDef::new(
+                "cam-1", "door-d4",
+            )];
+        }
+        let sim = GhostLobbySim::new(def, RunConfig::standard(), 7).expect("valid");
         let layouts = layout(&sim, &map(&sim));
         let net = sim.definition().signal.as_ref().expect("wired");
-        let st = sim.state().signal.as_ref().expect("state");
-        let link = &st.links[2];
-        let a = out_pos(
+        let (a, b) = wire_ends(
             &layouts,
-            net.index_of(&link.from).expect("from"),
-            link.from_port,
+            net.index_of(&"cam-1".into()).expect("from"),
+            net.index_of(&"door-d4".into()).expect("to"),
         )
-        .expect("out");
-        let b = in_pos(&layouts, net.index_of(&link.to).expect("to"), link.to_port).expect("in");
-        assert_eq!(wire_at(&sim, &layouts, (a + b) * 0.5), Some(2));
+        .expect("laid out");
+        assert_eq!(wire_at(&sim, &layouts, (a + b) * 0.5), Some(0));
     }
 
     #[test]
-    fn gates_cycle_through_all_six() {
-        let mut g = Gate::And;
-        let mut seen = Vec::new();
-        for _ in 0..6 {
-            seen.push(g);
-            g = next_gate(g);
-        }
-        assert_eq!(g, Gate::And);
-        seen.sort_by_key(|g| format!("{g:?}"));
-        seen.dedup();
-        assert_eq!(seen.len(), 6);
+    fn the_buildings_own_wires_are_told_apart_and_described() {
+        let sim = GhostLobbySim::new(
+            idaptik_core::scenario::rooftop::ghost_lobby_rooftop(),
+            RunConfig::standard(),
+            7,
+        )
+        .expect("valid");
+        let net = sim.definition().signal.as_ref().expect("wired");
+        let st = sim.state().signal.as_ref();
+        let building = idaptik_core::scenario::signal::LinkDef::new("sensor-exit", "door-d4");
+        assert!(is_building_wire(net, &building));
+        assert!(!is_building_wire(
+            net,
+            &idaptik_core::scenario::signal::LinkDef::new("cam-0", "door-d1")
+        ));
+        let i = net.index_of(&"door-d4".into()).expect("d4");
+        let line = describe(net, st, i);
+        assert!(line.contains("In from sensor-exit (building)"), "{line}");
+        let i = net.index_of(&"sensor-hall".into()).expect("sensor");
+        assert!(describe(net, st, i).contains("Hidden"));
+    }
+
+    #[test]
+    fn sensors_sit_on_their_schematic_row() {
+        let sim = GhostLobbySim::new(
+            idaptik_core::scenario::rooftop::ghost_lobby_rooftop(),
+            RunConfig::standard(),
+            7,
+        )
+        .expect("valid");
+        let net = sim.definition().signal.as_ref().expect("wired");
+        let i = net.index_of(&"sensor-hall".into()).expect("sensor");
+        let (_, y) = canvas_anchor(&sim, i).expect("laid out");
+        let row = crate::screen::device_row(
+            idaptik_core::scenario::console::ScreenKind::Sensor,
+            sim.definition().world.floor,
+        )
+        .0;
+        assert_eq!(y, row);
     }
 }

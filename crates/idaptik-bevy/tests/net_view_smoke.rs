@@ -30,6 +30,7 @@ fn headless_app() -> App {
             cfg: RunConfig::standard(),
             seed: 123456,
             wired: true,
+            floor: None,
         })
         .init_state::<AppMode>()
         .add_systems(OnEnter(AppMode::NetView), setup_net_view)

@@ -345,7 +345,7 @@ pub fn setup_backdrop(
     mut images: ResMut<Assets<Image>>,
 ) {
     let def = sim.sim.definition();
-    let map = SceneMap::new(def.world.width, def.world.floor, def.floor_id);
+    let map = SceneMap::of(def);
     let art = BackdropArt::new(&mut images);
     let floor = def.world.floor;
     let ceiling = CEILING_Y;
@@ -364,7 +364,7 @@ pub fn setup_backdrop(
         commands.spawn(tiled(
             fill,
             Vec2::new(w, room_h),
-            map.point(cx, (floor + ceiling) * 0.5),
+            map.at(cx, (floor + ceiling) * 0.5),
             Z_WALL,
             true,
         ));
@@ -372,14 +372,14 @@ pub fn setup_backdrop(
         commands.spawn(tiled(
             base,
             Vec2::new(w, base.size.y),
-            map.point(cx, floor - f64::from(base.size.y) * 0.5),
+            map.at(cx, floor - f64::from(base.size.y) * 0.5),
             Z_BAND,
             false,
         ));
         commands.spawn(tiled(
             cornice,
             Vec2::new(w, cornice.size.y),
-            map.point(cx, ceiling + f64::from(cornice.size.y) * 0.5),
+            map.at(cx, ceiling + f64::from(cornice.size.y) * 0.5),
             Z_BAND,
             false,
         ));
@@ -425,7 +425,7 @@ pub fn setup_backdrop(
             };
             commands.spawn((
                 GhostLobbySceneMarker,
-                sprites::painted_bundle(p, map.point(piece.x, bottom), z, DECOR_TINT),
+                sprites::painted_bundle(p, map.at(piece.x, bottom), z, DECOR_TINT),
             ));
         }
     }

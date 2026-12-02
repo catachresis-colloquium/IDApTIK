@@ -6,12 +6,15 @@ use crate::netsim::access::can_reach;
 use crate::netsim::session::AgentSession;
 use crate::scenario::common::{BillyMode, Phase};
 use crate::scenario::console::{
-    Estimate, Fix, FixSource, ScreenDevice, ScreenKind, ScreenRoom, ScreenView,
+    Estimate, FEED_BANDWIDTH_PER_S, FeedDeny, FeedEnd, FeedSignal, FeedView, Fix, FixSource,
+    ScreenDevice, ScreenKind, ScreenRoom, ScreenView,
 };
 use crate::scenario::constants as c;
 use crate::scenario::definition::{ConsoleCap, ConsoleDef, ConsolePlace};
 use crate::scenario::event::Event;
-use crate::scenario::floor_graph::{VACUUM_NODE_ID, camera_node_id, door_node_id, light_node_id};
+use crate::scenario::floor_graph::{
+    VACUUM_NODE_ID, camera_node_id, door_node_id, lift_node_id, light_node_id,
+};
 use crate::scenario::ids::RoomId;
 use crate::scenario::mathf::sin;
 use crate::scenario::signal::sim::Seat;
@@ -67,7 +70,7 @@ impl GhostLobbySim {
 
     /// Whether camera `i` frames canvas `x` in `room` right now (geometry,
     /// power, loops and wires — not the floor-wide lockout).
-    fn camera_frames(&self, i: usize, x: f64, room: &str) -> bool {
+    pub(super) fn camera_frames(&self, i: usize, x: f64, room: &str) -> bool {
         let Some(cam) = self.def.cameras.get(i) else {
             return false;
         };
@@ -195,6 +198,113 @@ impl GhostLobbySim {
         }
     }
 
+    /// The screen `seat` is at that can show camera feeds: the hacker's deck
+    /// in the van, or a console the infiltrator sits at.
+    fn feed_screen(&self, seat: Seat) -> Option<&ConsoleDef> {
+        let shows_cameras = |con: &&ConsoleDef| con.caps.contains(&ConsoleCap::Cameras);
+        match seat {
+            Seat::Hacker => self
+                .def
+                .consoles
+                .iter()
+                .filter(|con| con.place == ConsolePlace::Van)
+                .find(shows_cameras),
+            Seat::Infiltrator => {
+                let id = self.state.using_console.as_ref()?;
+                self.def
+                    .consoles
+                    .iter()
+                    .find(|con| &con.id == id)
+                    .filter(shows_cameras)
+            }
+        }
+    }
+
+    /// Whether `seat` can watch camera `camera` right now.
+    fn feed_in_reach(&self, seat: Seat, camera: usize) -> bool {
+        self.feed_screen(seat).is_some() && self.seat_reaches(seat, &camera_node_id(camera))
+    }
+
+    /// `Command::Feed`: open camera `camera`'s feed for `by`, or close theirs.
+    pub(super) fn feed_command(&mut self, by: Seat, camera: Option<usize>) {
+        let open = self.state.feeds.of(by);
+        let Some(camera) = camera else {
+            if let Some(was) = open {
+                self.close_feed(by, was, FeedEnd::Closed);
+            }
+            return;
+        };
+        if open == Some(camera) {
+            return;
+        }
+        let deny = if self.feed_screen(by).is_none() {
+            Some(FeedDeny::NoScreen)
+        } else if camera >= self.def.cameras.len() {
+            Some(FeedDeny::NoSuchCamera)
+        } else if !self.feed_in_reach(by, camera) {
+            Some(FeedDeny::OutOfReach)
+        } else if self.state.bandwidth < FEED_BANDWIDTH_PER_S {
+            Some(FeedDeny::NoBandwidth)
+        } else {
+            None
+        };
+        if let Some(why) = deny {
+            self.events.push(Event::FeedDenied { by, why });
+            return;
+        }
+        if let Some(was) = open {
+            self.close_feed(by, was, FeedEnd::Closed);
+        }
+        self.state.feeds.set(by, Some(camera));
+        self.events.push(Event::FeedOpened { by, camera });
+    }
+
+    fn close_feed(&mut self, by: Seat, camera: usize, why: FeedEnd) {
+        self.state.feeds.set(by, None);
+        self.events.push(Event::FeedClosed { by, camera, why });
+    }
+
+    /// Each tick: every open feed drains bandwidth, and closes when the
+    /// bandwidth runs out or the camera or screen falls out of reach.
+    pub(super) fn system_feeds(&mut self) {
+        let drain = FEED_BANDWIDTH_PER_S * crate::scenario::mathf::TICK_DT;
+        for seat in [Seat::Hacker, Seat::Infiltrator] {
+            let Some(camera) = self.state.feeds.of(seat) else {
+                continue;
+            };
+            if !self.feed_in_reach(seat, camera) {
+                self.close_feed(seat, camera, FeedEnd::OutOfReach);
+            } else if self.state.bandwidth < drain {
+                self.close_feed(seat, camera, FeedEnd::NoBandwidth);
+            } else {
+                self.state.bandwidth -= drain;
+            }
+        }
+    }
+
+    /// The feed `seat` has open, as a screen shows it.
+    pub fn feed_view(&self, seat: Seat) -> Option<FeedView> {
+        let i = self.state.feeds.of(seat)?;
+        let cam = self.def.cameras.get(i)?;
+        let s = &self.state;
+        let signal = if s.dead_nodes.contains(&camera_node_id(i)) || self.power_blinds_camera(i) {
+            FeedSignal::NoSignal
+        } else if s.lights_flicker > 0.0 || self.signal_room_dark(cam.room.as_str()) {
+            FeedSignal::Dark
+        } else {
+            FeedSignal::Live
+        };
+        let sweep = sin(s.t * c::CAM_SWEEP_W + cam.phase) * c::CAM_SWEEP_A;
+        Some(FeedView {
+            camera: i,
+            label: cam.id.as_str().to_owned(),
+            room: cam.room.clone(),
+            lo: cam.range.0 + sweep.min(0.0),
+            hi: cam.range.1 + sweep.max(0.0),
+            signal,
+        })
+    }
+
     /// What console `id` shows `seat` right now, or `None` for no such console.
     pub fn screen_view(&self, id: &str, seat: Seat) -> Option<ScreenView> {
         let con = self.def.consoles.iter().find(|c| c.id == id)?;
@@ -228,6 +338,11 @@ impl GhostLobbySim {
             } else {
                 status
             };
+            let hidden = self.def.signal.as_ref().is_some_and(|net| {
+                net.devices
+                    .iter()
+                    .any(|d| d.hidden && d.node.as_deref() == Some(node.as_str()))
+            });
             devices.push(ScreenDevice {
                 node,
                 kind,
@@ -237,15 +352,15 @@ impl GhostLobbySim {
                 status,
                 net_index,
                 actionable,
+                hidden,
             });
         };
 
         if caps.contains(&ConsoleCap::Building) {
             for (def_door, door) in self.def.doors.iter().zip(&s.doors) {
                 let node = door_node_id(door.id.clone());
-                let locked = self.signal_door_locked(&node);
-                let status = if locked {
-                    "LOCKED".to_owned()
+                let status = if self.signal_door_held(&node) {
+                    "HELD".to_owned()
                 } else if door.open > 0.0 {
                     format!("OPEN {:.1}s", door.open)
                 } else if door.pending > 0.0 {
@@ -298,6 +413,33 @@ impl GhostLobbySim {
                 room,
                 status.to_owned(),
             );
+            // Each lift's controller, shown at its bottom stop: where the car
+            // is, or where it is going.
+            for (l, lift) in self.def.lifts.iter().enumerate() {
+                let (Some(car), Some(bottom)) = (s.lifts.get(l), lift.stops.first()) else {
+                    continue;
+                };
+                let storey_name = |k: usize| {
+                    lift.stops
+                        .get(k)
+                        .and_then(|stop| self.def.storey(&stop.storey))
+                        .map(|i| self.def.storeys[i].name.to_uppercase())
+                        .unwrap_or_default()
+                };
+                let status = match car.trip {
+                    Some(trip) => format!("TO {}", storey_name(trip.to)),
+                    None => format!("AT {}", storey_name(car.at)),
+                };
+                let room = Self::room_id_at(&self.def, bottom.x).map(RoomId::from);
+                push(
+                    lift_node_id(&lift.id),
+                    ScreenKind::Lift,
+                    lift.label.clone(),
+                    bottom.x,
+                    room,
+                    status,
+                );
+            }
         }
         if caps.contains(&ConsoleCap::Cameras) {
             for (i, cam) in self.def.cameras.iter().enumerate() {
@@ -318,6 +460,37 @@ impl GhostLobbySim {
                     Some(cam.room.clone()),
                     status,
                 );
+            }
+            // Presence sensors are part of the security installation too.
+            if let Some(net) = &self.def.signal {
+                let readout = self.signal_readout();
+                for d in net
+                    .devices
+                    .iter()
+                    .filter(|d| d.kind == crate::scenario::signal::SignalKind::Sensor)
+                {
+                    let (Some(node), Some(room)) = (&d.node, &d.room) else {
+                        continue;
+                    };
+                    let Some(r) = self.def.rooms.iter().find(|r| r.id.as_str() == room) else {
+                        continue;
+                    };
+                    let status = if readout.unpowered.contains(&d.id) {
+                        "OFF"
+                    } else if readout.is_on(&d.id) {
+                        "OCCUPIED"
+                    } else {
+                        "CLEAR"
+                    };
+                    push(
+                        node.clone(),
+                        ScreenKind::Sensor,
+                        d.label.clone(),
+                        r.x + r.w * 0.5,
+                        Some(r.id.clone()),
+                        status.to_owned(),
+                    );
+                }
             }
         }
 
@@ -353,6 +526,11 @@ impl GhostLobbySim {
             infiltrator,
             billy,
             wiring: caps.contains(&ConsoleCap::Wiring) && self.def.signal.is_some(),
+            // Shown on the screen the feed was opened from.
+            feed: self
+                .feed_screen(seat)
+                .filter(|screen| screen.id == con.id)
+                .and_then(|_| self.feed_view(seat)),
             trace: session.trace_fraction(),
             hops: session.hops(),
             bandwidth: s.bandwidth,
