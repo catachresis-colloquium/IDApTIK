@@ -22,12 +22,13 @@ use super::GhostLobbySim;
 use crate::netsim::access::can_reach;
 use crate::scenario::event::Event;
 use crate::scenario::floor_graph::{VACUUM_NODE_ID, camera_node_id, door_node_id, light_node_id};
-use crate::scenario::ids::{LoadId, RoomId, SignalId};
+use crate::scenario::ids::{LoadId, RoomId};
 use crate::scenario::mathf::TICK_DT;
 use crate::scenario::power::sim::{
     BodyAt, LoadReport, PowerAccess, PowerDenyReason, PowerEvent, PowerOp, PowerReadout,
 };
 use crate::scenario::power::{LoadDef, LoadKind};
+use crate::scenario::signal::SignalKind;
 use crate::scenario::signal::sim::Seat;
 use crate::scenario::state::Place;
 
@@ -88,12 +89,15 @@ impl GhostLobbySim {
             let by_signal = l
                 .signal
                 .as_ref()
-                .is_some_and(|s| signal.infiltrator.contains(s));
+                .is_some_and(|s| signal.infiltrator.contains_key(s));
             if by_room || by_signal {
                 access.infiltrator.insert(l.id.0.clone());
             }
             let by_node = self.hacker_reaches(l.node.as_ref());
-            let by_signal_reach = l.signal.as_ref().is_some_and(|s| signal.hacker.contains(s));
+            let by_signal_reach = l
+                .signal
+                .as_ref()
+                .is_some_and(|s| signal.hacker.contains_key(s));
             if by_node || by_signal_reach {
                 access.hacker.insert(l.id.0.clone());
             }
@@ -113,12 +117,17 @@ impl GhostLobbySim {
     pub fn power_readout(&self) -> PowerReadout {
         let mut readout = PowerReadout::default();
         if let (Some(net), Some(st)) = (&self.def.signal, &self.state.signal) {
+            // `idaptik-signal/2` has no disable and no lock. A light is
+            // active while lit; cameras and sensors cannot be switched off,
+            // so they are always active; nothing is ever reported locked.
             for (d, s) in net.devices.iter().zip(&st.devices) {
-                if s.active {
+                let active = match d.kind {
+                    SignalKind::Light => s.on,
+                    SignalKind::Camera | SignalKind::Sensor => true,
+                    SignalKind::Door | SignalKind::Vacuum | SignalKind::Lift => false,
+                };
+                if active {
                     readout.signal_active.insert(d.id.clone());
-                }
-                if s.locked {
-                    readout.signal_locked.insert(d.id.clone());
                 }
             }
         }
@@ -315,7 +324,7 @@ impl GhostLobbySim {
     }
 
     /// Whether a powered load is currently holding `node`'s device inert.
-    fn power_device_dead(&self, node: &str) -> bool {
+    pub(super) fn power_device_dead(&self, node: &str) -> bool {
         let (Some(net), Some(st)) = (&self.def.power, &self.state.power) else {
             return false;
         };
@@ -323,17 +332,6 @@ impl GhostLobbySim {
             .iter()
             .zip(&st.loads)
             .any(|(l, s)| !s.operating && self.driven_node(l) == Some(node))
-    }
-
-    /// Whether a signal device is inert because the floor has no power for it.
-    pub(super) fn power_holds_signal_device(&self, id: &SignalId) -> bool {
-        let (Some(net), Some(st)) = (&self.def.power, &self.state.power) else {
-            return false;
-        };
-        net.loads
-            .iter()
-            .zip(&st.loads)
-            .any(|(l, s)| l.signal.as_ref() == Some(id) && !s.operating)
     }
 
     /// Whether the camera on `i` has no working supply.
@@ -609,7 +607,22 @@ mod tests {
 
     #[test]
     fn a_stale_open_signal_cannot_reopen_an_unpowered_door() {
-        let mut sim = sim();
+        use crate::scenario::signal::{LinkDef, SignalDeviceDef, SignalKind};
+        // A presence sensor in the hall wired into the exit door: standing in
+        // the hall holds the door open for as long as it has power.
+        let mut def = powered_ghost_lobby();
+        let net = def.signal.as_mut().expect("wired");
+        net.devices.push(SignalDeviceDef {
+            id: "sensor-hall".into(),
+            kind: SignalKind::Sensor,
+            label: "hall presence".into(),
+            node: None,
+            room: Some("hall".to_owned()),
+            start_on: false,
+            hidden: true,
+        });
+        net.links.push(LinkDef::new("sensor-hall", DOOR_EXIT));
+        let mut sim = GhostLobbySim::new(def, RunConfig::standard(), 123456).expect("valid");
         let door = sim
             .state
             .doors
@@ -622,11 +635,11 @@ mod tests {
             .as_ref()
             .and_then(|net| net.index_of(&SignalId::from(DOOR_EXIT)))
             .expect("exit signal");
-        sim.state.signal.as_mut().expect("signal state").devices[signal].open = true;
-        sim.system_signal();
+        stand(&mut sim, "hall");
+        step(&mut sim, &[]);
+        step(&mut sim, &[]);
         assert!(sim.state().doors[door].open > 0.0, "powered door opens");
 
-        stand(&mut sim, "hall");
         let feed = feed_index(&sim, FEED_B);
         step(
             &mut sim,
@@ -637,9 +650,10 @@ mod tests {
                 },
             }],
         );
-        assert!(sim.state().signal.as_ref().expect("signal state").devices[signal].open);
+        assert!(sim.state().signal.as_ref().expect("signal state").devices[signal].input);
         assert!(!sim.power_report(DOOR_EXIT).expect("load").operating);
         assert_eq!(sim.state().doors[door].open, 0.0);
+        assert!(!sim.signal_door_held(DOOR_EXIT));
         step(&mut sim, &[]);
         assert_eq!(sim.state().doors[door].open, 0.0);
     }
@@ -666,7 +680,7 @@ mod tests {
             && let Some(st) = sim.state.signal.as_mut()
             && let Some(d) = st.devices.get_mut(i)
         {
-            d.active = false;
+            d.on = false;
         }
         for _ in 0..260 {
             step(&mut sim, &[]);
@@ -883,9 +897,7 @@ mod tests {
                 op: crate::scenario::signal::sim::SignalOp::Wire {
                     by: Seat::Infiltrator,
                     from: crate::scenario::signal::sim::SignalIndex(from as u16),
-                    from_port: crate::scenario::signal::OutPort::Tripped,
                     to: crate::scenario::signal::sim::SignalIndex(to as u16),
-                    to_port: crate::scenario::signal::InPort::Lock,
                 },
             }],
         );

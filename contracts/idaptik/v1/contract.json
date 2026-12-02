@@ -1,6 +1,6 @@
 {
   "contract_id": "dev.metadatastician.idaptik.package",
-  "contract_version": "1.0.0",
+  "contract_version": "1.1.0",
   "package_format": "idaptik-package/v1",
   "game_id": "idaptik",
   "profile_id": "idaptik",
@@ -26,7 +26,11 @@
     "objectives.extraction",
     "objectives.room_exists",
     "player.spawn_in_bounds",
-    "props.spawn_in_bounds"
+    "props.spawn_in_bounds",
+    "storeys.disjoint",
+    "storeys.rooms_on_storey",
+    "storeys.tiled",
+    "lifts.well_formed"
   ],
   "taxonomy_terms": [
     "room",

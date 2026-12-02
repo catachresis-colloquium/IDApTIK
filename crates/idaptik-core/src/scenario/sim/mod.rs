@@ -18,12 +18,15 @@
 
 mod console;
 mod infra;
+mod lift;
 mod mole;
 mod power;
 mod signal;
 mod systems;
 
 use crate::companion::MoletaireSim;
+pub use lift::LIFT_REACH;
+
 use crate::netsim::graph::GroundedGraph;
 use crate::scenario::actor::{ComposedActor, billy_actor};
 use crate::scenario::agents::apply_effects;
@@ -181,9 +184,15 @@ impl GhostLobbySim {
                 found: snap.format,
             }]);
         }
-        // The fresh run validates the definition and gives the shape the
-        // snapshot must have: the tick indexes these vectors by definition
-        // index, so a short one would panic there rather than fail here.
+        def.ok()?;
+        // A storey-stacked floor carries lift state the flat shape check below
+        // cannot see (a car at a stop its lift no longer has, a rider on a
+        // lift that is gone), so it is refused here rather than on the tick
+        // that first indexes it.
+        lift::lift_state_fits(&def, &snap.state)?;
+        // The fresh run gives the shape the snapshot must have: the tick
+        // indexes these vectors by definition index, so a short one would
+        // panic there rather than fail here.
         let fresh = Self::new(def.clone(), snap.cfg, snap.seed)?;
         if let Some(field) = shape_mismatch(&fresh.state, &snap.state) {
             return Err(vec![ValidationError::SnapshotStateMismatch {
@@ -294,7 +303,12 @@ impl GhostLobbySim {
     /// mask, which is a host property rather than world state.
     pub fn guard_perception(&self) -> GuardPerception {
         let b = &self.state.billy;
-        let room = Self::room_index_at(&self.def, b.x);
+        // Between a lift's doors he perceives no room at all.
+        let room = if b.riding.is_some() {
+            usize::MAX
+        } else {
+            Self::room_index_at(&self.def, b.x)
+        };
         let mut contacts = Vec::new();
 
         if self.can_billy_see_player() {
@@ -670,6 +684,9 @@ impl GhostLobbySim {
                     crate::scenario::command::Command::Power { op } => {
                         self.power_command(*op);
                     }
+                    crate::scenario::command::Command::Feed { by, camera } => {
+                        self.feed_command(*by, camera.map(usize::from));
+                    }
                     crate::scenario::command::Command::ForceCrisis => {
                         self.begin_crisis(CrisisReason::Test);
                     }
@@ -733,6 +750,7 @@ impl GhostLobbySim {
         // read them. Both no-op entirely on a floor without them.
         self.system_mole();
         self.system_infra();
+        self.system_lifts();
         self.system_player(input);
 
         //## The network vantage follows the body
@@ -783,6 +801,7 @@ impl GhostLobbySim {
         self.system_vacuum();
         self.system_cameras();
         self.system_intel();
+        self.system_feeds();
         self.system_support();
         if self.state.ended {
             return;
@@ -883,6 +902,8 @@ impl GhostLobbySim {
             crate::scenario::state::Place::Floor => {
                 self.on_street(self.state.player.x, self.def.player.w)
             }
+            // A lift's car is inside the building.
+            crate::scenario::state::Place::Lift { .. } => false,
             _ => true,
         }
     }
@@ -957,8 +978,10 @@ impl GhostLobbySim {
         if Self::room_index_at(&self.def, b.x) != Self::room_index_at(&self.def, p.x) {
             return false;
         }
-        // Not up on the roof, and not through the building's outer wall.
+        // Not up on the roof, not through the building's outer wall, and not
+        // from inside a lift's car.
         if p.place != crate::scenario::state::Place::Floor
+            || b.riding.is_some()
             || self.infiltrator_outside() != self.billy_outside()
         {
             return false;
@@ -1197,6 +1220,15 @@ impl GhostLobbySim {
         });
         let events = apply_effects(&self.def, &mut self.state, self.cfg, &effects);
         self.events.extend(events);
+        // A lift's controller answers in the sim rather than in the effect
+        // table: the car's trip is the sim's own state.
+        for effect in &effects {
+            if let crate::netsim::effect::Effect::ElevatorCalled(id) = effect
+                && let Some(l) = self.lift_for_node(Some(id.as_str()))
+            {
+                self.send_lift_on(l);
+            }
+        }
     }
 
     /// Perform an uplink action (immediate; self-guards on paused/ended).
@@ -1348,6 +1380,14 @@ impl GhostLobbySim {
     /// badge-through behaviour (emitting `BillyBadgedDoor` under an 8 s throttle).
     pub(crate) fn move_billy_toward(&mut self, target_x: f64, speed: f64) {
         let dt = TICK_DT;
+        // Inside a lift the car carries him; to another storey, the lift does.
+        if self.state.billy.riding.is_some() {
+            self.state.billy.vx = 0.0;
+            return;
+        }
+        let Some(target_x) = self.billy_lift_route(target_x) else {
+            return;
+        };
         let old_x = self.state.billy.x;
         // Flooded rooms slow the guard exactly as they slow the player:
         // released water is a fact of the building, not of who walks in it.
@@ -1367,7 +1407,8 @@ impl GhostLobbySim {
             self.actor.stats.accel * dt,
         );
         self.state.billy.x += self.state.billy.vx * dt;
-        self.state.billy.x = clamp(self.state.billy.x, c::BILLY_CLAMP_LO, c::BILLY_CLAMP_HI);
+        let (lo, hi) = self.billy_clamp(old_x);
+        self.state.billy.x = clamp(self.state.billy.x, lo, hi);
         let before = self.state.billy.x;
         let (nx, _) = Self::constrain_by_doors(
             &self.state.doors,

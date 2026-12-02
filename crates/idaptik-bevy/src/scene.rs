@@ -52,7 +52,7 @@ const DOOR_H: f32 = 71.0 / sprites::SPRITE_PX;
 const DOOR_SHUT: Color = Color::WHITE;
 const DOOR_ROUTING: Color = Color::srgb(1.0, 0.92, 0.62);
 const DOOR_OPEN: Color = Color::srgb(0.72, 0.82, 1.0);
-const DOOR_WIRE_LOCKED: Color = Color::srgb(1.0, 0.52, 0.52);
+const DOOR_LOCKED: Color = Color::srgb(1.0, 0.52, 0.52);
 
 // Z layering: rooms behind everything, actors in front.
 const Z_ROOM: f32 = 0.0;
@@ -67,6 +67,8 @@ pub struct SceneMap {
     width: f32,
     floor: f32,
     row: u32,
+    /// The building's storeys, stacked (none on a single-storey floor).
+    bands: crate::storeys::Bands,
 }
 
 impl SceneMap {
@@ -77,7 +79,46 @@ impl SceneMap {
             width: width as f32,
             floor: floor as f32,
             row,
+            bands: crate::storeys::Bands::default(),
         }
+    }
+
+    /// The mapping for a definition: its world, its floor row, and its
+    /// storeys stacked one above another.
+    pub fn of(def: &idaptik_core::scenario::definition::ScenarioDefinition) -> Self {
+        let bands = crate::storeys::Bands::of(def);
+        Self {
+            bands,
+            ..Self::new(bands.width(), def.world.floor, def.floor_id)
+        }
+    }
+
+    /// The storeys this map stacks.
+    pub fn bands(&self) -> &crate::storeys::Bands {
+        &self.bands
+    }
+
+    /// How far the storey holding world `x` is drawn raised.
+    pub fn rise(&self, x: f64) -> f32 {
+        self.bands.rise(x)
+    }
+
+    /// How far the top storey is raised: where the roof goes.
+    pub fn top_rise(&self) -> f32 {
+        self.bands.spans().map(|s| s.2).fold(0.0, f32::max)
+    }
+
+    /// A point in the world (a body, a door, a room) where it is drawn: on its
+    /// storey's row. On a single-storey floor, the same as [`Self::point`].
+    pub fn at(&self, x: f64, y: f64) -> Vec2 {
+        let (x, rise) = self.bands.at(x);
+        self.point(x, y) + Vec2::new(0.0, rise)
+    }
+
+    /// Centre of a world box (top-left corner and size), on its storey's row.
+    pub fn box_at(&self, x: f64, y_top: f64, w: f64, h: f64) -> Vec2 {
+        let (lx, rise) = self.bands.at(x + w * 0.5);
+        self.point(lx, y_top + h * 0.5) + Vec2::new(0.0, rise)
     }
 
     /// The extra scene-space height this floor row is lifted by.
@@ -85,7 +126,9 @@ impl SceneMap {
         self.row as f32 * ROW_STACK
     }
 
-    /// A canvas-space point (y downwards) in scene space (y upwards).
+    /// A canvas-space point (y downwards) in scene space (y upwards), along
+    /// the drawn row: for set dressing laid out by the drawn width. A thing
+    /// the sim places goes through [`Self::at`], which knows its storey.
     pub fn point(&self, x: f64, y: f64) -> Vec2 {
         Vec2::new(
             x as f32 - self.width * 0.5,
@@ -120,11 +163,39 @@ pub struct ChuteMarker;
 /// Marker: the robot vacuum.
 #[derive(Component)]
 pub struct VacuumMarker;
+/// Marker: lift `0`'s car.
+#[derive(Component)]
+pub struct LiftCarMarker(pub usize);
+/// Marker: the landing doors of lift `lift` at stop `stop`.
+#[derive(Component)]
+pub struct LiftDoorMarker {
+    pub lift: usize,
+    pub stop: usize,
+}
+
+/// The lift car's size, and how far its landing doors are inset in it.
+const CAR_W: f32 = 44.0;
+const CAR_H: f32 = 116.0;
+/// Landing doors: brushed steel, and lit while the car is called here.
+const LIFT_DOOR: Color = Color::srgb(0.46, 0.5, 0.55);
+const LIFT_DOOR_CALLED: Color = Color::srgb(0.72, 0.8, 0.62);
 /// Marker: every entity the Ghost Lobby scene spawns except the camera --
 /// shown/hidden as a block when Net View toggles on/off, so the two screens
 /// never render on top of each other.
 #[derive(Component)]
 pub struct GhostLobbySceneMarker;
+
+/// The service exit's far wall, where the fire door is drawn: the world's
+/// right end, or on a building of storeys the exit room's far wall.
+pub fn exit_edge(def: &idaptik_core::scenario::definition::ScenarioDefinition) -> f64 {
+    if def.storeys.is_empty() {
+        return def.world.width;
+    }
+    def.rooms
+        .iter()
+        .find(|r| r.id.as_str() == "exit")
+        .map_or(def.world.width, |r| r.x + r.w)
+}
 
 /// Spawn the whole static scene from the scenario definition, plus the dynamic
 /// entities the sync systems drive. Everything is data-driven: rooms, doors,
@@ -133,7 +204,7 @@ pub struct GhostLobbySceneMarker;
 /// in [`crate::art`].
 pub fn setup_scene(mut commands: Commands, sim: Res<SimState>, mut images: ResMut<Assets<Image>>) {
     let def = sim.sim.definition();
-    let map = SceneMap::new(def.world.width, def.world.floor, def.floor_id);
+    let map = SceneMap::of(def);
     let floor = def.world.floor;
     let room_h = floor - CEILING_Y;
     let figures = sprites::FigureImages::new(&mut images);
@@ -144,29 +215,38 @@ pub fn setup_scene(mut commands: Commands, sim: Res<SimState>, mut images: ResMu
     crate::seats::spawn_cameras(&mut commands, PIXEL_SCALE);
     commands.insert_resource(ClearColor(palette::PITCH));
 
-    // The floor the whole row stands on: worn linoleum in 24 px lengths.
+    // The floor each storey stands on: worn linoleum in 24 px lengths.
     let floor_tile = crate::pixel::floor_tile(24, 7, palette::SLATE, palette::DUST, palette::INK2)
         .into_painted(&mut images);
-    commands.spawn((
-        GhostLobbySceneMarker,
-        Sprite {
-            image: floor_tile.image.clone(),
-            custom_size: Some(Vec2::new(map.width + 8.0, floor_tile.size.y)),
-            image_mode: SpriteImageMode::Tiled {
-                tile_x: true,
-                tile_y: false,
-                stretch_value: 1.0 / sprites::SPRITE_PX,
+    let runs: Vec<(f64, f64)> = if map.bands().stacked() {
+        map.bands().spans().map(|(lo, hi, _)| (lo, hi)).collect()
+    } else {
+        vec![(0.0, def.world.width)]
+    };
+    for (lo, hi) in runs {
+        let long = if map.bands().stacked() {
+            (hi - lo) as f32 + 8.0
+        } else {
+            map.width + 8.0
+        };
+        commands.spawn((
+            GhostLobbySceneMarker,
+            Sprite {
+                image: floor_tile.image.clone(),
+                custom_size: Some(Vec2::new(long, floor_tile.size.y)),
+                image_mode: SpriteImageMode::Tiled {
+                    tile_x: true,
+                    tile_y: false,
+                    stretch_value: 1.0 / sprites::SPRITE_PX,
+                },
+                ..Default::default()
             },
-            ..Default::default()
-        },
-        Transform::from_translation(
-            map.point(
-                def.world.width * 0.5,
-                floor + f64::from(floor_tile.size.y) * 0.5,
-            )
-            .extend(Z_FLOOR),
-        ),
-    ));
+            Transform::from_translation(
+                map.at((lo + hi) * 0.5, floor + f64::from(floor_tile.size.y) * 0.5)
+                    .extend(Z_FLOOR),
+            ),
+        ));
+    }
 
     // Rooms: a row of side-view boxes, one per definition (bible §5.4, layer 8).
     for room in &def.rooms {
@@ -179,8 +259,7 @@ pub fn setup_scene(mut commands: Commands, sim: Res<SimState>, mut images: ResMu
             GhostLobbySceneMarker,
             Sprite::from_color(fill, Vec2::new(room.w as f32 - 6.0, room_h as f32)),
             Transform::from_translation(
-                map.box_center(room.x, CEILING_Y, room.w, room_h)
-                    .extend(Z_ROOM),
+                map.box_at(room.x, CEILING_Y, room.w, room_h).extend(Z_ROOM),
             ),
         ));
     }
@@ -193,7 +272,7 @@ pub fn setup_scene(mut commands: Commands, sim: Res<SimState>, mut images: ResMu
     for (i, door) in def.doors.iter().enumerate() {
         commands.spawn((
             GhostLobbySceneMarker,
-            sprites::painted_bundle(&frame, map.point(door.x, floor), Z_DOOR + 0.1, Color::WHITE),
+            sprites::painted_bundle(&frame, map.at(door.x, floor), Z_DOOR + 0.1, Color::WHITE),
         ));
         commands.spawn((
             GhostLobbySceneMarker,
@@ -212,8 +291,8 @@ pub fn setup_scene(mut commands: Commands, sim: Res<SimState>, mut images: ResMu
         GhostLobbySceneMarker,
         sprites::painted_bundle(
             &painted.exit_door,
-            map.point(
-                def.world.width - f64::from(painted.exit_door.size.x) * 0.5 - 2.0,
+            map.at(
+                exit_edge(def) - f64::from(painted.exit_door.size.x) * 0.5 - 2.0,
                 floor,
             ),
             Z_DOOR,
@@ -246,7 +325,7 @@ pub fn setup_scene(mut commands: Commands, sim: Res<SimState>, mut images: ResMu
         ChuteMarker,
         sprites::painted_bundle(
             &painted.chute,
-            map.point(def.props.chute.x, floor),
+            map.at(def.props.chute.x, floor),
             Z_PROP,
             Color::WHITE,
         ),
@@ -297,9 +376,89 @@ pub fn setup_scene(mut commands: Commands, sim: Res<SimState>, mut images: ResMu
             );
         });
 
+    // Lifts: the shaft up through every storey it serves, the car riding
+    // in it, and a pair of landing doors at each stop.
+    for (l, lift) in def.lifts.iter().enumerate() {
+        let stops: Vec<Vec2> = lift.stops.iter().map(|s| map.at(s.x, floor)).collect();
+        let (Some(lo), Some(hi)) = (
+            stops.iter().map(|p| p.y).reduce(f32::min),
+            stops.iter().map(|p| p.y).reduce(f32::max),
+        ) else {
+            continue;
+        };
+        let x = stops[0].x;
+        let tall = hi - lo + ROOM_H as f32;
+        commands.spawn((
+            GhostLobbySceneMarker,
+            Sprite::from_color(palette::PITCH, Vec2::new(CAR_W + 10.0, tall)),
+            Transform::from_translation(Vec3::new(x, lo + tall * 0.5, Z_ROOM + 0.5)),
+        ));
+        commands
+            .spawn((
+                GhostLobbySceneMarker,
+                LiftCarMarker(l),
+                Sprite::from_color(palette::SLATE, Vec2::new(CAR_W, CAR_H)),
+                Transform::from_translation(Vec3::new(x, lo + CAR_H * 0.5, Z_DOOR - 0.5)),
+            ))
+            .with_children(|car| {
+                // A strip light along the car's ceiling.
+                car.spawn((
+                    Sprite::from_color(palette::BONE.with_alpha(0.7), Vec2::new(CAR_W - 8.0, 2.0)),
+                    Transform::from_translation(Vec3::new(0.0, CAR_H * 0.5 - 4.0, 0.01)),
+                ));
+            });
+        for (k, at) in stops.iter().enumerate() {
+            // The landing's frame, then its doors, which part when the car
+            // stands here.
+            commands.spawn((
+                GhostLobbySceneMarker,
+                Sprite::from_color(palette::SLAB, Vec2::new(CAR_W + 8.0, CAR_H + 6.0)),
+                Transform::from_translation(Vec3::new(
+                    at.x,
+                    at.y + CAR_H * 0.5 + 1.0,
+                    Z_ROOM + 0.6,
+                )),
+            ));
+            commands.spawn((
+                GhostLobbySceneMarker,
+                LiftDoorMarker { lift: l, stop: k },
+                Sprite::from_color(LIFT_DOOR, Vec2::new(CAR_W, CAR_H)),
+                Transform::from_translation(Vec3::new(at.x, at.y + CAR_H * 0.5, Z_DOOR)),
+            ));
+        }
+    }
+
     commands.insert_resource(figures);
     commands.insert_resource(painted);
     commands.insert_resource(map);
+}
+
+/// Lifts: the car eases between stops; a landing's doors stand open while
+/// the car waits at it, and shut (lit, if it is on its way here) otherwise.
+pub fn sync_lifts(
+    sim: Res<SimState>,
+    map: Res<SceneMap>,
+    mut cars: Query<(&LiftCarMarker, &mut Transform), Without<LiftDoorMarker>>,
+    mut doors: Query<(&LiftDoorMarker, &mut Sprite, &mut Transform), Without<LiftCarMarker>>,
+) {
+    let def = sim.sim.definition();
+    let s = sim.sim.state();
+    for (car, mut tf) in &mut cars {
+        let (x, rise) = crate::storeys::car_at(def, s, map.bands(), car.0);
+        let at = map.point(x, def.world.floor);
+        tf.translation.x = at.x;
+        tf.translation.y = at.y + rise + CAR_H * 0.5;
+    }
+    for (door, mut sprite, mut tf) in &mut doors {
+        let Some(state) = s.lifts.get(door.lift) else {
+            continue;
+        };
+        let here = state.trip.is_none() && state.at == door.stop;
+        let coming = state.trip.is_some_and(|t| t.to == door.stop);
+        // Open: the leaves slide aside to a sliver each side.
+        tf.scale.x = if here { 0.12 } else { 1.0 };
+        sprite.color = if coming { LIFT_DOOR_CALLED } else { LIFT_DOOR };
+    }
 }
 
 /// Door slabs: colour says shut / routing / open / locked by a wire, and an
@@ -322,25 +481,16 @@ pub fn sync_doors(
         // The slab slides open over several ticks, so its openness interpolates
         // like a position. Colour keys off the live tick.
         let open = visual.doors.sample(marker.0, alpha).clamp(0.0, 1.0) as f32;
-        let base = map.point(door.x, def.world.floor - f64::from(DOOR_H) * 0.5);
+        let base = map.at(door.x, def.world.floor - f64::from(DOOR_H) * 0.5);
         tf.translation.x = base.x;
         tf.translation.y = base.y + open * DOOR_H * 0.92;
-        let node = idaptik_core::scenario::floor_graph::door_node_id(door.id.clone());
-        let wire_locked = match (&def.signal, &s.signal) {
-            (Some(net), Some(st)) => net
-                .devices
-                .iter()
-                .zip(&st.devices)
-                .any(|(d, ds)| d.node.as_deref() == Some(node.as_str()) && ds.locked),
-            _ => false,
-        };
         // The front door is locked until picked or hacked.
         let front_locked = def
             .exterior
             .as_ref()
             .is_some_and(|e| e.front_door == door.id && !door.unlocked);
-        sprite.color = if wire_locked || (front_locked && open <= 0.05) {
-            DOOR_WIRE_LOCKED
+        sprite.color = if front_locked && open <= 0.05 {
+            DOOR_LOCKED
         } else if open > 0.05 {
             DOOR_OPEN
         } else if door.pending > 0.0 {
@@ -370,10 +520,25 @@ fn place_body(
 ) {
     let dh = body.h * crouch_scale;
     let bottom = body.y_top + body.h;
-    let center = map.box_center(body.x, bottom - dh, body.w, dh);
+    let center = map.box_at(body.x, bottom - dh, body.w, dh);
     tf.translation.x = center.x;
     tf.translation.y = center.y;
     sprite.custom_size = Some(Vec2::new(body.w as f32, dh as f32));
+}
+
+/// Stand a body `h` tall in lift `lift`'s car, wherever the car is.
+fn ride(
+    map: &SceneMap,
+    sim: &idaptik_core::scenario::GhostLobbySim,
+    lift: usize,
+    h: f64,
+    tf: &mut Transform,
+) {
+    let def = sim.definition();
+    let (x, rise) = crate::storeys::car_at(def, sim.state(), map.bands(), lift);
+    let at = map.point(x, def.world.floor - h * 0.5);
+    tf.translation.x = at.x;
+    tf.translation.y = at.y + rise;
 }
 
 /// Render-only: how far to shift a figure drawn at canvas centre `cx` (half
@@ -436,6 +601,9 @@ pub fn sync_player(
         },
         crouch,
     );
+    if let idaptik_core::scenario::state::Place::Lift { lift } = p.place {
+        ride(&map, &sim.sim, lift, def.player.h * crouch, &mut tf);
+    }
     sprite.color = Color::NONE;
     // Sprites are drawn at their true size: no figure scaling.
     let scale = 1.0;
@@ -544,6 +712,9 @@ pub fn sync_billy(
         },
         1.0,
     );
+    if let Some(lift) = b.riding {
+        ride(&map, &sim.sim, lift, def.billy.h, &mut tf);
+    }
     sprite.color = Color::NONE;
     let scale = 1.0;
     let facing = if pose.facing < 0.0 { -1.0 } else { 1.0 };
@@ -601,7 +772,7 @@ pub fn sync_props(
 
     if let Ok((mut tf, mut vis)) = note.single_mut() {
         let pose = visual.poses.sample(VisualSlot::Note.index(), alpha);
-        let p = map.point(pose.x, pose.y);
+        let p = map.at(pose.x, pose.y);
         tf.translation.x = p.x;
         tf.translation.y = p.y;
         *vis = if s.note.held || s.note.billy_has {
@@ -613,7 +784,7 @@ pub fn sync_props(
 
     if let Ok((mut tf, mut vis, mut sprite)) = usb.single_mut() {
         let pose = visual.poses.sample(VisualSlot::Usb.index(), alpha);
-        let p = map.point(pose.x, pose.y);
+        let p = map.at(pose.x, pose.y);
         tf.translation.x = p.x;
         tf.translation.y = p.y;
         *vis = if s.usb.held || s.usb.billy_has {
@@ -640,7 +811,7 @@ pub fn sync_props(
 
     if let Ok((mut tf, mut vis, mut sprite)) = vacuum.single_mut() {
         let pose = visual.poses.sample(VisualSlot::Vacuum.index(), alpha);
-        let p = map.point(pose.x, pose.y + 6.0);
+        let p = map.at(pose.x, pose.y + 6.0);
         tf.translation.x = p.x;
         tf.translation.y = p.y;
         *vis = if s.vacuum.fallen {
@@ -697,7 +868,7 @@ pub fn infiltrator_space(sim: &idaptik_core::scenario::GhostLobbySim) -> Space {
         Place::Roof => Space::Roof,
         Place::Rope { .. } => Space::Facade,
         Place::Floor if sim.infiltrator_outside() => Space::Street,
-        Place::Floor => Space::Room,
+        Place::Floor | Place::Lift { .. } => Space::Room,
     }
 }
 
@@ -777,12 +948,16 @@ pub fn follow_camera(
     seats: Option<Res<crate::seats::Seats>>,
     player: Query<&Transform, (With<PlayerMarker>, Without<crate::seats::SeatCam>)>,
     mut cameras: Query<(&crate::seats::SeatCam, &mut Transform, &mut Projection)>,
-    mut placed: Local<[bool; 2]>,
+    mut placed: Local<([bool; 2], u32)>,
 ) {
     use crate::screen::{DIVE_SCALE, Phase, SCREEN_AT, crt_canvas};
     use idaptik_core::scenario::signal::sim::Seat;
     let def = sim.sim.definition();
     let player_x = player.single().map(|p| p.translation.x).unwrap_or(0.0);
+    // A restarted run is framed from scratch, like the first: snap, not ease.
+    if placed.1 != sim.restarts {
+        *placed = ([false; 2], sim.restarts);
+    }
     for (seat, mut cam, mut projection) in &mut cameras {
         let Projection::Orthographic(ortho) = &mut *projection else {
             continue;
@@ -801,24 +976,22 @@ pub fn follow_camera(
             infiltrator_space(&sim.sim)
         };
         let roof_y = def.exterior.as_ref().map_or(CEILING_Y - 21.0, |e| e.roof_y);
-        let mut shot = shot_for(
-            space,
-            player_x,
-            &map,
-            def.world.width,
-            def.world.floor,
-            roof_y,
-        );
+        let drawn_w = crate::storeys::drawn_width(def);
+        let mut shot = shot_for(space, player_x, &map, drawn_w, def.world.floor, roof_y);
+        // On a building of storeys the room shot rises with the storey the
+        // infiltrator is on, and rides with the car between them.
+        if space == Space::Room && map.bands().stacked() {
+            let s = sim.sim.state();
+            shot.at.y += match s.player.place {
+                idaptik_core::scenario::state::Place::Lift { lift } => {
+                    crate::storeys::car_at(def, s, map.bands(), lift).1
+                }
+                _ => map.rise(s.player.x + def.player.w * 0.5),
+            };
+        }
         // Merged: the infiltrator's camera frames both of them, outside.
         if !hacker && seats.as_ref().is_some_and(|s| s.merged) {
-            shot = merged_shot(
-                space,
-                player_x,
-                &map,
-                def.world.width,
-                def.world.floor,
-                roof_y,
-            );
+            shot = merged_shot(space, player_x, &map, drawn_w, def.world.floor, roof_y);
         }
 
         // Using a console: dive into its CRT, cut to the schematic, and on
@@ -830,8 +1003,11 @@ pub fn follow_camera(
                 .as_ref()
                 .and_then(|id| def.consoles.iter().find(|c| &c.id == id))
                 .map(|con| {
-                    let (x, y) = crt_canvas(con, def.world.width, def.world.floor);
-                    map.point(x, y)
+                    let (x, y) = crt_canvas(con, drawn_w, def.world.floor);
+                    match con.place {
+                        idaptik_core::scenario::definition::ConsolePlace::Van => map.point(x, y),
+                        _ => map.at(x, y),
+                    }
                 });
             match (inf.phase, crt) {
                 (Phase::DivingIn, Some(crt)) => {
@@ -871,7 +1047,7 @@ pub fn follow_camera(
             }
         }
 
-        let first = &mut placed[usize::from(hacker)];
+        let first = &mut placed.0[usize::from(hacker)];
         let k = if *first {
             1.0 - (-6.0 * time.delta_secs()).exp()
         } else {

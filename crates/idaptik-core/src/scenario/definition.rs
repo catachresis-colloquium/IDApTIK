@@ -240,6 +240,13 @@ pub struct ScenarioDefinition {
     /// inside; a floor with one starts the infiltrator on the roof.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub exterior: Option<ExteriorDef>,
+    /// The building's storeys, when it has more than one. Empty on a
+    /// single-storey floor, which is then one implicit storey.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub storeys: Vec<StoreyDef>,
+    /// Lifts between storeys. Empty without storeys.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub lifts: Vec<LiftDef>,
     /// The floor's declared infrastructure — water zones, pumps and valves,
     /// alarms — and the observations actors get from it. Absent on the
     /// canonical floor, so its golden and every replay are unchanged
@@ -345,6 +352,51 @@ fn preset_out_of_range(p: &DifficultyPreset) -> Option<&'static str> {
         .or((p.trace_threshold == 0).then_some("trace_threshold"))
 }
 
+/// One storey of a building.
+///
+/// The sim's world is a single line, so a storey is a **stretch of it**:
+/// `[span.0, span.1)`, disjoint from every other storey's. Its rooms tile the
+/// span exactly; doors, cameras, hide spots and props on the storey sit inside
+/// it. Every rule that works along x (which room, which door blocks, what a
+/// camera sweeps, how far Billy sees) then holds per storey with no change,
+/// and nothing on one storey can reach another except through a lift. The
+/// frontend stacks the stretches by `level`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct StoreyDef {
+    pub id: String,
+    pub name: String,
+    /// Ground is 0; up is positive.
+    pub level: i32,
+    pub span: (f64, f64),
+}
+
+impl StoreyDef {
+    /// Whether world coordinate `x` lies on this storey.
+    pub fn contains(&self, x: f64) -> bool {
+        x >= self.span.0 && x < self.span.1
+    }
+}
+
+/// A lift: one shaft, one car, a stop on each storey it serves.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct LiftDef {
+    pub id: String,
+    pub label: String,
+    /// In shaft order (bottom first). At least two, each on its own storey.
+    pub stops: Vec<LiftStopDef>,
+    /// Seconds the car takes per storey travelled.
+    pub travel_time: f64,
+    /// The stop the car waits at when the run starts.
+    pub start: usize,
+}
+
+/// Where a lift stops on one storey: the car's doors, canvas x (centre).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct LiftStopDef {
+    pub storey: String,
+    pub x: f64,
+}
+
 /// A typed validation failure.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ValidationError {
@@ -410,6 +462,10 @@ pub enum ValidationError {
     SignalNodeMissing {
         device: SignalId,
         node: String,
+    },
+    /// A wired floor has a door that is not a signal device.
+    SignalDoorMissing {
+        door: DoorId,
     },
     /// A console stands in a room the floor does not have, or outside it.
     ConsoleOffFloor {
@@ -481,6 +537,30 @@ pub enum ValidationError {
     PowerInterlockSignalMissing {
         interlock: String,
         signal: SignalId,
+    },
+    /// Two storeys share a level, or a storey's span is empty or overlaps
+    /// another's.
+    StoreysOverlap {
+        storey: String,
+    },
+    /// A room lies on no storey, or straddles two.
+    RoomOffStorey {
+        room: RoomId,
+    },
+    /// A storey's rooms do not tile its span exactly.
+    StoreyNotTiled {
+        storey: String,
+    },
+    /// A lift with fewer than two stops, two stops on one storey, a stop on
+    /// a storey the building does not have or outside its span, a start
+    /// stop it does not have, or a travel time that is not positive.
+    LiftMalformed {
+        lift: String,
+    },
+    /// A snapshot's runtime state does not fit the definition it is being
+    /// restored onto (lift cars, stops or riders the floor does not have).
+    SnapshotStateMismatch {
+        field: String,
     },
 }
 
@@ -563,6 +643,7 @@ impl ScenarioDefinition {
 
         if rooms_present {
             self.validate_rooms(&mut checks);
+            self.validate_storeys(&mut checks);
         }
 
         // --- doors: unique ids (boundary check needs rooms; done above) ----
@@ -756,6 +837,24 @@ impl ScenarioDefinition {
                 missing.is_none(),
                 format!("missing={missing:?}"),
                 missing.map(|(device, node)| ValidationError::SignalNodeMissing { device, node }),
+            );
+            // Every door is a signal device: no door is left outside the
+            // wiring, however it was added to the floor.
+            let unwired = self.doors.iter().find(|door| {
+                let node = crate::scenario::floor_graph::door_node_id(door.id.clone());
+                !net.devices.iter().any(|d| {
+                    d.kind == crate::scenario::signal::SignalKind::Door
+                        && d.node.as_deref() == Some(node.as_str())
+                })
+            });
+            check(
+                &mut checks,
+                "signal",
+                "signal.doors",
+                "Every door is a signal device",
+                unwired.is_none(),
+                format!("unwired={:?}", unwired.map(|d| &d.id)),
+                unwired.map(|d| ValidationError::SignalDoorMissing { door: d.id.clone() }),
             );
         }
 
@@ -1102,6 +1201,138 @@ impl ScenarioDefinition {
         self.validate().ok()
     }
 
+    /// The index of the storey world coordinate `x` lies on: `None` on a
+    /// single-storey floor, or off every storey.
+    pub fn storey_at(&self, x: f64) -> Option<usize> {
+        self.storeys.iter().position(|st| st.contains(x))
+    }
+
+    /// The stretch of world line the storey under `x` covers; on a
+    /// single-storey floor, the whole world.
+    pub fn storey_span_at(&self, x: f64) -> (f64, f64) {
+        self.storey_at(x)
+            .map(|i| self.storeys[i].span)
+            .unwrap_or_else(|| self.world_bounds())
+    }
+
+    /// The storey with id `id`.
+    pub fn storey(&self, id: &str) -> Option<usize> {
+        self.storeys.iter().position(|st| st.id == id)
+    }
+
+    /// Storey and lift checks: only on a floor with storeys, so a
+    /// single-storey floor's report is unchanged.
+    fn validate_storeys(&self, checks: &mut Vec<Check>) {
+        if self.storeys.is_empty() && self.lifts.is_empty() {
+            return;
+        }
+        // Storeys: non-empty spans, distinct levels, no overlaps.
+        let overlap = self.storeys.iter().enumerate().find_map(|(i, a)| {
+            // Not `>`: a NaN span is bad too.
+            let bad = a.span.1.partial_cmp(&a.span.0) != Some(std::cmp::Ordering::Greater)
+                || self.storeys.iter().enumerate().any(|(j, b)| {
+                    i != j && (a.level == b.level || (a.span.0 < b.span.1 && b.span.0 < a.span.1))
+                });
+            bad.then(|| a.id.clone())
+        });
+        let overlap = overlap.or_else(|| {
+            self.storeys
+                .is_empty()
+                .then(|| "(none: lifts need storeys)".to_owned())
+        });
+        check(
+            checks,
+            "storeys",
+            "storeys.disjoint",
+            "Storeys have their own levels and stretches of the world",
+            overlap.is_none(),
+            format!("overlap={overlap:?}"),
+            overlap.map(|storey| ValidationError::StoreysOverlap { storey }),
+        );
+
+        // Every room on exactly one storey.
+        let off = self
+            .rooms
+            .iter()
+            .find(|r| {
+                let Some(i) = self.storey_at(r.x) else {
+                    return true;
+                };
+                r.right() > self.storeys[i].span.1 + EPS
+            })
+            .map(|r| r.id.clone());
+        check(
+            checks,
+            "storeys",
+            "storeys.rooms_on_storey",
+            "Every room stands on one storey",
+            off.is_none(),
+            format!("off={off:?}"),
+            off.map(|room| ValidationError::RoomOffStorey { room }),
+        );
+
+        // Each storey's rooms tile its span.
+        let untiled = self
+            .storeys
+            .iter()
+            .enumerate()
+            .find(|(i, st)| {
+                let mut rooms = self
+                    .rooms
+                    .iter()
+                    .filter(|r| self.storey_at(r.x) == Some(*i));
+                let first = rooms.next();
+                let last = rooms.next_back().or(first);
+                match (first, last) {
+                    (Some(f), Some(l)) => {
+                        (f.x - st.span.0).abs() > EPS || (l.right() - st.span.1).abs() > EPS
+                    }
+                    _ => true,
+                }
+            })
+            .map(|(_, st)| st.id.clone());
+        check(
+            checks,
+            "storeys",
+            "storeys.tiled",
+            "Each storey's rooms tile it from end to end",
+            untiled.is_none(),
+            format!("untiled={untiled:?}"),
+            untiled.map(|storey| ValidationError::StoreyNotTiled { storey }),
+        );
+
+        // Lifts: two or more stops, each on its own real storey, inside it.
+        let bad_lift = self
+            .lifts
+            .iter()
+            .find(|l| {
+                let storeys: Vec<Option<usize>> =
+                    l.stops.iter().map(|s| self.storey(&s.storey)).collect();
+                let distinct = storeys
+                    .iter()
+                    .enumerate()
+                    .all(|(i, a)| storeys.iter().skip(i + 1).all(|b| a != b));
+                l.stops.len() < 2
+                    || !distinct
+                    || l.start >= l.stops.len()
+                    || l.travel_time.partial_cmp(&0.0) != Some(std::cmp::Ordering::Greater)
+                    || l.stops
+                        .iter()
+                        .zip(&storeys)
+                        .any(|(stop, st)| st.is_none_or(|i| !self.storeys[i].contains(stop.x)))
+            })
+            .map(|l| l.id.clone());
+        check(
+            checks,
+            "lifts",
+            "lifts.well_formed",
+            "Every lift stops on two or more storeys, once on each",
+            bad_lift.is_none(),
+            format!("bad={bad_lift:?}"),
+            bad_lift.map(|lift| ValidationError::LiftMalformed { lift }),
+        );
+    }
+
     // Room-dependent checks (only run when `rooms` is non-empty).
     fn validate_rooms(&self, checks: &mut Vec<Check>) {
         // unique room ids
@@ -1133,6 +1364,10 @@ impl ScenarioDefinition {
         let mut gap: Option<RoomId> = None;
         for pair in self.rooms.windows(2) {
             let (a, b) = (&pair[0], &pair[1]);
+            // Storeys are separate stretches: the step between them is not a gap.
+            if self.storey_at(a.x) != self.storey_at(b.x) {
+                continue;
+            }
             if (a.right() - b.x).abs() > EPS {
                 gap = Some(a.id.clone());
                 break;

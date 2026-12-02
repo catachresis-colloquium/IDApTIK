@@ -27,6 +27,9 @@ pub struct SimState {
     pub log: Vec<LogLine>,
     /// Every event the run has emitted, in order (the deterministic artifact).
     pub event_log: Vec<SimEvent>,
+    /// How many times the run has restarted. Frontend state that belongs to a
+    /// run (screens, overlays, cameras) watches this to start over with it.
+    pub restarts: u32,
 }
 
 impl SimState {
@@ -48,6 +51,7 @@ impl SimState {
             sim,
             log: Vec::new(),
             event_log: Vec::new(),
+            restarts: 0,
         };
         state.ingest(startup);
         Ok(state)
@@ -63,6 +67,7 @@ impl SimState {
             sim,
             log: Vec::new(),
             event_log: Vec::new(),
+            restarts: 0,
         };
         state.ingest(startup);
         state
@@ -75,6 +80,7 @@ impl SimState {
             .any(|event| matches!(event, SimEvent::Restarted { .. }))
         {
             self.log.clear();
+            self.restarts += 1;
         }
         self.sim = sim.clone();
         self.ingest(events.to_vec());
@@ -181,15 +187,17 @@ pub struct SimDriverPlugin {
     /// attached (ADR-0012), started from the roof (`scenario::rooftop`).
     /// Off for the parity tests, which replay the canonical unwired floor.
     pub wired: bool,
+    /// Play this floor instead (a loaded package's, say), as it is.
+    pub floor: Option<idaptik_core::scenario::ScenarioDefinition>,
 }
 
 impl Plugin for SimDriverPlugin {
     fn build(&self, app: &mut App) {
         // The played floor starts on the roof (see `scenario::rooftop`).
-        let def = if self.wired {
-            idaptik_core::scenario::ghost_lobby_rooftop()
-        } else {
-            ghost_lobby()
+        let def = match (&self.floor, self.wired) {
+            (Some(def), _) => def.clone(),
+            (None, true) => idaptik_core::scenario::ghost_lobby_rooftop(),
+            (None, false) => ghost_lobby(),
         };
         Self::install_floor(app, def, self.cfg, self.seed);
     }
@@ -204,7 +212,7 @@ impl SimDriverPlugin {
         seed: u32,
     ) {
         let state = SimState::with_definition(def, cfg, seed)
-            .expect("the canonical Ghost Lobby definition is valid");
+            .expect("the floor's definition is valid");
         let visual = VisualBuffers::primed(&state.sim);
         app.insert_resource(state)
             .insert_resource(visual)
@@ -230,6 +238,7 @@ pub fn step_sim(
         .any(|e| matches!(e, SimEvent::Restarted { .. }));
     if restarted {
         state.log.clear();
+        state.restarts += 1;
     }
     visual.commit(&state.sim, restarted);
     state.ingest(events);

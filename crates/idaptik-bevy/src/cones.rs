@@ -27,14 +27,35 @@ const Z_CONES: f32 = 3.5;
 const LIVE: (f32, f32) = (0.16, 0.5);
 const DEAD: (f32, f32) = (0.05, 0.14);
 
-/// The overlay image and the canvas rectangle it covers.
+/// The overlay: one image per storey (one for a single-storey floor).
 #[derive(Resource)]
 pub struct ConeOverlay {
+    layers: Vec<ConeLayer>,
+}
+
+/// One storey's overlay image and the canvas rectangle it covers.
+struct ConeLayer {
     image: Handle<Image>,
     /// Canvas x and y of the overlay's top-left corner.
     origin: (f64, f64),
+    /// The world x it covers, end to end.
+    span: (f64, f64),
     w: usize,
     h: usize,
+}
+
+impl ConeOverlay {
+    /// The layer a cone cast from world `x` is drawn on.
+    fn layer_for(&self, x: f64) -> Option<usize> {
+        self.layers
+            .iter()
+            .position(|l| x >= l.span.0 && x <= l.span.1)
+            .or(if self.layers.is_empty() {
+                None
+            } else {
+                Some(0)
+            })
+    }
 }
 
 /// A triangle in overlay pixels.
@@ -91,42 +112,53 @@ fn rgb(color: Color) -> [u8; 3] {
 /// Spawn the overlay over the building's rooms. Runs after the scene setup.
 pub fn setup_cones(mut commands: Commands, sim: Res<SimState>, mut images: ResMut<Assets<Image>>) {
     let def = sim.sim.definition();
-    let map = SceneMap::new(def.world.width, def.world.floor, def.floor_id);
-    let (wu, hu) = (def.world.width, def.world.floor - CEILING_Y);
-    let w = (wu * f64::from(SPRITE_PX)).ceil() as usize;
-    let h = (hu * f64::from(SPRITE_PX)).ceil() as usize;
-    let mut image = Image::new(
-        Extent3d {
-            width: w as u32,
-            height: h as u32,
-            depth_or_array_layers: 1,
-        },
-        TextureDimension::D2,
-        vec![0; w * h * 4],
-        TextureFormat::Rgba8UnormSrgb,
-        RenderAssetUsages::RENDER_WORLD | RenderAssetUsages::MAIN_WORLD,
-    );
-    image.sampler = ImageSampler::nearest();
-    let handle = images.add(image);
-    let size = Vec2::new(w as f32, h as f32) / SPRITE_PX;
-    commands.spawn((
-        GhostLobbySceneMarker,
-        Sprite {
-            image: handle.clone(),
-            custom_size: Some(size),
-            ..Default::default()
-        },
-        Transform::from_translation(
-            map.box_center(0.0, CEILING_Y, f64::from(size.x), f64::from(size.y))
-                .extend(Z_CONES),
-        ),
-    ));
-    commands.insert_resource(ConeOverlay {
-        image: handle,
-        origin: (0.0, CEILING_Y),
-        w,
-        h,
-    });
+    let map = SceneMap::of(def);
+    let spans: Vec<(f64, f64)> = if map.bands().stacked() {
+        map.bands().spans().map(|(lo, hi, _)| (lo, hi)).collect()
+    } else {
+        vec![(0.0, def.world.width)]
+    };
+    let hu = def.world.floor - CEILING_Y;
+    let mut layers = Vec::new();
+    for span in spans {
+        let wu = span.1 - span.0;
+        let w = (wu * f64::from(SPRITE_PX)).ceil() as usize;
+        let h = (hu * f64::from(SPRITE_PX)).ceil() as usize;
+        let mut image = Image::new(
+            Extent3d {
+                width: w as u32,
+                height: h as u32,
+                depth_or_array_layers: 1,
+            },
+            TextureDimension::D2,
+            vec![0; w * h * 4],
+            TextureFormat::Rgba8UnormSrgb,
+            RenderAssetUsages::RENDER_WORLD | RenderAssetUsages::MAIN_WORLD,
+        );
+        image.sampler = ImageSampler::nearest();
+        let handle = images.add(image);
+        let size = Vec2::new(w as f32, h as f32) / SPRITE_PX;
+        commands.spawn((
+            GhostLobbySceneMarker,
+            Sprite {
+                image: handle.clone(),
+                custom_size: Some(size),
+                ..Default::default()
+            },
+            Transform::from_translation(
+                map.box_at(span.0, CEILING_Y, f64::from(size.x), f64::from(size.y))
+                    .extend(Z_CONES),
+            ),
+        ));
+        layers.push(ConeLayer {
+            image: handle,
+            origin: (span.0, CEILING_Y),
+            span,
+            w,
+            h,
+        });
+    }
+    commands.insert_resource(ConeOverlay { layers });
 }
 
 /// Redraw every cone for this frame.
@@ -141,19 +173,24 @@ pub fn draw_cones(
     };
     let camera_w_px = f64::from(painted.camera.size.x * SPRITE_PX);
     let guard_h = f64::from(painted.guard_stand.size.y);
-    let Some(mut image) = images.get_mut(&overlay.image) else {
-        return;
-    };
-    let Some(buf) = image.data.as_mut() else {
-        return;
-    };
-    buf.fill(0);
-    let (w, h) = (overlay.w, overlay.h);
-    let px = |x: f64, y: f64| {
-        (
-            ((x - overlay.origin.0) * f64::from(SPRITE_PX)) as f32,
-            ((y - overlay.origin.1) * f64::from(SPRITE_PX)) as f32,
-        )
+    // Rasterise into each storey's buffer, then copy them into their images.
+    let mut bufs: Vec<Vec<u8>> = overlay
+        .layers
+        .iter()
+        .map(|l| vec![0u8; l.w * l.h * 4])
+        .collect();
+    let mut cone = |from_x: f64, tri: [(f64, f64); 3], rgb: [u8; 3], fill: f32, edge: f32| {
+        let Some(k) = overlay.layer_for(from_x) else {
+            return;
+        };
+        let l = &overlay.layers[k];
+        let px = |(x, y): (f64, f64)| {
+            (
+                ((x - l.origin.0) * f64::from(SPRITE_PX)) as f32,
+                ((y - l.origin.1) * f64::from(SPRITE_PX)) as f32,
+            )
+        };
+        fill_cone(&mut bufs[k], l.w, l.h, tri.map(px), rgb, fill, edge);
     };
     let def = sim.sim.definition();
     let s = sim.sim.state();
@@ -176,8 +213,13 @@ pub fn draw_cones(
         };
         // From the sprite's lens, mirrored with the sprite (`art::camera_lens`).
         let lens = crate::art::camera_lens(cam, camera_w_px);
-        let tri = [px(lens.0, lens.1), px(lo, floor), px(hi, floor)];
-        fill_cone(buf, w, h, tri, rgb(color), fill, edge);
+        cone(
+            cam.x,
+            [lens, (lo, floor), (hi, floor)],
+            rgb(color),
+            fill,
+            edge,
+        );
     }
 
     // Billy's sight, from head height, once he is on the floor in a crisis.
@@ -193,12 +235,22 @@ pub fn draw_cones(
             b.x + def.billy.w * 0.5,
             billy_eye_y(b.y, def.billy.h, guard_h),
         );
-        let tri = [
-            px(eye.0, eye.1),
-            px(eye.0 + facing * reach, floor - 70.0),
-            px(eye.0 + facing * reach, floor),
-        ];
-        fill_cone(buf, w, h, tri, rgb(palette::ALARM), LIVE.0, LIVE.1);
+        // Not from inside the lift's car: nothing sees out of it.
+        if b.riding.is_none() {
+            let tri = [
+                eye,
+                (eye.0 + facing * reach, floor - 70.0),
+                (eye.0 + facing * reach, floor),
+            ];
+            cone(eye.0, tri, rgb(palette::ALARM), LIVE.0, LIVE.1);
+        }
+    }
+    for (l, buf) in overlay.layers.iter().zip(bufs) {
+        if let Some(mut image) = images.get_mut(&l.image)
+            && let Some(data) = image.data.as_mut()
+        {
+            data.copy_from_slice(&buf);
+        }
     }
 }
 

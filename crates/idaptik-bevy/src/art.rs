@@ -256,7 +256,7 @@ fn standing(
     h: f32,
     z: f32,
 ) -> impl Bundle {
-    let base = map.point(x, floor);
+    let base = map.at(x, floor);
     quad(color, Vec2::new(w, h), base + Vec2::new(0.0, h * 0.5), z)
 }
 
@@ -270,8 +270,8 @@ pub fn setup_art(
     mut images: ResMut<Assets<Image>>,
 ) {
     let def = sim.sim.definition();
-    let map = SceneMap::new(def.world.width, def.world.floor, def.floor_id);
-    let w = def.world.width;
+    let map = SceneMap::of(def);
+    let w = crate::storeys::drawn_width(def);
     let floor = def.world.floor;
     let roof = CEILING_Y;
     // Wide enough that a camera following anyone never sees past the set.
@@ -317,23 +317,26 @@ pub fn setup_art(
     }
 
     // 3. The building's shell: walls, roof slab, signal fascia, stepped crown.
+    //    On a building of storeys the shell runs up behind them all (the
+    //    slate between the rows is the slabs) and the roof sits on the top.
     let room_h = (floor - roof) as f32;
+    let up = Vec2::new(0.0, map.top_rise());
     commands.spawn(quad(
         palette::SLATE,
-        Vec2::new(w as f32 + 24.0, room_h + 26.0),
-        map.point(centre_x, (roof + floor) * 0.5 - 6.0),
+        Vec2::new(w as f32 + 24.0, room_h + 26.0 + up.y),
+        map.point(centre_x, (roof + floor) * 0.5 - 6.0) + up * 0.5,
         Z_SHELL,
     ));
     commands.spawn(quad(
         palette::SLAB,
         Vec2::new(w as f32 + 24.0, 18.0),
-        map.point(centre_x, roof - 12.0),
+        map.point(centre_x, roof - 12.0) + up,
         Z_SHELL + 0.1,
     ));
     commands.spawn(quad(
         palette::SIGNAL,
         Vec2::new(w as f32 + 24.0, 2.0),
-        map.point(centre_x, roof - 3.0),
+        map.point(centre_x, roof - 3.0) + up,
         Z_SHELL + 0.2,
     ));
     for (k, step_w) in [520.0f32, 380.0, 240.0].iter().enumerate() {
@@ -341,13 +344,13 @@ pub fn setup_art(
         commands.spawn(quad(
             palette::SLAB,
             Vec2::new(*step_w, 14.0),
-            map.point(centre_x, y),
+            map.point(centre_x, y) + up,
             Z_SHELL + 0.1,
         ));
         commands.spawn(quad(
             palette::SIGNAL.with_alpha(0.7),
             Vec2::new(*step_w, 1.0),
-            map.point(centre_x, y - 7.0),
+            map.point(centre_x, y - 7.0) + up,
             Z_SHELL + 0.2,
         ));
     }
@@ -355,13 +358,13 @@ pub fn setup_art(
     commands.spawn(quad(
         palette::SLAB,
         Vec2::new(3.0, 70.0),
-        map.point(centre_x, roof - 63.0 - 35.0),
+        map.point(centre_x, roof - 63.0 - 35.0) + up,
         Z_SHELL,
     ));
     commands.spawn(quad(
         palette::ALARM,
         Vec2::new(5.0, 5.0),
-        map.point(centre_x, roof - 63.0 - 72.0),
+        map.point(centre_x, roof - 63.0 - 72.0) + up,
         Z_SHELL + 0.1,
     ));
     // The facade's lettering, in the pixel font, with a one-pixel shadow.
@@ -376,7 +379,7 @@ pub fn setup_art(
         GhostLobbySceneMarker,
         sprites::painted_bundle(
             &name,
-            map.point(centre_x, roof - 23.0),
+            map.point(centre_x, roof - 23.0) + up,
             Z_SHELL + 0.3,
             Color::WHITE,
         ),
@@ -391,7 +394,7 @@ pub fn setup_art(
         GhostLobbySceneMarker,
         sprites::painted_bundle(
             &tag,
-            map.point(centre_x, roof - 106.0),
+            map.point(centre_x, roof - 106.0) + up,
             Z_SHELL + 0.3,
             Color::WHITE,
         ),
@@ -425,7 +428,7 @@ pub fn setup_art(
     for (k, room) in def.rooms.iter().enumerate() {
         let cx = room.x + room.w * 0.5;
         let size = Vec2::new(room.w as f32 - 6.0, room_h);
-        let centre = map.box_center(room.x, roof, room.w, floor - roof);
+        let centre = map.box_at(room.x, roof, room.w, floor - roof);
         commands.spawn((
             quad(palette::ALARM.with_alpha(0.0), size, centre, Z_WASH + 0.05),
             CrisisWash,
@@ -439,7 +442,7 @@ pub fn setup_art(
             RoomLight::Fitting(k),
             sprites::painted_bundle(
                 &painted.ceiling_light,
-                map.point(cx, fitting_y),
+                map.at(cx, fitting_y),
                 Z_PROPS,
                 Color::WHITE,
             ),
@@ -453,7 +456,7 @@ pub fn setup_art(
         commands.spawn((
             GhostLobbySceneMarker,
             RoomLight::Cone(k),
-            sprites::painted_bundle(&cone, map.point(cx, floor), Z_POOL, Color::WHITE),
+            sprites::painted_bundle(&cone, map.at(cx, floor), Z_POOL, Color::WHITE),
         ));
         // Darkness over the whole room when its lights are off: over the
         // walls, props and doors, under the people and the vision cones.
@@ -478,7 +481,7 @@ pub fn setup_art(
                     0.45,
                 )
                 .into_painted(&mut images),
-                map.point(spot.x, floor - 4.0 / f64::from(sprites::SPRITE_PX)),
+                map.at(spot.x, floor - 4.0 / f64::from(sprites::SPRITE_PX)),
                 Z_PROPS - 0.05,
                 Color::WHITE,
             ),
@@ -499,12 +502,7 @@ pub fn setup_art(
         if let idaptik_core::scenario::definition::ConsolePlace::Room { x, .. } = con.place {
             commands.spawn((
                 GhostLobbySceneMarker,
-                sprites::painted_bundle(
-                    &painted.crt_console,
-                    map.point(x, floor),
-                    Z_PROPS,
-                    PROP_TINT,
-                ),
+                sprites::painted_bundle(&painted.crt_console, map.at(x, floor), Z_PROPS, PROP_TINT),
             ));
             commands.spawn((
                 GhostLobbySceneMarker,
@@ -514,7 +512,7 @@ pub fn setup_art(
                     custom_size: Some(Vec2::new(110.0, 80.0)),
                     ..Default::default()
                 },
-                Transform::from_translation(map.point(x, floor - 48.0).extend(Z_POOL)),
+                Transform::from_translation(map.at(x, floor - 48.0).extend(Z_POOL)),
             ));
         }
     }
@@ -525,7 +523,7 @@ pub fn setup_art(
         let facing = camera_facing(cam) as f32;
         let size = painted.camera.size;
         let led = camera_point(cam, f64::from(size.x * sprites::SPRITE_PX), CAMERA_LED_PX);
-        let top = map.point(cam.x, roof);
+        let top = map.at(cam.x, roof);
         commands.spawn((
             GhostLobbySceneMarker,
             Sprite {
@@ -540,7 +538,7 @@ pub fn setup_art(
             quad(
                 palette::ALARM,
                 Vec2::splat(1.0 / sprites::SPRITE_PX),
-                map.point(led.0, led.1),
+                map.at(led.0, led.1),
                 Z_PROPS + 0.2,
             ),
             CameraLed,
@@ -553,7 +551,7 @@ pub fn setup_art(
             GhostLobbySceneMarker,
             sprites::painted_bundle(
                 &painted.badge_reader,
-                map.point(door.x - 16.0, floor - 40.0),
+                map.at(door.x - 16.0, floor - 40.0),
                 Z_PROPS,
                 Color::WHITE,
             ),
@@ -669,7 +667,7 @@ fn spawn_prop(
     for (piece, dx) in pieces {
         commands.spawn((
             GhostLobbySceneMarker,
-            sprites::painted_bundle(piece, map.point(x + dx, floor), Z_PROPS, PROP_TINT),
+            sprites::painted_bundle(piece, map.at(x + dx, floor), Z_PROPS, PROP_TINT),
         ));
     }
 }
@@ -733,7 +731,7 @@ pub fn animate_art(
     }
 
     let floor = def.world.floor;
-    let w = def.world.width;
+    let w = crate::storeys::drawn_width(def);
 
     // Rain, outside the building only: one-pixel streaks on the art grid.
     let px = 1.0 / f64::from(sprites::SPRITE_PX);
@@ -747,7 +745,7 @@ pub fn animate_art(
         let (x, bottom) = (snap(x), snap(bottom));
         let over_building = x > -12.0 && x < w + 12.0;
         let shown = if over_building {
-            bottom < CEILING_Y - 22.0
+            bottom < CEILING_Y - 22.0 - f64::from(map.top_rise())
         } else {
             bottom <= floor
         };

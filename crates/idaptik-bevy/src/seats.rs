@@ -355,7 +355,8 @@ pub fn spawn_cameras(commands: &mut Commands, base_scale: f32) {
         IsDefaultUiCamera,
         RenderLayers::layer(UI_LAYER),
         Camera {
-            order: 3,
+            // Over everything, the deck's feed window (order 3) included.
+            order: 4,
             clear_color: ClearColorConfig::None,
             ..Default::default()
         },
@@ -492,7 +493,8 @@ pub fn layout_seats(
                 && sim.as_ref().is_some_and(|sim| {
                     let def = sim.sim.definition();
                     let p = &sim.sim.state().player;
-                    let (van_x, _) = crate::art::van_anchor(def.world.width, def.world.floor);
+                    let (van_x, _) =
+                        crate::art::van_anchor(crate::storeys::drawn_width(def), def.world.floor);
                     let view_w = f64::from(
                         size.x * crate::scene::PIXEL_SCALE * crate::scene::Space::Street.zoom(),
                     );

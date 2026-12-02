@@ -232,11 +232,14 @@ pub fn apply_effects(
                     events.push(event);
                 }
             }
+            // A lift's car is moved by the sim itself (`net_hack` sends it on),
+            // since its trip is sim state, not table state.
+            Effect::ElevatorCalled(_) => {}
             // The floor graph authors no node with these actuations, so nothing on
             // this floor can raise them. They are matched explicitly, and left to
             // do nothing, so that a future `Effect` variant is a compile error here
             // rather than a silent no-op.
-            Effect::LockDisengaged(_) | Effect::ElevatorCalled(_) | Effect::SensorMuted(_) => {}
+            Effect::LockDisengaged(_) | Effect::SensorMuted(_) => {}
         }
     }
     events

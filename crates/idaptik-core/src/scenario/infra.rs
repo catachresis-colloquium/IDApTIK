@@ -289,7 +289,7 @@ pub fn room_unlit(def: &ScenarioDefinition, state: &RuntimeState, room: &str) ->
     // A wire has switched the room's lights off (ADR-0012).
     if let (Some(net), Some(sig)) = (&def.signal, &state.signal) {
         for (d, s) in net.devices.iter().zip(&sig.devices) {
-            if d.node.as_deref() == Some(light.as_str()) && !s.active {
+            if d.node.as_deref() == Some(light.as_str()) && !s.on {
                 return true;
             }
         }
