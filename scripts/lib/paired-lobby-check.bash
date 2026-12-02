@@ -62,16 +62,25 @@ paired_lobby_check() (
       printf '\r' >&3
       sleep 2
       require_stopped "$round-a.tty" "$round-return.tty"
-      started=$(date +%s%3N)
-      printf '\r' >&4
-      hacker_screen=$round-return.tty
     else
       sleep 2
       require_stopped "$round-a.tty" "$round-b.tty"
-      started=$(date +%s%3N)
-      printf '\r' >&3
-      hacker_screen=$round-b.tty
     fi
+    # Both admitted processes disappear before any gameplay. Neither has a
+    # running snapshot. Re-form this epoch's lobby with two fresh decisions.
+    kill -TERM -- "-$left" "-$right"
+    wait "$left" || true
+    wait "$right" || true
+    launch_terminal infiltrator "$round-both-a" 3; left=$launched
+    launch_terminal hacker "$round-both-b" 4; right=$launched
+    await_screen "$round-both-a.tty" "$left" 'Partner:'
+    await_screen "$round-both-b.tty" "$right" 'Partner:'
+    printf '\r' >&3
+    sleep 1
+    require_stopped "$round-both-a.tty" "$round-both-b.tty"
+    started=$(date +%s%3N)
+    printf '\r' >&4
+    hacker_screen=$round-both-b.tty
     # Pause from the field seat, resume from the hacker seat, then use genuine
     # hacker controls after the shared pause. The run budget counts paused steps.
     await_screen "$hacker_screen" "$right" 'vantage'
@@ -100,6 +109,18 @@ paired_lobby_check() (
     ' "$round-hacker.json" >/dev/null
     wait "$left"; wait "$right"; workers=()
     echo "PASS $round: fresh readiness, 360 lockstep steps in ${elapsed}ms, byte-identical results from the same profiles"
+    # Both lost live state must fail promptly, without silently restarting.
+    launch_terminal infiltrator "$round-ended-a" 3; left=$launched
+    launch_terminal hacker "$round-ended-b" 4; right=$launched
+    for ((i=0; i<150; i++)); do
+      grep -aqF 'checkpoint' "$round-ended-a.tty" && grep -aqF 'checkpoint' "$round-ended-b.tty" && break
+      sleep 0.1
+    done
+    grep -aqF 'checkpoint' "$round-ended-a.tty"
+    grep -aqF 'checkpoint' "$round-ended-b.tty"
+    if wait "$left"; then return 1; fi
+    if wait "$right"; then return 1; fi
+    workers=()
     kill "$host"; wait "$host" || true; host=''
     exec 3>&- 4>&-
   done

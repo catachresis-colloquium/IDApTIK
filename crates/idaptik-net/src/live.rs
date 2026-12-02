@@ -130,7 +130,7 @@ pub async fn run_live_seat<T: SessionTransport, F: LiveFrontend>(
     fe: &mut F,
 ) -> Result<LiveEnd, NetError> {
     client.join_legacy_game(&cfg.session_id, cfg.role).await?;
-    run_joined_live_seat(client, cfg, script, fe, 0).await
+    run_joined_live_seat(client, cfg, script, fe, 0, None).await
 }
 
 pub(crate) async fn run_joined_live_seat<T: SessionTransport, F: LiveFrontend>(
@@ -139,6 +139,7 @@ pub(crate) async fn run_joined_live_seat<T: SessionTransport, F: LiveFrontend>(
     script: &ScriptFile,
     fe: &mut F,
     mut seq: u64,
+    mut receipt: Option<crate::ready::PhaseReceipt>,
 ) -> Result<LiveEnd, NetError> {
     let mut hello = Hello::new(cfg.role, script, 0);
     if fe.ready_lobby() {
@@ -162,7 +163,14 @@ pub(crate) async fn run_joined_live_seat<T: SessionTransport, F: LiveFrontend>(
         crate::ready::wait(client, cfg, &hello, fe, None).await?;
         LockstepCore::new(cfg.role, cfg.input_delay, script).map_err(NetError::Session)?
     } else if cfg.rejoin {
-        match await_resync(client, cfg, &hello).await? {
+        match await_resync(
+            client,
+            cfg,
+            &hello,
+            receipt.as_ref().is_some_and(|p| p.pending),
+        )
+        .await?
+        {
             Some(Reentry::Running(resync)) => {
                 LockstepCore::adopt_resync(cfg.role, cfg.input_delay, *resync)?
             }
@@ -190,6 +198,9 @@ pub(crate) async fn run_joined_live_seat<T: SessionTransport, F: LiveFrontend>(
             None => return Ok(LiveEnd::NoPeer),
         }
     };
+    if let Some(phase) = &mut receipt {
+        phase.before_play().await?;
+    }
     fe.history(core.sim(), core.log());
     fe.status(LiveStatus::Live);
 
@@ -477,6 +488,7 @@ async fn await_resync<T: SessionTransport>(
     client: &mut PhoenixClient<T>,
     cfg: &LiveConfig,
     own_hello: &Hello,
+    pending_lobby: bool,
 ) -> Result<Option<Reentry>, NetError> {
     let mut assembly = crate::resync_parts::Assembly::default();
     let mut survivor = None;
@@ -494,6 +506,9 @@ async fn await_resync<T: SessionTransport>(
         // resync — is deliberately dropped: the resync's pending sets are the
         // authoritative copy of that window, and consuming a command both
         // live *and* from the payload would double-count it.
+        if b.event == "peer_joined" {
+            push_control(client, own_hello).await?;
+        }
         if b.event != "event" {
             continue;
         }
@@ -507,16 +522,40 @@ async fn await_resync<T: SessionTransport>(
                             "seats configured for different runs".into(),
                         ));
                     }
+                    if own_hello.lobby_nonce.is_some()
+                        && survivor
+                            .as_ref()
+                            .is_none_or(|old: &Hello| old.lobby_nonce != h.lobby_nonce)
+                    {
+                        use crate::ready::{Action, Message};
+                        // A live survivor answers with its checkpoint. Two returning
+                        // processes can offer tick zero only if one can establish
+                        // that no tick could have been committed with that seat.
+                        let action = if pending_lobby {
+                            Action::Offer
+                        } else {
+                            Action::NeedsSnapshot
+                        };
+                        push_control(client, own_hello).await?;
+                        push_control(client, &Message::from_pair(own_hello, &h, action)?).await?;
+                    }
                     survivor = Some(h);
                 }
             }
             Some(crate::ready::TAG) if own_hello.lobby_nonce.is_some() => {
                 if let Some(peer) = &survivor
                     && let Ok(msg) = serde_json::from_value::<crate::ready::Message>(b.payload)
-                    && msg.offer()
                     && msg.matches(own_hello, peer)
                 {
-                    return Ok(survivor.take().map(Reentry::Lobby));
+                    match msg.action() {
+                        crate::ready::Action::Offer => {
+                            return Ok(survivor.take().map(Reentry::Lobby));
+                        }
+                        crate::ready::Action::NeedsSnapshot if !pending_lobby => {
+                            return Err(NetError::Session("both returning seats need a running checkpoint; start a fresh private mission".into()));
+                        }
+                        _ => {}
+                    }
                 }
             }
             Some(crate::resync_parts::TAG) if client.is_scoped() => {

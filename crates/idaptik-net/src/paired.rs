@@ -23,6 +23,29 @@ struct Profile {
     key: PathBuf,
 }
 
+impl Profile {
+    // Keep the same handle locked until this seat is released. File locking
+    // and the bounded read run together on the blocking I/O pool.
+    fn read_locked(path: &Path) -> Result<(File, Self), NetError> {
+        use std::io::Read;
+        let mut file = File::open(path).map_err(local)?;
+        file.try_lock().map_err(|_| {
+            NetError::Session("this paired profile is already in use or cannot be locked".into())
+        })?;
+        let mut bytes = Vec::new();
+        (&mut file)
+            .take(16_385)
+            .read_to_end(&mut bytes)
+            .map_err(local)?;
+        if bytes.len() > 16_384 {
+            return Err(NetError::Session("oversized paired profile".into()));
+        }
+        let profile: Profile = serde_json::from_slice(&bytes)
+            .map_err(|_| NetError::Session("invalid paired profile".into()))?;
+        Ok((file, profile))
+    }
+}
+
 fn local(e: std::io::Error) -> NetError {
     NetError::Session(format!("paired profile: {e}"))
 }
@@ -112,22 +135,11 @@ impl PairedRun {
         &self.script
     }
     pub async fn open(path: &Path, selected: Option<&str>) -> Result<Self, NetError> {
-        // Read through the locked handle so a second local process cannot rotate our rejoin credential.
-        use std::io::Read;
-        let mut file = File::open(path).map_err(local)?;
-        file.try_lock().map_err(|_| {
-            NetError::Session("this paired profile is already in use or cannot be locked".into())
-        })?;
-        let mut bytes = Vec::new();
-        (&mut file)
-            .take(16_385)
-            .read_to_end(&mut bytes)
-            .map_err(local)?;
-        if bytes.len() > 16_384 {
-            return Err(NetError::Session("oversized paired profile".into()));
-        }
-        let profile: Profile = serde_json::from_slice(&bytes)
-            .map_err(|_| NetError::Session("invalid paired profile".into()))?;
+        let owned_path = path.to_owned();
+        let (file, profile) =
+            tokio::task::spawn_blocking(move || Profile::read_locked(&owned_path))
+                .await
+                .map_err(|e| NetError::Session(format!("opening paired profile: {e}")))??;
         let identity = Credentials::read(&profile.ca, &profile.certificate, &profile.key).await?;
         let assignment = tokio::time::timeout(
             Duration::from_secs(15),

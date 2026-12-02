@@ -23,7 +23,7 @@ Use a host certificate for that name and a separate client-authentication
 certificate for each player. Players keep their private keys. Give the operator
 the public certificates and send each player only their own generated invite.
 The operator command and environment are in the
-[Burble private host guide](https://github.com/metadatastician/burble/blob/ad2606c14fa6fed115c28829d0549782fb446193/docs/developer/private-game-host.adoc).
+[Burble private host guide](https://github.com/metadatastician/burble/blob/8af6b0e27cce62670b83622ef159681f52b1a010/docs/developer/private-game-host.adoc).
 
 For repeat play in the terminal or graphical client, enrol once on each device. Supply the already
 trusted host and that device's certificate and key. The profile contains paths.
@@ -42,6 +42,12 @@ the lobby. The mission clock begins at the same logical tick after both
 clients acknowledge the two current Ready decisions. Network latency may
 affect when each screen displays that tick. Scripted fixtures start without
 a keyboard and use the existing protocol.
+
+If both paired clients close in the lobby, reopen both profiles. Each seat
+confirms Ready again in the same mission. After play begins, keep one client
+open when the other reconnects. If both processes lose the running game,
+the client reports that it needs a running checkpoint. The operator can
+then open a fresh mission for the same paired devices.
 
 After pairing, launch the graphical seats with `./launcher.sh --paired player.json`
 or `idaptik-bevy --paired player.json`. Add `--session NAME` to select among

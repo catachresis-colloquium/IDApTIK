@@ -181,6 +181,13 @@ pub(crate) async fn play_invite<F: LiveFrontend>(
         }
         None
     };
+    // Read the existing receipt before rotating a returning credential. For a
+    // fresh claim, persist P before making the first rejoin credential visible.
+    let mut receipt = if frontend.ready_lobby() && cfg.rejoin {
+        crate::ready::PhaseReceipt::open(&token_file, true).await?
+    } else {
+        None
+    };
     let (mut client, claim) = tokio::time::timeout(Duration::from_secs(15), async {
         let socket = invite
             .connect(
@@ -208,6 +215,9 @@ pub(crate) async fn play_invite<F: LiveFrontend>(
     .await
     .map_err(|_| NetError::Timeout("private TLS admission"))??;
     let rejoining = cfg.rejoin;
+    if frontend.ready_lobby() && !rejoining {
+        receipt = crate::ready::PhaseReceipt::open(&token_file, false).await?;
+    }
     tokio::task::spawn_blocking(move || save_token(&token_file, &claim.rejoin_token, rejoining))
         .await
         .map_err(|e| NetError::Session(format!("saving rejoin credential: {e}")))??;
@@ -217,6 +227,7 @@ pub(crate) async fn play_invite<F: LiveFrontend>(
         script,
         frontend,
         claim.last_seq.unwrap_or(0),
+        receipt,
     )
     .await?;
     confirm_private_end(end, rejoining)

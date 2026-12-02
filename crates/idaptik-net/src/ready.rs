@@ -20,6 +20,7 @@ pub(crate) enum Action {
     Offer,
     Ready,
     Start,
+    NeedsSnapshot,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -33,7 +34,7 @@ pub(crate) struct Message {
 }
 
 impl Message {
-    fn from_pair(own: &Hello, other: &Hello, action: Action) -> Result<Self, NetError> {
+    pub(crate) fn from_pair(own: &Hello, other: &Hello, action: Action) -> Result<Self, NetError> {
         let a = own.lobby_nonce.ok_or_else(missing_nonce)?;
         let b = other.lobby_nonce.ok_or_else(missing_nonce)?;
         if a == b {
@@ -66,9 +67,66 @@ impl Message {
             && self.hacker == pair.hacker
     }
 
-    pub(crate) fn offer(&self) -> bool {
-        self.action == Action::Offer
+    pub(crate) fn action(&self) -> Action {
+        self.action
     }
+}
+
+/// A private seat keeps one byte beside its epoch-specific rejoin credential.
+/// P means the process has never released a gameplay watermark. R is synced
+/// before the first one can leave the process. Missing/old evidence cannot certify P.
+pub(crate) struct PhaseReceipt {
+    file: tokio::fs::File,
+    pub(crate) pending: bool,
+}
+
+impl PhaseReceipt {
+    pub(crate) async fn open(
+        token_path: &std::path::Path,
+        returning: bool,
+    ) -> Result<Option<Self>, NetError> {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let mut name = token_path.as_os_str().to_owned();
+        name.push(".phase");
+        let mut opts = tokio::fs::OpenOptions::new();
+        opts.read(true).write(true).create_new(!returning);
+        #[cfg(unix)]
+        opts.mode(0o600);
+        let mut file = match opts.open(std::path::PathBuf::from(name)).await {
+            Ok(f) => f,
+            Err(e) if returning && e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+            Err(e) => return Err(phase_error(e)),
+        };
+        let pending = if returning {
+            if file.metadata().await.map_err(phase_error)?.len() == 1 {
+                let mut tag = [0u8; 1];
+                file.read_exact(&mut tag).await.map_err(phase_error)?;
+                tag[0] == b'P'
+            } else {
+                false
+            }
+        } else {
+            file.write_all(b"P").await.map_err(phase_error)?;
+            file.sync_all().await.map_err(phase_error)?;
+            true
+        };
+        Ok(Some(Self { file, pending }))
+    }
+
+    pub(crate) async fn before_play(&mut self) -> Result<(), NetError> {
+        use tokio::io::{AsyncSeekExt, AsyncWriteExt};
+        if self.pending {
+            self.file.rewind().await.map_err(phase_error)?;
+            self.file.write_all(b"R").await.map_err(phase_error)?;
+            self.file.sync_all().await.map_err(phase_error)?;
+            self.pending = false;
+        }
+        Ok(())
+    }
+}
+
+fn phase_error(e: std::io::Error) -> NetError {
+    NetError::Session(format!("recording private mission phase: {e}"))
 }
 
 fn missing_nonce() -> NetError {
@@ -213,6 +271,43 @@ mod tests {
         ready.start_tick = 1;
         assert!(!ready.matches(&left, &right));
         assert!(Message::from_pair(&left, &seat(Role::Hacker, 1), Action::Ready).is_err());
+    }
+
+    #[tokio::test]
+    async fn only_a_known_unstarted_private_seat_can_offer_tick_zero() {
+        let dir = tempfile::tempdir().unwrap();
+        let token = dir.path().join("seat.epoch.rejoin");
+        let path = dir.path().join("seat.epoch.rejoin.phase");
+        assert!(PhaseReceipt::open(&token, true).await.unwrap().is_none());
+        let mut fresh = PhaseReceipt::open(&token, false).await.unwrap().unwrap();
+        assert!(fresh.pending);
+        assert!(
+            PhaseReceipt::open(&token, true)
+                .await
+                .unwrap()
+                .unwrap()
+                .pending
+        );
+        fresh.before_play().await.unwrap();
+        drop(fresh);
+        assert!(
+            !PhaseReceipt::open(&token, true)
+                .await
+                .unwrap()
+                .unwrap()
+                .pending
+        );
+        assert!(PhaseReceipt::open(&token, false).await.is_err());
+        for invalid in [&b""[..], b"?", b"Pending"] {
+            tokio::fs::write(&path, invalid).await.unwrap();
+            assert!(
+                !PhaseReceipt::open(&token, true)
+                    .await
+                    .unwrap()
+                    .unwrap()
+                    .pending
+            );
+        }
     }
 
     #[test]
