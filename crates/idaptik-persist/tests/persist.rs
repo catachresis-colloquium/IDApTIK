@@ -1755,3 +1755,193 @@ fn verify_reports_a_later_snapshot_format_change_as_state_drift() {
     );
     assert!(matches!(store.resume(&id), Err(PersistError::Restore(_))));
 }
+
+/// The session index is a *claim* about the log, and `verify` used to take it on
+/// faith. A stale `last_seq` is not cosmetic: `append_commands` would accept the
+/// sequence number the index offers and overwrite the batch that is really
+/// there, which is silent command loss of exactly the kind a replay store exists
+/// to prevent.
+#[test]
+fn a_stale_session_index_is_reported_and_its_sequence_cannot_be_reused() {
+    use idaptik_persist::schema::SESSIONS;
+    use redb::ReadableTable;
+
+    let dir = tmp();
+    let store = Store::open(dir.path()).expect("open");
+    let id = SessionId::new("s-stale-index");
+    store
+        .begin_session(&id, &record(SimKind::GhostLobby, SNAPSHOT_FORMAT))
+        .expect("begin");
+    let mut s = sim();
+    let mut held = Buttons::default();
+    store
+        .checkpoint(&id, 0, 0, &s.snapshot(), held, false)
+        .expect("base");
+    for (seq, cmds) in [
+        vec![Command::SetButton {
+            button: Button::Right,
+            down: true,
+        }],
+        vec![Command::SetButton {
+            button: Button::Left,
+            down: true,
+        }],
+    ]
+    .iter()
+    .enumerate()
+    {
+        store
+            .append_commands(&id, seq as u64, 0, s.snapshot().tick, cmds)
+            .expect("append");
+        step(&mut s, &mut held, cmds);
+    }
+    let snapshot = s.snapshot();
+    drop(store);
+
+    // Rewind the index only. The command table still holds both batches.
+    {
+        let db = redb::Database::create(dir.path().join("idaptik.redb")).expect("raw database");
+        let txn = db.begin_write().expect("write");
+        {
+            let mut sessions = txn.open_table(SESSIONS).expect("sessions");
+            let mut rec: SessionRecord = {
+                let row = sessions.get(id.as_str()).expect("get").expect("row");
+                serde_json::from_slice(row.value()).expect("decode session")
+            };
+            rec.last_seq = Some(0);
+            let bytes = serde_json::to_vec(&rec).expect("encode session");
+            sessions
+                .insert(id.as_str(), bytes.as_slice())
+                .expect("rewrite session");
+        }
+        txn.commit().expect("commit");
+    }
+    let store = Store::open(dir.path()).expect("reopen");
+
+    let report = store.verify(&id).expect("verify stale index");
+    assert!(!report.ok());
+    assert!(
+        report.issues.iter().any(|issue| matches!(
+            issue,
+            VerifyIssue::LastSeqMismatch {
+                recorded: Some(0),
+                found: Some(1)
+            }
+        )),
+        "{:?}",
+        report.issues
+    );
+
+    let squeeze = [Command::SetButton {
+        button: Button::Sprint,
+        down: true,
+    }];
+    // The index says seq 1 is unwritten; appending it would destroy the batch
+    // that is really there, so the store refuses rather than overwriting.
+    match store.append_commands(&id, 1, 0, 0, &squeeze) {
+        Err(PersistError::SeqOccupied { seq }) => assert_eq!(seq, 1),
+        other => panic!("expected SeqOccupied at seq 1, got {other:?}"),
+    }
+
+    // And the logged batch is intact: resume still replays both of them.
+    let resumed = store.resume(&id).expect("resume");
+    assert_eq!(resumed.snapshot, snapshot);
+    assert_eq!(resumed.held, held);
+    assert_eq!((resumed.checkpoint_at, resumed.next_seq), (0, 1));
+    assert_eq!(resumed.replayed_batches, 2);
+}
+
+/// A checkpoint that covers batches the log does not hold cannot be checked
+/// against the log, and it makes the next `resume` skip whatever is written
+/// between the end of the log and the boundary.
+#[test]
+fn verify_reports_a_checkpoint_that_covers_batches_the_log_does_not_hold() {
+    let dir = tmp();
+    let store = Store::open(dir.path()).expect("open");
+    let id = SessionId::new("s-checkpoint-ahead");
+    store
+        .begin_session(&id, &record(SimKind::GhostLobby, SNAPSHOT_FORMAT))
+        .expect("begin");
+    let mut s = sim();
+    let mut held = Buttons::default();
+    store
+        .checkpoint(&id, 0, 0, &s.snapshot(), held, false)
+        .expect("base");
+    let press = [Command::SetButton {
+        button: Button::Right,
+        down: true,
+    }];
+    store
+        .append_commands(&id, 0, 0, 0, &press)
+        .expect("only batch");
+    step(&mut s, &mut held, &press);
+
+    // Boundary 2 claims a batch that was never logged.
+    store
+        .checkpoint(&id, 2, 0, &s.snapshot(), held, false)
+        .expect("store an over-claiming checkpoint");
+
+    let report = store.verify(&id).expect("verify ahead");
+    assert!(!report.ok());
+    assert!(
+        report.issues.iter().any(|issue| matches!(
+            issue,
+            VerifyIssue::CheckpointAheadOfLog {
+                at: 2,
+                last_seq: Some(0)
+            }
+        )),
+        "{:?}",
+        report.issues
+    );
+
+    // The hazard the report names: the next sequence offered is below the
+    // boundary, so `resume` starts past it.
+    let resumed = store.resume(&id).expect("resume");
+    assert_eq!((resumed.checkpoint_at, resumed.next_seq), (2, 1));
+}
+
+/// A batch written below the newest checkpoint's boundary can never be replayed,
+/// because `resume` starts at that boundary. The store refuses it instead of
+/// recording a command that cannot take effect.
+#[test]
+fn a_batch_below_the_newest_checkpoint_cannot_be_appended() {
+    let dir = tmp();
+    let store = Store::open(dir.path()).expect("open");
+    let id = SessionId::new("s-behind-boundary");
+    store
+        .begin_session(&id, &record(SimKind::GhostLobby, SNAPSHOT_FORMAT))
+        .expect("begin");
+    let mut s = sim();
+    let mut held = Buttons::default();
+    store
+        .checkpoint(&id, 0, 0, &s.snapshot(), held, false)
+        .expect("base");
+    let press = [Command::SetButton {
+        button: Button::Right,
+        down: true,
+    }];
+    store
+        .append_commands(&id, 0, 0, 0, &press)
+        .expect("only batch");
+    step(&mut s, &mut held, &press);
+    store
+        .checkpoint(&id, 2, 0, &s.snapshot(), held, false)
+        .expect("checkpoint at the boundary");
+
+    match store.append_commands(&id, 1, 0, 0, &press) {
+        Err(PersistError::SeqBehindCheckpoint { seq, at }) => {
+            assert_eq!((seq, at), (1, 2));
+        }
+        other => panic!("expected SeqBehindCheckpoint at seq 1, got {other:?}"),
+    }
+
+    // The boundary itself stays writable, and that batch really does replay.
+    store
+        .append_commands(&id, 2, 0, s.snapshot().tick, &[])
+        .expect("boundary stays writable");
+    step(&mut s, &mut held, &[]);
+    let resumed = store.resume(&id).expect("resume");
+    assert_eq!(resumed.replayed_batches, 1);
+    assert_eq!(resumed.snapshot, s.snapshot());
+}

@@ -166,6 +166,13 @@ impl Store {
     /// The batch row and the session's `last_seq` are written in **one**
     /// transaction, so a crash cannot leave the index claiming a `seq` the log
     /// does not contain.
+    ///
+    /// Refuses a `seq` that is at or below `last_seq`
+    /// ([`PersistError::SeqRegression`]), already occupied by a row the index
+    /// does not know about ([`PersistError::SeqOccupied`]), or below the newest
+    /// checkpoint's boundary ([`PersistError::SeqBehindCheckpoint`]). The first
+    /// two would overwrite a logged batch; the third would record a command no
+    /// resume can replay.
     pub fn append_commands(
         &self,
         id: &SessionId,
@@ -186,6 +193,14 @@ impl Store {
                     attempted: seq,
                 });
             }
+            // A command written below the newest checkpoint's boundary is never
+            // replayed: `resume` starts at that boundary. Recording it would be
+            // recording a command that cannot happen — refuse instead.
+            if let Some(&at) = rec.checkpoints.last()
+                && seq < at
+            {
+                return Err(PersistError::SeqBehindCheckpoint { seq, at });
+            }
             let batch = CommandBatch {
                 epoch,
                 tick,
@@ -193,6 +208,13 @@ impl Store {
             };
             let bytes = serde_json::to_vec(&batch)?;
             let mut table = txn.open_table(COMMANDS)?;
+            // `seq > last` is not enough on its own: if the index is behind the
+            // log, this insert would silently replace a batch that is really
+            // there. Refuse rather than overwrite — an append is never a
+            // rewrite of somebody else's command.
+            if table.get((id.as_str(), seq))?.is_some() {
+                return Err(PersistError::SeqOccupied { seq });
+            }
             table.insert((id.as_str(), seq), bytes.as_slice())?;
             drop(table);
 
@@ -409,7 +431,10 @@ impl Store {
     /// Two passes:
     ///
     /// 1. **Log-level** — sequence contiguity, epoch monotonicity, decodability,
-    ///    blob integrity, and checkpoint ticks relative to preceding batches.
+    ///    blob integrity, checkpoint ticks relative to preceding batches, the
+    ///    session index agreeing with the rows it indexes
+    ///    ([`VerifyIssue::LastSeqMismatch`]), and no checkpoint claiming batches
+    ///    the log does not hold ([`VerifyIssue::CheckpointAheadOfLog`]).
     /// 2. **State-level** — for [`SimKind::GhostLobby`], restore the earliest
     ///    decodable checkpoint, tick the subsequent batches, and compare held
     ///    buttons, the frontend pause latch, and the whole `RuntimeSnapshot` at
@@ -445,12 +470,16 @@ impl Store {
         // --- pass 1: the log -------------------------------------------------
 
         let mut batches: BTreeMap<u64, CommandBatch> = BTreeMap::new();
+        // The newest row *key*, decodable or not: the index is a claim about
+        // which sequences exist, not about which happen to parse.
+        let mut newest_row: Option<u64> = None;
         {
             let commands = txn.open_table(COMMANDS)?;
             let range = commands.range((id.as_str(), 0u64)..=(id.as_str(), u64::MAX))?;
             for entry in range {
                 let (k, v) = entry?;
                 let seq = k.value().1;
+                newest_row = Some(seq);
                 match serde_json::from_slice::<CommandBatch>(v.value()) {
                     Ok(b) => {
                         batches.insert(seq, b);
@@ -498,6 +527,28 @@ impl Store {
                         }
                     }
                 }
+            }
+        }
+
+        // Two ways the session index can disagree with the commands it indexes.
+        // Both matter to `resume`, which reads `last_seq` and the newest
+        // checkpoint and then tells the caller which `seq` to write next: a
+        // stale `last_seq` hands out an occupied sequence, and a checkpoint past
+        // the end of the log makes every later `resume` skip the commands
+        // written in the gap.
+        if rec.last_seq != newest_row {
+            issues.push(VerifyIssue::LastSeqMismatch {
+                recorded: rec.last_seq,
+                found: newest_row,
+            });
+        }
+        let log_ceiling = newest_row.map_or(0, |last| last.saturating_add(1));
+        for &at in cps.keys() {
+            if at > log_ceiling {
+                issues.push(VerifyIssue::CheckpointAheadOfLog {
+                    at,
+                    last_seq: newest_row,
+                });
             }
         }
 
