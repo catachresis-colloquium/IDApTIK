@@ -99,8 +99,8 @@ login is required, and remote targets are refused before connecting. The Rust cl
 For two computers on a private network, start the private Burble host and use
 `./launcher.sh --private-join` with each player's own invite and certificate.
 See [private multiplayer setup](docs/MULTIPLAYER-TROUBLESHOOTING.md#two-computers-on-a-private-network).
-The binary protocol and durable session receipts remain tracked in
-[Burble #254](https://github.com/metadatastician/burble/issues/254).
+Private hosts can select the negotiated 0.8 binary journal. Each game seat checks
+the final peer digest independently of the transport receipt.
 
 On WSL2, `./launcher.sh --solo --windows-client` builds and runs the native
 Windows client instead of the WSLg one; use it when a WSLg window dies during

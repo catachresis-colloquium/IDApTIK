@@ -824,9 +824,6 @@ jobs:
     name: session-loopback (Burble relay + two-seat determinism gate)
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    env:
-      # Pinned private admission and the local legacy relay.
-      BURBLE_REF: 28f2eda4adfe3d66f0a3dec0fd053e286bd7b86f
     steps:
       - name: Checkout
         run: |
@@ -836,6 +833,8 @@ jobs:
           git checkout --detach --force FETCH_HEAD
       - name: Checkout pinned Burble game-session fabric
         run: |
+          BURBLE_REF=$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["workspace"]["dependencies"]["burble-client"]["rev"])')
+          [[ "$BURBLE_REF" =~ ^[0-9a-f]{40}$ ]]
           git init ../burble
           git -C ../burble remote add origin https://github.com/metadatastician/burble.git
           git -C ../burble fetch --no-tags --depth=1 origin "$BURBLE_REF"
@@ -861,7 +860,7 @@ jobs:
       # above; run: step only, so the actions.lock set is unchanged.
       - name: just evil-weevil-relay-check (model vs pinned GameChannel)
         run: just evil-weevil-relay-check
-      - name: Private TLS admission, peer loss and deterministic rejoin
+      - name: Private TLS JSON and 0.8 binary sessions, peer loss and deterministic rejoin
         run: just private-session-check
 
   config-scenario-check:

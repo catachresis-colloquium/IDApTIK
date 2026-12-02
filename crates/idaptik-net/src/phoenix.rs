@@ -43,26 +43,50 @@ impl<T: SessionTransport> burble_client::TextTransport for TransportAdapter<T> {
     }
 }
 
-/// A single-channel Phoenix client backed by Burble's embeddable client.
+/// A live game consumes the same control messages on each negotiated transport.
 pub struct PhoenixClient<T: SessionTransport> {
-    inner: burble_client::PhoenixClient<TransportAdapter<T>>,
-    scope: Option<(String, String)>,
+    channel: Channel<T>,
+}
+
+enum Channel<T: SessionTransport> {
+    Text {
+        inner: burble_client::PhoenixClient<TransportAdapter<T>>,
+        scope: Option<(String, String)>,
+    },
+    Journal {
+        session: Box<burble_client::session::Session<burble_client::WebSocketTransport>>,
+        last_record: Option<burble_client::session::Position>,
+    },
 }
 
 impl<T: SessionTransport> PhoenixClient<T> {
     pub fn new(transport: T) -> Self {
         Self {
-            inner: burble_client::PhoenixClient::new(TransportAdapter(transport)),
-            scope: None,
+            channel: Channel::Text {
+                inner: burble_client::PhoenixClient::new(TransportAdapter(transport)),
+                scope: None,
+            },
+        }
+    }
+
+    pub(crate) fn from_journal(
+        session: burble_client::session::Session<burble_client::WebSocketTransport>,
+    ) -> Self {
+        Self {
+            channel: Channel::Journal {
+                session: Box::new(session),
+                last_record: None,
+            },
         }
     }
 
     pub async fn join(&mut self, topic: &str, params: Value) -> Result<Value, NetError> {
-        Ok(self.inner.join(topic, params).await?)
+        match &mut self.channel {
+            Channel::Text { inner, .. } => Ok(inner.join(topic, params).await?),
+            Channel::Journal { .. } => Err(NetError::Session("session already joined".into())),
+        }
     }
 
-    /// Enter the experimental local lane. Verify the relay's receipt before
-    /// a client can send its game-level hello or announce a joined seat.
     pub async fn join_legacy_game(&mut self, session: &str, role: Role) -> Result<(), NetError> {
         let reply = self
             .join(
@@ -81,38 +105,135 @@ impl<T: SessionTransport> PhoenixClient<T> {
         invite: &burble_client::private_game::Invite,
         token: Option<&str>,
     ) -> Result<burble_client::private_game::Claim, NetError> {
-        let claim = invite.claim(&mut self.inner, token).await?;
-        self.scope = Some((invite.session_id.clone(), invite.epoch.clone()));
+        let Channel::Text { inner, scope } = &mut self.channel else {
+            return Err(NetError::Session("session already joined".into()));
+        };
+        let claim = invite.claim(inner, token).await?;
+        *scope = Some((invite.session_id.clone(), invite.epoch.clone()));
         Ok(claim)
     }
 
     pub(crate) fn is_scoped(&self) -> bool {
-        self.scope.is_some()
+        !matches!(self.channel, Channel::Text { scope: None, .. })
     }
 
     pub async fn push(&mut self, event: &str, payload: Value) -> Result<Value, NetError> {
-        let reply = self.inner.push(event, payload).await?;
-        if let Some((session, epoch)) = &self.scope
-            && !(reply["evidence"] == "accepted"
-                && reply["issuer"] == "burble-admission"
-                && reply["protocol"] == "admission-v1"
-                && reply["relayed"] == true
-                && reply["session_id"] == *session
-                && reply["epoch"] == *epoch)
-        {
-            return Err(NetError::Session(
-                "relay did not accept this message in the claimed epoch".into(),
-            ));
+        match &mut self.channel {
+            Channel::Text { inner, scope } => {
+                let reply = inner.push(event, payload).await?;
+                if let Some((session, epoch)) = scope
+                    && !(reply["evidence"] == "accepted"
+                        && reply["issuer"] == "burble-admission"
+                        && reply["protocol"] == "admission-v1"
+                        && reply["relayed"] == true
+                        && reply["session_id"] == *session
+                        && reply["epoch"] == *epoch)
+                {
+                    return Err(NetError::Session(
+                        "relay did not accept this message in the claimed epoch".into(),
+                    ));
+                }
+                Ok(reply)
+            }
+            Channel::Journal { session, .. } => {
+                let seq = session.writer_seq + 1;
+                // Retry the same bytes and writer sequence after an uncertain ACK.
+                let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+                let mut retried_ack = false;
+                let receipt = loop {
+                    match session.publish(seq, event, &payload).await {
+                        Err(burble_client::Error::Timeout(_)) if !retried_ack => {
+                            retried_ack = true;
+                        }
+                        Err(burble_client::Error::Rejected { response, .. })
+                            if response["reason"] == "backpressure"
+                                && tokio::time::Instant::now() < deadline =>
+                        {
+                            tokio::time::sleep(Duration::from_millis(20)).await;
+                        }
+                        result => break result?,
+                    }
+                };
+                Ok(json!({"evidence":"durable", "offset":receipt.offset}))
+            }
         }
-        Ok(reply)
+    }
+
+    pub(crate) async fn send_command(&mut self, seq: u64, payload: Value) -> Result<(), NetError> {
+        let reply = self.push("command", payload).await?;
+        let confirmed = match self.channel {
+            Channel::Journal { .. } => reply["evidence"] == "durable",
+            Channel::Text { .. } => reply["relayed"] == true,
+        };
+        if !confirmed {
+            return Err(NetError::Session(format!(
+                "relay refused command seq {seq}"
+            )));
+        }
+        Ok(())
     }
 
     pub async fn next_broadcast(&mut self, wait: Duration) -> Result<Option<Broadcast>, NetError> {
-        Ok(self.inner.next_broadcast(wait).await?)
+        match &mut self.channel {
+            Channel::Text { inner, .. } => Ok(inner.next_broadcast(wait).await?),
+            Channel::Journal {
+                session,
+                last_record,
+            } => {
+                let deadline = tokio::time::Instant::now() + wait;
+                loop {
+                    if let Some(record) = session.replay(session.delivered_cursor).await? {
+                        if record.message.event == "event"
+                            && let Some(role) = record.message.payload.get("role")
+                            && role != record.sender.as_str()
+                        {
+                            return Err(NetError::Protocol(
+                                "game event conflicts with authenticated sender".into(),
+                            ));
+                        }
+                        session.delivered(record.position).await?;
+                        *last_record = Some(record.position);
+                        return Ok(Some(record.message));
+                    }
+                    let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
+                    if remaining.is_zero() {
+                        return Ok(None);
+                    }
+                    tokio::time::sleep(remaining.min(Duration::from_millis(10))).await;
+                }
+            }
+        }
+    }
+
+    pub(crate) fn next_writer_sequence(&self) -> Option<u64> {
+        match &self.channel {
+            Channel::Journal { session, .. } => session.writer_seq.checked_add(1),
+            Channel::Text { .. } => None,
+        }
+    }
+
+    pub(crate) fn last_position(&self) -> Option<burble_client::session::Position> {
+        match self.channel {
+            Channel::Journal { last_record, .. } => last_record,
+            Channel::Text { .. } => None,
+        }
+    }
+
+    pub(crate) async fn applied(
+        &mut self,
+        pos: Option<burble_client::session::Position>,
+    ) -> Result<(), NetError> {
+        if let (Channel::Journal { session, .. }, Some(pos)) = (&mut self.channel, pos) {
+            session.applied(pos).await?;
+        }
+        Ok(())
     }
 
     pub async fn leave(&mut self) {
-        self.inner.leave().await;
+        match &mut self.channel {
+            Channel::Text { inner, .. } => inner.leave().await,
+            Channel::Journal { session, .. } => session.leave().await,
+        }
     }
 }
 

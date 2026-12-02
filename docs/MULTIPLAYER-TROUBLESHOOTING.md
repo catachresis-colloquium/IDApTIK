@@ -23,7 +23,7 @@ Use a host certificate for that name and a separate client-authentication
 certificate for each player. Players keep their private keys. Give the operator
 the public certificates and send each player only their own generated invite.
 The operator command and environment are in the
-[Burble private host guide](https://github.com/metadatastician/burble/blob/28f2eda4adfe3d66f0a3dec0fd053e286bd7b86f/docs/developer/private-game-host.adoc).
+[Burble private host guide](https://github.com/metadatastician/burble/blob/30bae4a0e13d92af54710acd0855b204ba133781/docs/developer/private-game-host.adoc).
 
 On each computer, set the expected endpoint independently of the invitation.
 For a session named `mission`, the infiltrator starts the GUI with
@@ -80,6 +80,23 @@ namespace, set `IDAPTIK_PRIVATE_CLIENT_IMAGE` to a local Linux image with a
 compatible glibc and `IDAPTIK_PRIVATE_TEST_BIND` to a private IP reachable
 from those containers. The check verifies both peer digests and compares both
 players' recovered artifacts with the headless reference.
+
+### Private sessions using Burble 0.8
+
+For a host provisioned with the journal enabled, use the same commands and
+credentials with the independently confirmed endpoint
+`wss://game.example.internal:4443/session/websocket`. The private launcher, GUI
+and scripted verifier select the adapter from the invitation and check the
+host's negotiated version, tier, format, capacity, epoch and roster revision.
+A JSON invitation continues to use `/voice/websocket`.
+
+Burble confirms committed sends and can replay bytes after a lost reply.
+The recipient confirms delivery of each record. IDApTIK marks the peer's final
+digest applied only after comparing it with its own event log. Simulation ticks,
+commit watermarks and survivor-generated resync snapshots still belong to the
+game. The two-seat gate exercises both private profiles. After a host restart,
+a recovered transport journal is available to its application. The current game
+clients require a fresh session if the host and both live connections were lost.
 
 ## Windows blocks the multiplayer helper before a client starts
 
