@@ -251,26 +251,34 @@ mod tests {
     use super::*;
     use idaptik_tui::script::ScriptFile;
 
-    fn seat(role: Role, nonce: u8) -> Hello {
+    fn seat(role: Role, nonce: [u8; 16]) -> Hello {
         let mission: ScriptFile = serde_json::from_str(r#"{"seed":7,"max_ticks":150}"#).unwrap();
         let mut hello = Hello::new(role, &mission, 0);
         hello.proto = PROTOCOL;
-        hello.lobby_nonce = Some([nonce; 16]);
+        hello.lobby_nonce = Some(nonce);
         hello
     }
 
     #[test]
     fn acknowledgements_bind_the_current_two_incarnations_role_and_tick_zero() {
-        let left = seat(Role::Infiltrator, 1);
-        let right = seat(Role::Hacker, 2);
+        // Start with a real challenge and change two independent bits so the
+        // three incarnations are distinct for every possible sample.
+        let mut left_nonce = [0u8; 16];
+        getrandom::fill(&mut left_nonce).unwrap();
+        let mut right_nonce = left_nonce;
+        right_nonce[0] ^= 1;
+        let mut replacement_nonce = left_nonce;
+        replacement_nonce[0] ^= 2;
+        let left = seat(Role::Infiltrator, left_nonce);
+        let right = seat(Role::Hacker, right_nonce);
         let mut ready = Message::from_pair(&right, &left, Action::Ready).unwrap();
         assert!(ready.matches(&left, &right));
-        assert!(!ready.matches(&left, &seat(Role::Hacker, 3)));
-        assert!(!ready.matches(&seat(Role::Infiltrator, 3), &right));
+        assert!(!ready.matches(&left, &seat(Role::Hacker, replacement_nonce)));
+        assert!(!ready.matches(&seat(Role::Infiltrator, replacement_nonce), &right));
         assert!(!ready.matches(&right, &left));
         ready.start_tick = 1;
         assert!(!ready.matches(&left, &right));
-        assert!(Message::from_pair(&left, &seat(Role::Hacker, 1), Action::Ready).is_err());
+        assert!(Message::from_pair(&left, &seat(Role::Hacker, left_nonce), Action::Ready).is_err());
     }
 
     #[tokio::test]
