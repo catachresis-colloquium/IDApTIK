@@ -254,7 +254,18 @@ impl SignalSim {
         Ok(Self { def, state })
     }
 
-    /// Restore a run from a snapshot, gating on its format tag.
+    /// Restore a run from a snapshot, gating on its format tag, its shape and
+    /// the legality of the wiring it carries.
+    ///
+    /// The state's wires are checked against each other with
+    /// [`SignalNetworkDef::check_link`], the same predicate that gates a live
+    /// `Wire` or `Cut`. That is deliberate: every wire the runtime accepts is
+    /// legal against the wires already laid, so a snapshot whose wires do not
+    /// satisfy it describes a run that could never have happened — one where
+    /// two devices feed one input, a circuit loops, or a wire names a device
+    /// that does not exist. [`SignalSim::step`] skips a link whose endpoints it
+    /// cannot resolve, so such a snapshot would restore into a run that is
+    /// quietly missing a circuit and nothing downstream would report it.
     pub fn restore(snapshot: SignalSnapshot) -> Result<Self, Vec<SignalValidationError>> {
         if snapshot.format != SIGNAL_SNAPSHOT_FORMAT {
             return Err(vec![SignalValidationError::UnsupportedSnapshotFormat {
@@ -266,6 +277,13 @@ impl SignalSim {
             return Err(vec![SignalValidationError::UnsupportedSnapshotFormat {
                 found: "state does not match its definition".into(),
             }]);
+        }
+        let links = &snapshot.state.links;
+        for (i, link) in links.iter().enumerate() {
+            let problems = snapshot.definition.check_link(&links[..i], link);
+            if !problems.is_empty() {
+                return Err(problems);
+            }
         }
         Ok(Self {
             def: snapshot.definition,
