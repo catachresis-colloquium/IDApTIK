@@ -309,7 +309,7 @@ loopback-check SCRIPT="fixtures/session_relay/capture_script.json" LIVE="fixture
 
 # Verify the authenticated production host, including peer and host loss.
 private-session-check:
-    @source scripts/lib/private-session-check.bash && private_session_check
+    @source scripts/lib/private-session-check.bash && private_session_check admission-v1 && private_session_check 0.8
 
 
 # Regenerate the C header for the FFI crate (needs the cbindgen CLI:

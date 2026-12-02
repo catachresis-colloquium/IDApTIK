@@ -4,6 +4,7 @@
 # its fixture directory, disposable credentials and cleanup trap.
 private_session_check() (
   set -euo pipefail
+  local protocol=${1:-admission-v1}
   umask 077
   root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
   burble=$(cd "${IDAPTIK_BURBLE_DIR:-$root/../burble}" && pwd)
@@ -39,10 +40,21 @@ private_session_check() (
   export MIX_ENV=prod BURBLE_PROFILE=private-game BURBLE_GAME_HOST="$bind" BURBLE_GAME_BIND="$bind"
   export BURBLE_GAME_PORT=${IDAPTIK_PRIVATE_TEST_PORT:-24983}
   export BURBLE_GAME_CERT="$tmp/host.pem" BURBLE_GAME_KEY="$tmp/host.key" BURBLE_GAME_CLIENT_CA="$tmp/ca.pem"
-  url="wss://$bind:$BURBLE_GAME_PORT/voice/websocket"
+  unset BURBLE_GAME_JOURNAL_DIR
+  case "$protocol" in
+    admission-v1) lane=voice ;;
+    0.8) lane=session; export BURBLE_GAME_JOURNAL_DIR="$tmp/journal" ;;
+    *) echo "Unsupported private test protocol: $protocol" >&2; exit 2 ;;
+  esac
+  url="wss://$bind:$BURBLE_GAME_PORT/$lane/websocket"
   bash "$burble/scripts/private-game-host.sh" prepare
   start_host() {
-    bash "$burble/scripts/private-game-host.sh" serve "$tmp/$1" fixture idaptik "infiltrator=$tmp/infiltrator.pem" "hacker=$tmp/hacker.pem" >host.log 2>&1 &
+    local mode=${2:-serve}
+    if [[ $protocol == 0.8 && $mode == serve ]]; then
+      export BURBLE_GAME_JOURNAL_DIR="$tmp/journal-$1"
+      mkdir -m700 "$BURBLE_GAME_JOURNAL_DIR"
+    fi
+    bash "$burble/scripts/private-game-host.sh" "$mode" "$tmp/$1" fixture idaptik "infiltrator=$tmp/infiltrator.pem" "hacker=$tmp/hacker.pem" >host.log 2>&1 &
     host=$!
     pids+=("$host")
     for ((i=0; i<120; i++)); do
@@ -54,6 +66,7 @@ private_session_check() (
     return 1
   }
   start_host invites
+  jq -e --arg protocol "$protocol" '.protocol == $protocol' invites/hacker.json >/dev/null
   for seat in infiltrator hacker; do
     mkdir "$seat"
     cp "invites/$seat.json" "$seat/invite.json"
@@ -94,6 +107,23 @@ private_session_check() (
   # A new host has a fresh epoch. Lose it while both players are live and
   # verify that neither process reports a successful game or writes a result.
   kill "$host"; wait "$host" || true
+  if [[ $protocol == 0.8 ]]; then
+    start_host recovered resume
+    if run_seat hacker --rejoin >stale.meta 2>stale.err; then
+      echo "A stale epoch was accepted after journal recovery" >&2; exit 1
+    fi
+    grep -q 'stale_epoch' stale.err
+    cp recovered/hacker.json hacker/invite.json
+    if [[ -n $image ]]; then docker cp hacker/invite.json "idaptik-hacker-$$:/seat/invite.json"; fi
+    if result_file=recovered.json run_seat hacker >recovered.meta 2>recovered.err; then
+      echo "Journal recovery was mistaken for a new game" >&2; exit 1
+    fi
+    grep -q 'recovered transport journal' recovered.err
+    echo 'PASS: recovered history cannot be credited as a fresh game'
+    kill "$host"; wait "$host" || true
+    cp invites/hacker.json hacker/invite.json
+    if [[ -n $image ]]; then docker cp hacker/invite.json "idaptik-hacker-$$:/seat/invite.json"; fi
+  fi
   start_host replacement
   if run_seat hacker --rejoin >stale.meta 2>stale.err; then
     echo "A rejoin credential was accepted in another epoch" >&2; exit 1

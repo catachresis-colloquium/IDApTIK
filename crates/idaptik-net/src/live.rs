@@ -31,7 +31,6 @@ use idaptik_core::Debrief;
 use idaptik_core::scenario::event::Event;
 use idaptik_core::scenario::{GhostLobbySim, RuntimeSnapshot};
 use idaptik_tui::script::ScriptFile;
-use serde_json::Value;
 use std::time::Duration;
 use tokio::time::Instant;
 
@@ -134,6 +133,9 @@ pub(crate) async fn run_joined_live_seat<T: SessionTransport, F: LiveFrontend>(
 ) -> Result<LiveEnd, NetError> {
     let mut hello = Hello::new(cfg.role, script, 0);
     hello.rejoin = cfg.rejoin;
+    if cfg.rejoin {
+        hello.rejoin_request = client.next_writer_sequence();
+    }
 
     push_control(client, &hello).await?;
     fe.status(LiveStatus::WaitingForPeer);
@@ -167,7 +169,7 @@ pub(crate) async fn run_joined_live_seat<T: SessionTransport, F: LiveFrontend>(
     fe.status(LiveStatus::Live);
 
     // -- The frame loop ------------------------------------------------------
-    let mut peer_digest: Option<Digest> = None;
+    let mut peer_digest = None;
     let mut stalled_since: Option<Instant> = None;
     let mut deadline = Instant::now() + cfg.tick;
 
@@ -178,12 +180,7 @@ pub(crate) async fn run_joined_live_seat<T: SessionTransport, F: LiveFrontend>(
                 Outgoing::Command { at, cmd } => {
                     seq += 1;
                     let payload = encode_command(&cmd, seq, at)?;
-                    let reply = client.push("command", payload).await?;
-                    if reply.get("relayed").and_then(Value::as_bool) != Some(true) {
-                        return Err(NetError::Session(format!(
-                            "relay refused command seq {seq}: {reply}"
-                        )));
-                    }
+                    client.send_command(seq, payload).await?;
                 }
                 Outgoing::Commit { through } => {
                     let commit = Commit {
@@ -223,7 +220,7 @@ pub(crate) async fn run_joined_live_seat<T: SessionTransport, F: LiveFrontend>(
                                 if let Ok(d) = serde_json::from_value::<Digest>(b.payload.clone())
                                     && d.role != cfg.role
                                 {
-                                    peer_digest = Some(d);
+                                    peer_digest = Some((d, client.last_position()));
                                 }
                             }
                             Some(HELLO_TAG) => {
@@ -238,7 +235,7 @@ pub(crate) async fn run_joined_live_seat<T: SessionTransport, F: LiveFrontend>(
                                             "rejoining seat configured for a different run".into(),
                                         ));
                                     }
-                                    send_resync(client, cfg, &mut core, fe).await?;
+                                    send_resync(client, h.rejoin_request, &mut core, fe).await?;
                                 }
                             }
                             _ => {}
@@ -298,9 +295,19 @@ pub(crate) async fn run_joined_live_seat<T: SessionTransport, F: LiveFrontend>(
     push_control(client, &digest).await?;
     let peer = match peer_digest {
         Some(d) => Some(d),
-        None => await_peer_digest(client, cfg.role).await?,
+        None => await_peer_digest(client, cfg.role)
+            .await?
+            .map(|d| (d, client.last_position())),
     };
-    let peer_digest_match = peer.map(|d| d.fnv1a64 == digest.fnv1a64);
+    let peer_digest_match = if let Some((peer, position)) = peer {
+        let matches = peer.fnv1a64 == digest.fnv1a64;
+        if matches {
+            client.applied(position).await?;
+        }
+        Some(matches)
+    } else {
+        None
+    };
     client.leave().await;
 
     let (event_log, debrief, final_snapshot) = core.into_artifacts();
@@ -315,7 +322,7 @@ pub(crate) async fn run_joined_live_seat<T: SessionTransport, F: LiveFrontend>(
 /// Prune uncommitted peer history and ship the snapshot hand-off.
 async fn send_resync<T: SessionTransport, F: LiveFrontend>(
     client: &mut PhoenixClient<T>,
-    _cfg: &LiveConfig,
+    request: Option<u64>,
     core: &mut LockstepCore,
     fe: &mut F,
 ) -> Result<(), NetError> {
@@ -333,7 +340,7 @@ async fn send_resync<T: SessionTransport, F: LiveFrontend>(
         for (index, chunk) in bytes.chunks(CHUNK).enumerate() {
             push_control(
                 client,
-                &Part::new(resync.role, chunk, index * CHUNK, bytes.len()),
+                &Part::new(resync.role, chunk, index * CHUNK, bytes.len(), request),
             )
             .await?;
         }
@@ -377,7 +384,7 @@ async fn hold_for_rejoin<T: SessionTransport, F: LiveFrontend>(
                                 "rejoining seat configured for a different run".into(),
                             ));
                         }
-                        send_resync(client, cfg, core, fe).await?;
+                        send_resync(client, h.rejoin_request, core, fe).await?;
                         return Ok(true);
                     }
                 }
@@ -458,8 +465,11 @@ async fn await_resync<T: SessionTransport>(
                 }
             }
             Some(crate::resync_parts::TAG) if client.is_scoped() => {
-                let part = serde_json::from_value(b.payload)
+                let part: crate::resync_parts::Part = serde_json::from_value(b.payload)
                     .map_err(|e| NetError::Protocol(e.to_string()))?;
+                if part.request != own_hello.rejoin_request {
+                    continue;
+                }
                 if let Some(resync) = assembly.append(part, cfg.role)? {
                     return Ok(Some(resync));
                 }

@@ -11,18 +11,27 @@ pub(crate) const LIMIT: usize = 4 * 1024 * 1024;
 pub(crate) struct Part {
     event: String,
     role: Role,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) request: Option<u64>,
     total_bytes: usize,
     offset: usize,
     data: String,
 }
 
 impl Part {
-    pub(crate) fn new(role: Role, bytes: &[u8], offset: usize, total_bytes: usize) -> Self {
+    pub(crate) fn new(
+        role: Role,
+        bytes: &[u8],
+        offset: usize,
+        total_bytes: usize,
+        request: Option<u64>,
+    ) -> Self {
         Self {
             event: TAG.into(),
             role,
             total_bytes,
             offset,
+            request,
             data: STANDARD.encode(bytes),
         }
     }
@@ -74,7 +83,8 @@ mod tests {
     #[test]
     fn rejects_out_of_order_duplicate_oversized_and_truncated_fragments() {
         let mut a = Assembly::default();
-        let part = |offset, size, total| Part::new(Role::Hacker, &vec![0; size], offset, total);
+        let part =
+            |offset, size, total| Part::new(Role::Hacker, &vec![0; size], offset, total, None);
         let role = Role::Infiltrator;
         assert!(a.append(part(CHUNK, 1, CHUNK + 1), role).is_err());
         assert!(a.append(part(0, CHUNK, LIMIT + 1), role).is_err());

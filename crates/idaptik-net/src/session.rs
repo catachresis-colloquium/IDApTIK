@@ -31,7 +31,6 @@ use idaptik_core::scenario::RuntimeSnapshot;
 use idaptik_core::scenario::event::Event;
 use idaptik_tui::headless;
 use idaptik_tui::script::ScriptFile;
-use serde_json::Value;
 use std::time::Duration;
 use tokio::time::Instant;
 
@@ -111,12 +110,7 @@ pub async fn run_scripted_seat<T: SessionTransport>(
     for sc in &schedule {
         sent += 1;
         let payload = encode_command(&sc.cmd, sent, sc.at)?;
-        let reply = client.push("command", payload).await?;
-        if reply.get("relayed").and_then(Value::as_bool) != Some(true) {
-            return Err(NetError::Session(format!(
-                "relay refused command seq {sent}: {reply}"
-            )));
-        }
+        client.send_command(sent, payload).await?;
         if cfg.fail_after == Some(sent) {
             return Ok(SessionEnd::DiedOnPurpose);
         }

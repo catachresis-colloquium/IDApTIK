@@ -174,6 +174,9 @@ pub struct Hello {
     /// from the surviving seat instead of a fresh tick-0 start.
     #[serde(default)]
     pub rejoin: bool,
+    /// The returning journal writer's next message number identifies this snapshot request.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rejoin_request: Option<u64>,
 }
 
 impl Hello {
@@ -190,6 +193,7 @@ impl Hello {
             supervised: script.supervised,
             commands,
             rejoin: false,
+            rejoin_request: None,
         }
     }
 

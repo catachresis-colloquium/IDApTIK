@@ -107,6 +107,13 @@ pub async fn play<F: LiveFrontend>(
             "invitation does not match the configured game, session and seat".into(),
         ));
     }
+    if invite.protocol == burble_client::session::PROTOCOL
+        && invite.roster_revision.is_some_and(|revision| revision > 1)
+    {
+        return Err(NetError::Session(
+            "recovered transport journal requires an application recovery point; start a fresh private game for this verifier".into(),
+        ));
+    }
     let mut token_file = path.as_os_str().to_owned();
     // Burble issues a random URL-safe epoch. Validate it before making it
     // part of a filename. New invitations can replace the same familiar path.
@@ -145,9 +152,20 @@ pub async fn play<F: LiveFrontend>(
     );
     let (mut client, claim) = tokio::time::timeout(Duration::from_secs(15), async {
         let socket = invite.connect(endpoint, &ca, &cert, &key).await?;
-        let mut client = PhoenixClient::new(socket);
-        let claim = client.claim(&invite, previous.as_deref()).await?;
-        Ok::<_, NetError>((client, claim))
+        let pair = if invite.protocol == burble_client::session::PROTOCOL {
+            let (session, claim) = burble_client::session::Session::join(
+                burble_client::PhoenixClient::new(socket),
+                &invite,
+                previous.as_deref(),
+            )
+            .await?;
+            (PhoenixClient::from_journal(session), claim)
+        } else {
+            let mut client = PhoenixClient::new(socket);
+            let claim = client.claim(&invite, previous.as_deref()).await?;
+            (client, claim)
+        };
+        Ok::<_, NetError>(pair)
     })
     .await
     .map_err(|_| NetError::Timeout("private TLS admission"))??;
