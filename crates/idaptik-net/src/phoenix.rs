@@ -7,7 +7,7 @@
 //! `burble-client`. This keeps the game independent of the concrete socket
 //! without maintaining a second protocol implementation.
 
-use crate::envelope::Role;
+use crate::envelope::{Role, Seat, decode_command, seat_for};
 use crate::error::NetError;
 use crate::transport::SessionTransport;
 use serde_json::{Value, json};
@@ -183,14 +183,7 @@ impl<T: SessionTransport> PhoenixClient<T> {
                 let deadline = tokio::time::Instant::now() + wait;
                 loop {
                     if let Some(record) = session.replay(session.delivered_cursor).await? {
-                        if record.message.event == "event"
-                            && let Some(role) = record.message.payload.get("role")
-                            && role != record.sender.as_str()
-                        {
-                            return Err(NetError::Protocol(
-                                "game event conflicts with authenticated sender".into(),
-                            ));
-                        }
+                        check_journal_sender(&record.message, &record.sender)?;
                         session.delivered(record.position).await?;
                         *last_record = Some(record.position);
                         return Ok(Some(record.message));
@@ -237,6 +230,36 @@ impl<T: SessionTransport> PhoenixClient<T> {
     }
 }
 
+fn check_journal_sender(message: &Broadcast, sender: &str) -> Result<(), NetError> {
+    match message.event.as_str() {
+        "command" => {
+            let (_, command) = decode_command(&message.payload)?;
+            let authorized = matches!(
+                (seat_for(&command), sender),
+                (Seat::Infiltrator | Seat::Either, "infiltrator")
+                    | (Seat::Hacker | Seat::Either, "hacker")
+            );
+            if !authorized {
+                return Err(NetError::Protocol(
+                    "game command conflicts with authenticated sender".into(),
+                ));
+            }
+        }
+        "event"
+            if message
+                .payload
+                .get("role")
+                .is_some_and(|role| role != sender) =>
+        {
+            return Err(NetError::Protocol(
+                "game event conflicts with authenticated sender".into(),
+            ));
+        }
+        _ => {}
+    }
+    Ok(())
+}
+
 fn check_legacy_receipt(reply: &Value, role: Role) -> Result<(), NetError> {
     if reply["protocol"] == LEGACY_PROTOCOL
         && reply["game"] == "idaptik"
@@ -253,6 +276,31 @@ fn check_legacy_receipt(reply: &Value, role: Role) -> Result<(), NetError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::envelope::encode_command;
+    use idaptik_core::Command;
+
+    #[test]
+    fn journal_commands_follow_authenticated_seat_policy() {
+        for (command, infiltrator_allowed, hacker_allowed) in [
+            (Command::Jump, true, false),
+            (Command::Unpivot, false, true),
+            (Command::Restart, true, true),
+        ] {
+            let message = Broadcast {
+                event: "command".into(),
+                payload: encode_command(&command, 1, 1).unwrap(),
+            };
+            assert_eq!(
+                check_journal_sender(&message, "infiltrator").is_ok(),
+                infiltrator_allowed
+            );
+            assert_eq!(
+                check_journal_sender(&message, "hacker").is_ok(),
+                hacker_allowed
+            );
+            assert!(check_journal_sender(&message, "unrecognized").is_err());
+        }
+    }
 
     #[test]
     fn legacy_join_requires_positive_confirmation_of_all_three_fields() {

@@ -831,16 +831,22 @@ jobs:
           git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
           git fetch --no-tags --depth=1 origin "$GITHUB_SHA"
           git checkout --detach --force FETCH_HEAD
+      - name: Provision pinned Rust toolchain (rust-toolchain.toml)
+        run: rustup show
       - name: Checkout pinned Burble game-session fabric
         run: |
-          BURBLE_REF=$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["workspace"]["dependencies"]["burble-client"]["rev"])')
-          [[ "$BURBLE_REF" =~ ^[0-9a-f]{40}$ ]]
+          set -o pipefail
+          BURBLE_REF=$(cargo metadata --locked --no-deps --format-version 1 |
+            jq -er '
+              [.packages[].dependencies[] | select(.name == "burble-client") | .source]
+              | unique
+              | if length == 1 then .[0] else error("expected one Burble git source") end
+              | capture("^git\\+https://github[.]com/metadatastician/burble[?]rev=(?<rev>[0-9a-f]{40})$").rev
+            ')
           git init ../burble
           git -C ../burble remote add origin https://github.com/metadatastician/burble.git
           git -C ../burble fetch --no-tags --depth=1 origin "$BURBLE_REF"
           git -C ../burble checkout --detach --force FETCH_HEAD
-      - name: Provision pinned Rust toolchain (rust-toolchain.toml)
-        run: rustup show
       - name: Provision Erlang/Elixir (versions mirror mise.toml)
         uses: erlef/setup-beam@v1.24.1
         with:
