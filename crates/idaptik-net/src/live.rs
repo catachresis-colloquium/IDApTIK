@@ -281,10 +281,14 @@ pub(crate) async fn run_joined_live_seat<T: SessionTransport, F: LiveFrontend>(
             }
         }
         let now = Instant::now();
-        deadline = if fe.ready_lobby() {
+        // Keep a steady cadence through ordinary timer jitter. After missing a
+        // whole interval, start a new interval so recovering a peer never
+        // releases a backlog of simulation frames.
+        let next = deadline + cfg.tick;
+        deadline = if fe.ready_lobby() && next <= now {
             now + cfg.tick
         } else {
-            (deadline + cfg.tick).max(now)
+            next.max(now)
         };
 
         // 3. Advance every ready step.
