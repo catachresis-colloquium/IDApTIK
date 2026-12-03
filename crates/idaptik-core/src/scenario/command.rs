@@ -191,6 +191,39 @@ pub enum Command {
     Restart,
 }
 
+impl Command {
+    /// Player-facing names for the hacker's discrete network controls.
+    pub fn hacker_input_name(&self) -> Option<&'static str> {
+        match self {
+            Self::Pivot {
+                target: PivotTarget::Bridge,
+            } => Some("bridge pivot"),
+            Self::Pivot {
+                target: PivotTarget::IspOps,
+            } => Some("ISP pivot"),
+            Self::Pivot {
+                target: PivotTarget::GridJump,
+            } => Some("grid pivot"),
+            Self::Unpivot => Some("back out"),
+            Self::Uplink {
+                kind: ActionKind::Door,
+            } => Some("door hold"),
+            Self::Uplink {
+                kind: ActionKind::Camera,
+            } => Some("camera ping"),
+            Self::Uplink {
+                kind: ActionKind::Vacuum,
+            } => Some("vacuum route"),
+            Self::Uplink {
+                kind: ActionKind::Lights,
+            } => Some("light flicker"),
+            Self::NetSsh { .. } => Some("network pivot"),
+            Self::NetHack { .. } => Some("network action"),
+            _ => None,
+        }
+    }
+}
+
 /// One tick's worth of input.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct TickInput {

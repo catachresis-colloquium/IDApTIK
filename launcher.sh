@@ -809,6 +809,7 @@ Player modes:
   --solo                    Launch the solo Bevy GUI (controls both roles)
   --host [--role ROLE]      Start a local-only test relay and the first GUI
   --join HOST [--role ROLE] Open the second GUI on this computer only
+  --paired PROFILE [--session NAME]   Play using the current mission for this device.
   --private-join WSS_URL ROLE SESSION INVITE CA CERT KEY [--rejoin]
                             Play on an existing mutual-TLS host in the foreground
                             ROLE is infiltrator or hacker
@@ -921,6 +922,21 @@ case "$MODE" in
       esac
     done
     start_host "$role"
+    ;;
+  --paired)
+    [[ $# -eq 1 || ( $# -eq 3 && ${2:-} == --session ) ]] || die "usage: --paired PROFILE [--session NAME]"
+    require_repo
+    select_client_platform
+    [[ -r "$1" ]] || die "paired profile is unreadable: $1"
+    profile="$(cd "$(dirname "$1")" && pwd)/$(basename "$1")"
+    shift
+    trust_mise
+    cd "$REPO_DIR"
+    if [[ ${IDAPTIK_CLIENT_PLATFORM:-linux} == windows ]]; then
+      "$MISE_BIN" exec -- cargo build --locked --target x86_64-pc-windows-gnu -p idaptik-bevy
+      exec target/x86_64-pc-windows-gnu/debug/idaptik-bevy.exe --paired "$(wslpath -w "$profile")" "$@"
+    fi
+    exec "$MISE_BIN" exec -- cargo run --locked -p idaptik-bevy -- --paired "$profile" "$@"
     ;;
   --private-join)
     [[ $# -eq 7 || ( $# -eq 8 && ${8:-} == --rejoin ) ]] || die "usage: --private-join WSS_URL ROLE SESSION INVITE CA CERT KEY [--rejoin]"

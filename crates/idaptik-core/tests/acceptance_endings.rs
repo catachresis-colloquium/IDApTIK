@@ -22,6 +22,7 @@ fn force_fail(reason: FailReason) -> Runner {
 fn service_exit_extraction() {
     let r = force_extract(ExtractMethod::ServiceExit);
     assert!(r.sim.is_ended());
+    assert!(!r.saw(|e| matches!(e, Event::FieldAgentExited { .. })));
     let d = r.sim.debrief().expect("debrief");
     assert!(d.success);
     assert_eq!(d.reason, Outcome::Extracted);

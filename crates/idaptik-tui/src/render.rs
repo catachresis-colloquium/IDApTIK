@@ -53,10 +53,15 @@ fn draw_hud(frame: &mut Frame, area: Rect, sim: &GhostLobbySim) {
     let s = sim.state();
     let secs = s.t as u64;
     let text = format!(
-        "Envelope 001 — Ghost Lobby   phase {:?}   {:02}:{:02}   Billy: {:?}   seed {:08X}",
+        "Envelope 001 — Ghost Lobby   phase {:?}   {:02}:{:02}{}   Billy: {:?}   seed {:08X}",
         s.phase,
         secs / 60,
         secs % 60,
+        if sim.is_paused() {
+            "   PAUSED (Tab to resume)"
+        } else {
+            ""
+        },
         s.billy.mode,
         sim.seed(),
     );
@@ -75,7 +80,11 @@ fn draw_strip(frame: &mut Frame, area: Rect, sim: &GhostLobbySim) {
     // Doors.
     for door in &s.doors {
         let c = col(door.x);
-        lane[c] = if door.open > 0.0 { b'|' } else { b'#' };
+        lane[c] = if door.open > 0.0 || door.unlocked {
+            b'|'
+        } else {
+            b'#'
+        };
     }
     // Props.
     if !s.chute.revealed {

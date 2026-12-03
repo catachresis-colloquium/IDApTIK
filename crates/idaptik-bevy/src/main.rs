@@ -42,13 +42,17 @@ struct Cli {
     #[arg(long, value_name = "HOST", conflicts_with_all = ["local", "host"])]
     join: Option<String>,
 
+    /// Join the current mission using this device's saved pairing.
+    #[arg(long, value_name = "PROFILE", conflicts_with_all = ["local", "host", "join", "role", "url", "invite", "rejoin", "script", "input_delay", "seed", "difficulty", "reduced_motion", "powered", "unwired", "package"])]
+    paired: Option<PathBuf>,
+
     /// Your role in multiplayer: infiltrator or hacker
     #[arg(long, value_name = "ROLE", default_value = "infiltrator")]
     role: idaptik_net::envelope::Role,
 
     /// Session ID to join or host (default: ghost-lobby)
-    #[arg(long, value_name = "NAME", default_value = "ghost-lobby")]
-    session: String,
+    #[arg(long, value_name = "NAME")]
+    session: Option<String>,
 
     /// Relay URL (default: ws://127.0.0.1:1984/voice/websocket, or use IDAPTIK_PORT)
     #[arg(long, value_name = "URL")]
@@ -99,8 +103,30 @@ fn main() -> AppExit {
     let cli = Cli::parse();
 
     // Determine if we're in multiplayer mode
-    let netplay_config = if cli.host || cli.join.is_some() {
-        Some(make_netplay_config(&cli))
+    use idaptik_bevy::netplay::NetplayPlugin;
+    let netplay = if let Some(profile) = &cli.paired {
+        let runtime = match tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+        {
+            Ok(runtime) => runtime,
+            Err(err) => {
+                eprintln!("Cannot start paired networking: {err}");
+                return AppExit::error();
+            }
+        };
+        match runtime.block_on(idaptik_net::paired::PairedRun::open(
+            profile,
+            cli.session.as_deref(),
+        )) {
+            Ok(run) => Some(NetplayPlugin::paired(run)),
+            Err(err) => {
+                eprintln!("Cannot open the paired seat: {err}");
+                return AppExit::error();
+            }
+        }
+    } else if cli.host || cli.join.is_some() {
+        Some(NetplayPlugin::new(make_netplay_config(&cli)))
     } else {
         None
     };
@@ -132,9 +158,9 @@ fn main() -> AppExit {
     // feature and plugin deliberately when gameplay sound ships.
     app.add_plugins(DefaultPlugins.set(window_plugin));
 
-    if let Some(netplay_cfg) = netplay_config {
+    if let Some(plugin) = netplay {
         // Multiplayer mode
-        app.add_plugins(idaptik_bevy::netplay::NetplayPlugin::new(netplay_cfg));
+        app.add_plugins(plugin);
     } else {
         // Local mode
         if cli.powered {
@@ -217,7 +243,7 @@ fn make_netplay_config(cli: &Cli) -> idaptik_bevy::netplay::NetplayConfig {
         role: cli.role,
         rejoin: cli.rejoin,
         private: cli.private.clone(),
-        session: cli.session.clone(),
+        session: cli.session.clone().unwrap_or_else(|| "ghost-lobby".into()),
         relay_url: cli.url.clone().unwrap_or(default_url),
         script_path: cli
             .script

@@ -132,6 +132,8 @@ B	crates/idaptik-net/src/host.rs	private TLS seat admission and credential persi
 B	crates/idaptik-net/src/resync_parts.rs	bounded snapshot transport over the private game channel
 B	crates/idaptik-net/src/live.rs	live session transport
 B	crates/idaptik-net/src/lockstep.rs	two-seat lockstep; gated by the session-loopback CI job
+B	crates/idaptik-net/src/paired.rs	certificate-bound assignment and local device profile
+B	crates/idaptik-net/src/ready.rs	two-seat readiness and incarnation matching before mission time advances
 B	crates/idaptik-net/src/phoenix.rs	Phoenix channel framing
 B	crates/idaptik-net/src/seat.rs	seat assignment
 B	crates/idaptik-net/src/session.rs	session lifecycle

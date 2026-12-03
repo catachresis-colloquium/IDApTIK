@@ -19,7 +19,7 @@ use crate::scenario::common::{
     ReportedTarget,
 };
 use crate::scenario::constants as c;
-use crate::scenario::event::Event;
+use crate::scenario::event::{CrossingCause, Event};
 use crate::scenario::floor_graph::{camera_node_id, valve_node_id};
 use crate::scenario::guard_brain::GuardBrainKind;
 use crate::scenario::ids::RoomId;
@@ -171,19 +171,8 @@ impl GhostLobbySim {
         };
         self.state.player.x = clamp(self.state.player.x, lo, hi);
         // Doors stand on the floor line; the roof has none.
-        let (nx, blocked) = if place == Place::Floor {
-            Self::constrain_by_doors(
-                &self.state.doors,
-                old_x,
-                self.state.player.x,
-                self.def.player.w,
-            )
-        } else {
-            (self.state.player.x, false)
-        };
-        self.state.player.x = nx;
-        if blocked {
-            self.state.player.vx = 0.0;
+        if place == Place::Floor {
+            self.move_player_through_doors(old_x, self.state.player.x, CrossingCause::Movement);
         }
 
         // hidden
@@ -323,7 +312,7 @@ impl GhostLobbySim {
         {
             active = true;
             if interact_pressed || jump_pressed {
-                self.extract(ExtractMethod::LaundryChute);
+                self.field_agent_exits(ExtractMethod::LaundryChute);
                 return;
             }
         }
@@ -411,7 +400,7 @@ impl GhostLobbySim {
             && self.state.player.x > exit_prompt_x
             && self.state.player.x >= exit_x
         {
-            self.extract(ExtractMethod::ServiceExit);
+            self.field_agent_exits(ExtractMethod::ServiceExit);
             return;
         }
 
@@ -1246,6 +1235,37 @@ impl GhostLobbySim {
         }
     }
 
+    fn field_agent_exits(&mut self, method: ExtractMethod) {
+        self.events.push(Event::FieldAgentExited {
+            method,
+            with_lead: self.state.player.has_note,
+        });
+        self.extract(method);
+    }
+
+    /// Apply the same door geometry to ordinary and assisted displacement.
+    fn move_player_through_doors(&mut self, from: f64, to: f64, via: CrossingCause) {
+        if from == to {
+            return;
+        }
+        let width = self.def.player.w;
+        let (end, blocked) = Self::constrain_by_doors(&self.state.doors, from, to, width);
+        self.state.player.x = end;
+        if blocked {
+            self.state.player.vx = 0.0;
+        }
+        let initial = from + width / 2.0;
+        let final_center = end + width / 2.0;
+        for door in &self.state.doors {
+            if (door.open > 0.0 || door.unlocked) && (initial < door.x) != (final_center < door.x) {
+                self.events.push(Event::FieldAgentCrossedDoor {
+                    door: door.id.clone(),
+                    via,
+                });
+            }
+        }
+    }
+
     // 10. COLLISIONS -------------------------------------------------------
     pub(super) fn system_collisions(&mut self) {
         if self.state.phase != Phase::Crisis || self.state.ended {
@@ -1282,14 +1302,19 @@ impl GhostLobbySim {
             self.state.bandwidth -= c::RESCUE_BW_COST;
             self.state.billy.stun = c::RESCUE_STUN;
             self.state.player.caught_grace = c::RESCUE_GRACE;
-            self.state.player.x += if self.state.player.x < self.state.billy.x {
+            let from = self.state.player.x;
+            let displacement = if from < self.state.billy.x {
                 -c::RESCUE_DISPLACE
             } else {
                 c::RESCUE_DISPLACE
             };
             let (lo, hi) = self.rescue_clamp();
-            self.state.player.x = clamp(self.state.player.x, lo, hi);
             self.events.push(Event::RescueUsed);
+            self.move_player_through_doors(
+                from,
+                clamp(from + displacement, lo, hi),
+                CrossingCause::AutomaticRescue,
+            );
         } else {
             self.fail_mission(crate::scenario::common::FailReason::Caught);
         }

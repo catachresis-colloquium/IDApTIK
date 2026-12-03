@@ -11,6 +11,11 @@ pub(crate) fn capture_lockstep_input(
     mut exit: MessageWriter<AppExit>,
 ) {
     if !state.live {
+        if state.in_lobby && keyboard.just_pressed(KeyCode::Enter) {
+            state
+                .ready
+                .store(true, std::sync::atomic::Ordering::Release);
+        }
         if keyboard.just_pressed(KeyCode::Escape) {
             exit.write(AppExit::Success);
         }
@@ -37,6 +42,31 @@ mod tests {
     use super::*;
     use idaptik_core::scenario::command::{Button, Command};
     use idaptik_net::live::LiveStatus;
+
+    #[test]
+    fn enter_confirms_the_gui_lobby_without_sending_gameplay() {
+        use std::sync::atomic::Ordering;
+        let (mut app, inputs, frames) = super::super::plugin::input_test_app(Role::Hacker);
+        frames
+            .send(SeatUpdate::Live(LiveStatus::Lobby {
+                local_ready: false,
+                peer_ready: true,
+            }))
+            .unwrap();
+        {
+            let mut keys = app.world_mut().resource_mut::<ButtonInput<KeyCode>>();
+            keys.press(KeyCode::Digit2);
+            keys.press(KeyCode::Enter);
+        }
+        app.update();
+        assert!(
+            app.world()
+                .resource::<NetplayState>()
+                .ready
+                .load(Ordering::Acquire)
+        );
+        assert!(inputs.try_recv().is_err());
+    }
 
     #[test]
     fn a_release_during_peer_loss_is_applied_on_resume() {

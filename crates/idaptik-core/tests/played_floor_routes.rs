@@ -64,3 +64,25 @@ fn hatch_fetch_the_note_and_back_out_through_the_service_exit() {
     r.assert_got_out(ExtractMethod::ServiceExit);
     assert!(r.sim.state().player.has_note);
 }
+
+#[test]
+fn two_roles_can_cross_d1_and_take_the_canonical_service_exit_with_or_without_the_lead() {
+    use idaptik_core::scenario::event::{CrossingCause, Event};
+    use idaptik_core::scenario::ghost_lobby::ghost_lobby;
+    for with_lead in [false, true] {
+        let mut r = Route::with_seed(ghost_lobby(), 987654);
+        r.hacker_on_the_bridge();
+        if with_lead {
+            r.take_the_note();
+        }
+        r.leave_by_the_service_exit();
+        r.assert_got_out(ExtractMethod::ServiceExit);
+        assert!(r.events.iter().any(|e| matches!(e,
+            Event::FieldAgentCrossedDoor { door, via: CrossingCause::Movement } if door.as_str() == "D1")));
+        assert!(r.events.contains(&Event::FieldAgentExited {
+            method: ExtractMethod::ServiceExit,
+            with_lead
+        }));
+        assert_eq!(r.sim.state().player.has_note, with_lead);
+    }
+}

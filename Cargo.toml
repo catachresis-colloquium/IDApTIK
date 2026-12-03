@@ -56,7 +56,7 @@ bevy_winit = { version = "0.20.0", default-features = false, features = ["waylan
 # The client-side session transport (ADR-0006 §2): async runtime + WebSocket.
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "time", "sync"] }
 idaptik-net = { path = "crates/idaptik-net", version = "0.1.0" }
-burble-client = { git = "https://github.com/metadatastician/burble", rev = "30bae4a0e13d92af54710acd0855b204ba133781", version = "2.0.0" }
+burble-client = { git = "https://github.com/metadatastician/burble", rev = "8af6b0e27cce62670b83622ef159681f52b1a010", version = "2.0.0" }
 tokio-tungstenite = "0.30"
 futures-util = "0.3"
 

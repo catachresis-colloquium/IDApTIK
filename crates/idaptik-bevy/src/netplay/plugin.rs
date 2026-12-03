@@ -3,10 +3,10 @@ use super::connection::{self, Update as SeatUpdate};
 use crate::driver::{CommandQueue, SimState, VisualBuffers};
 use bevy::prelude::*;
 use idaptik_core::scenario::{command::Command, event::Event as SimEvent};
-use idaptik_net::{envelope::Role, host::PrivateOptions, live::LiveStatus};
+use idaptik_net::{envelope::Role, host::PrivateOptions, live::LiveStatus, paired::PairedRun};
 use std::{
     path::PathBuf,
-    sync::{Mutex, mpsc},
+    sync::{Arc, Mutex, atomic::AtomicBool, mpsc},
 };
 use tokio::sync::oneshot;
 
@@ -45,6 +45,8 @@ pub struct NetplayConfig {
 pub struct NetplayState {
     status: String,
     pub(crate) live: bool,
+    pub(crate) in_lobby: bool,
+    pub(crate) ready: Arc<AtomicBool>,
     pub(crate) reconcile_buttons: bool,
     pub(crate) role: Role,
     pub(crate) commands: mpsc::Sender<Command>,
@@ -53,32 +55,60 @@ pub struct NetplayState {
     _cancel: oneshot::Sender<()>,
 }
 
+pub(crate) enum SeatSource {
+    Explicit(NetplayConfig),
+    Paired(Box<PairedRun>),
+}
+
 pub struct NetplayPlugin {
-    config: NetplayConfig,
+    source: Mutex<Option<SeatSource>>,
 }
 
 impl NetplayPlugin {
     pub fn new(config: NetplayConfig) -> Self {
-        Self { config }
+        Self {
+            source: Mutex::new(Some(SeatSource::Explicit(config))),
+        }
+    }
+
+    pub fn paired(run: PairedRun) -> Self {
+        Self {
+            source: Mutex::new(Some(SeatSource::Paired(Box::new(run)))),
+        }
     }
 }
 
 impl Plugin for NetplayPlugin {
     fn build(&self, app: &mut App) {
-        let script = idaptik_tui::headless::load(&self.config.script_path)
-            .expect("multiplayer script must load");
+        let source = self
+            .source
+            .lock()
+            .expect("network seat")
+            .take()
+            .expect("one network worker owns the seat");
+        let (role, script) = match &source {
+            SeatSource::Explicit(config) => (
+                config.role,
+                idaptik_tui::headless::load(&config.script_path)
+                    .expect("multiplayer script must load"),
+            ),
+            SeatSource::Paired(run) => (run.role, run.mission().clone()),
+        };
         let sim = idaptik_tui::headless::build(&script).expect("multiplayer scenario must build");
         let state = SimState::from_sim(sim);
         let visual = VisualBuffers::primed(&state.sim);
         let (commands, inputs) = mpsc::channel();
         let (view, updates) = mpsc::sync_channel(4);
         let (stop, cancel) = oneshot::channel();
-        connection::spawn(self.config.clone(), script, inputs, view, cancel);
+        let ready = Arc::new(AtomicBool::new(false));
+        connection::spawn(source, script, inputs, view, ready.clone(), cancel);
         app.insert_resource(NetplayState {
             status: "Connecting…".into(),
             live: false,
             reconcile_buttons: false,
-            role: self.config.role,
+            role,
+            in_lobby: false,
+            ready,
             commands,
             updates: Mutex::new(updates),
             _cancel: stop,
@@ -111,6 +141,7 @@ fn receive_updates(
         match update {
             SeatUpdate::Status(message) => {
                 state.status = message;
+                state.in_lobby = false;
                 state.live = false;
             }
             SeatUpdate::Live(status) => {
@@ -119,7 +150,29 @@ fn receive_updates(
                     state.reconcile_buttons = true;
                 }
                 state.live = live;
+                state.in_lobby = matches!(
+                    status,
+                    LiveStatus::Lobby {
+                        local_ready: false,
+                        ..
+                    }
+                );
                 state.status = match status {
+                    LiveStatus::Lobby {
+                        local_ready,
+                        peer_ready,
+                    } => {
+                        state.status = format!(
+                            "Mission clock stopped. You: {}. Partner: {}.",
+                            if local_ready {
+                                "Ready"
+                            } else {
+                                "press Enter when ready"
+                            },
+                            if peer_ready { "Ready" } else { "preparing" }
+                        );
+                        continue;
+                    }
                     LiveStatus::WaitingForPeer => "Waiting for peer…",
                     LiveStatus::Live => "Connected",
                     LiveStatus::PeerLost => "Peer lost — waiting for rejoin…",
@@ -219,6 +272,8 @@ pub(super) fn input_test_app(
     app.insert_resource(NetplayState {
         status: String::new(),
         live: true,
+        in_lobby: false,
+        ready: Arc::new(AtomicBool::new(false)),
         reconcile_buttons: false,
         role,
         commands,

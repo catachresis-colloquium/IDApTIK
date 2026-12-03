@@ -23,9 +23,51 @@ Use a host certificate for that name and a separate client-authentication
 certificate for each player. Players keep their private keys. Give the operator
 the public certificates and send each player only their own generated invite.
 The operator command and environment are in the
-[Burble private host guide](https://github.com/metadatastician/burble/blob/30bae4a0e13d92af54710acd0855b204ba133781/docs/developer/private-game-host.adoc).
+[Burble private host guide](https://github.com/metadatastician/burble/blob/8af6b0e27cce62670b83622ef159681f52b1a010/docs/developer/private-game-host.adoc).
 
-On each computer, set the expected endpoint independently of the invitation.
+For repeat play in the terminal or graphical client, enrol once on each device. Supply the already
+trusted host and that device's certificate and key. The profile contains paths.
+
+```sh
+idaptik-netplay pair player.json --url wss://game.example.internal:4443/voice/websocket \
+  --role hacker --tls-ca host-ca.pem --tls-cert player.pem --tls-key player.key
+idaptik-netplay play player.json
+```
+
+Run the second command again for a new mission or a supported reconnect.
+The host assigns the role on each fresh roster. An ambiguous assignment can
+be selected with `play player.json --session NAME`. Renew the device's
+certificate when its trust expires. Each interactive seat presses Enter in
+the lobby. The mission clock begins at the same logical tick after both
+clients acknowledge the two current Ready decisions. Network latency may
+affect when each screen displays that tick. Scripted fixtures start without
+a keyboard and use the existing protocol.
+
+If both paired clients close in the lobby, reopen both profiles. Each seat
+confirms Ready again in the same mission. After play begins, keep one client
+open when the other reconnects. If both processes lose the running game,
+the client reports that it needs a running checkpoint. The operator can
+then open a fresh mission for the same paired devices.
+
+After pairing, launch the graphical seats with `./launcher.sh --paired player.json`
+or `idaptik-bevy --paired player.json`. Add `--session NAME` to select among
+concurrent missions. Pair with the same operating system that runs the game so
+the certificate paths in the profile are meaningful there. Each seat presses
+Enter in its own lobby. A pre-start reconnection requests fresh acknowledgements from both seats.
+A paused terminal shows PAUSED beside its clock. Either seat can resume with
+one Tab after reconnecting. The hacker terminal shows the local step at which it
+sampled a pivot or uplink. Both seats see the resulting pivot, hold or refusal
+in the mission log. An input received during a pause costs no bandwidth and
+must be retried after resume. The mission records player movement through a
+door separately from an automatic rescue and records physical extraction with
+the exit method and whether the agent carried the contact note.
+
+Run `just paired-lobby-check` on Linux with util-linux `script`, OpenSSL and
+the pinned Burble checkout to exercise two real terminal clients, both private
+protocols, pre-start loss, and recovery while paused. It uses disposable
+loopback credentials and a short mission.
+
+For an explicit invitation, set the expected endpoint independently on each computer.
 For a session named `mission`, the infiltrator starts the GUI with
 
 ```sh

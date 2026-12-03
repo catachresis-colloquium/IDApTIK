@@ -38,7 +38,7 @@ Five contiguous rooms tile `[20, 1260)`; the floor line is `y = 585`.
 
 Doors sit on the interior boundaries: `D1` @ 270, `D2` @ 510, `D3` @ 795,
 `D4` @ 1040. A closed door blocks *everyone* (the infiltrator cannot open it,
-the uplink cannot cross it for them). A routed hold opens the door after a
+the uplink cannot cross it for them). Automatic rescue obeys the same closed-door collision. The event log records whether ordinary movement or the rescue carried the field agent across an open door. A routed hold opens the door after a
 per-seed `route_delay`, then stays open `route_duration = 3.2 s`. Billy, blocked
 at a door, badges through after `badge_delay` (difficulty-dependent), which sets
 that door open for `1.55 s`.

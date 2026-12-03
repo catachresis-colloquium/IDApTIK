@@ -46,6 +46,11 @@ impl InputState {
         }
     }
 
+    /// Use the shared authoritative state as the base for the next Tab press.
+    pub fn sync_pause(&mut self, paused: bool) {
+        self.paused = paused;
+    }
+
     /// Apply decoded intents, updating the held set and queuing commands.
     pub fn apply(&mut self, intents: Vec<Intent>) {
         for intent in intents {

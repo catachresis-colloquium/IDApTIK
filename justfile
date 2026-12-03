@@ -311,6 +311,9 @@ loopback-check SCRIPT="fixtures/session_relay/capture_script.json" LIVE="fixture
 private-session-check:
     @source scripts/lib/private-session-check.bash && private_session_check admission-v1 && private_session_check 0.8
 
+# Reuse two enrolled terminal seats across new text and journal epochs.
+paired-lobby-check:
+    @source scripts/lib/private-session-check.bash && private_session_check paired
 
 # Regenerate the C header for the FFI crate (needs the cbindgen CLI:
 # `cargo install cbindgen`).

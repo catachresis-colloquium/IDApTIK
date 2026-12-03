@@ -39,7 +39,11 @@ pub struct Route {
 
 impl Route {
     pub fn new(def: ScenarioDefinition) -> Self {
-        let sim = GhostLobbySim::new(def, RunConfig::standard(), SEED).expect("valid");
+        Self::with_seed(def, SEED)
+    }
+
+    pub fn with_seed(def: ScenarioDefinition, seed: u32) -> Self {
+        let sim = GhostLobbySim::new(def, RunConfig::standard(), seed).expect("valid");
         Self {
             sim,
             held: Buttons::default(),

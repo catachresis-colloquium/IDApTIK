@@ -177,6 +177,9 @@ pub struct Hello {
     /// The returning journal writer's next message number identifies this snapshot request.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rejoin_request: Option<u64>,
+    /// A fresh interactive process challenges its partner before tick zero.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lobby_nonce: Option<[u8; 16]>,
 }
 
 impl Hello {
@@ -194,6 +197,7 @@ impl Hello {
             commands,
             rejoin: false,
             rejoin_request: None,
+            lobby_nonce: None,
         }
     }
 

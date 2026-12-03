@@ -650,6 +650,12 @@ impl GhostLobbySim {
             }
         }
         if self.paused {
+            for command in &input.immediates {
+                if command.hacker_input_name().is_some() {
+                    self.events
+                        .push(Event::HackerInputPaused { command: *command });
+                }
+            }
             return self.take_events();
         }
 

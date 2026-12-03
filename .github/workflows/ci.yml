@@ -868,6 +868,8 @@ jobs:
         run: just evil-weevil-relay-check
       - name: Private TLS JSON and 0.8 binary sessions, peer loss and deterministic rejoin
         run: just private-session-check
+      - name: Paired interactive lobbies, paused hacker rejoin and a real door hold
+        run: just paired-lobby-check
 
   config-scenario-check:
     permissions:
