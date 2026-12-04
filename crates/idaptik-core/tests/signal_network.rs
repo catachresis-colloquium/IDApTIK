@@ -614,6 +614,63 @@ fn a_snapshot_with_the_wrong_format_is_refused() {
     assert!(SignalSim::restore(snap).is_err());
 }
 
+/// A snapshot must describe a run that could have happened, so its wires are
+/// checked with the same predicate that gates a live `Wire`. `step` cannot see
+/// an unresolvable link — it skips it — so without this a bad snapshot restores
+/// into a run that is quietly missing a circuit.
+#[test]
+fn a_snapshot_wire_to_a_device_that_does_not_exist_is_refused() {
+    let unknown = SignalValidationError::UnknownDevice {
+        id: SignalId::from("door-nowhere"),
+    };
+    let ghost = LinkDef::new(HALL_CAM, "door-nowhere");
+    let mut snap = wired(&[(HALL_CAM, D1)]).snapshot();
+    snap.state.links.push(ghost);
+    match SignalSim::restore(snap) {
+        Err(errs) => assert!(errs.contains(&unknown), "{errs:?}"),
+        Ok(_) => panic!("a wire to a device that does not exist must not restore"),
+    }
+}
+
+#[test]
+fn a_snapshot_that_feeds_one_input_from_two_devices_is_refused() {
+    let taken = SignalValidationError::InputTaken {
+        device: SignalId::from(D1),
+    };
+    let mut snap = wired(&[(HALL_CAM, D1)]).snapshot();
+    snap.state.links.push(LinkDef::new("light-kitchen", D1));
+    match SignalSim::restore(snap) {
+        Err(errs) => assert!(errs.contains(&taken), "{errs:?}"),
+        Ok(_) => panic!("a second wire into one input must not restore"),
+    }
+}
+
+#[test]
+fn a_snapshot_wire_that_closes_a_loop_is_refused() {
+    let looped = SignalValidationError::Loop {
+        device: SignalId::from(D2),
+    };
+    let mut snap = wired(&[(D1, D2)]).snapshot();
+    snap.state.links.push(LinkDef::new(D2, D1));
+    match SignalSim::restore(snap) {
+        Err(errs) => assert!(errs.contains(&looped), "{errs:?}"),
+        Ok(_) => panic!("a wire that closes a loop must not restore"),
+    }
+}
+
+/// The control for the three refusals above: cutting a wire is legal in play,
+/// so a snapshot with a cut wire is a state the run really can reach.
+#[test]
+fn a_snapshot_with_a_cut_wire_still_restores() {
+    let mut snap = wired(&[(HALL_CAM, D1), (D1, D2)]).snapshot();
+    assert_eq!(snap.state.links.len(), 2);
+    snap.state.links.retain(|l| l.to != SignalId::from(D2));
+    match SignalSim::restore(snap) {
+        Ok(restored) => assert_eq!(restored.state().links.len(), 1),
+        Err(errs) => panic!("a cut wire is reachable in play: {errs:?}"),
+    }
+}
+
 // --- inert devices (ADR-0016) ------------------------------------------------
 
 /// `on` with `ids` held inert: no supply, damaged or warming up.
