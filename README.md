@@ -12,6 +12,8 @@ An asymmetric two-player infiltration game. One of you goes in. The other keeps 
 
 ---
 
+![IDApTIK: the hacker's deck open over the lobby, showing the building's wiring](docs/screenshots/idaptik-van-deck.png)
+
 ## What this is
 
 IDApTIK is a game about infiltration, deception, and trust, usually misplaced.
