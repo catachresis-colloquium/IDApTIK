@@ -671,6 +671,17 @@ fn a_snapshot_with_a_cut_wire_still_restores() {
     }
 }
 
+#[test]
+fn a_snapshot_with_reordered_device_state_is_refused() {
+    let mut snap = sim().snapshot();
+    assert!(snap.state.devices.len() > 1);
+    snap.state.devices.swap(0, 1);
+    assert!(
+        SignalSim::restore(snap).is_err(),
+        "device state must not silently adopt a neighbour's identity"
+    );
+}
+
 // --- inert devices (ADR-0016) ------------------------------------------------
 
 /// `on` with `ids` held inert: no supply, damaged or warming up.
