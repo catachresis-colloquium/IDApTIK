@@ -1,11 +1,18 @@
-# Oracle echo state model (IDApTIK #287, rung 1)
+# Oracle echo state model (IDApTIK #287, rungs 1-2)
 
 Idris 2 lifecycle model for the Oracle reservoir (echo state network,
 generic AI layer) with actor mini-models alongside.
 
+- Rung 1 (`OracleEcho.idr`): states, permitted transitions as an
+  inductive family, invariants (Live only via Warming washout; Stopped
+  terminal; Degraded only from Live; actors act only when Live).
+- Rung 2 (`Trace.idr`): executable `step`/`runFrom` trace checker,
+  proved sound and complete against the transition relation, with
+  golden and invalid traces checked by `Refl`. This is the conformance
+  mechanism a future implementation's recorded traces will be checked
+  against.
+
 Status: design-stage. No Oracle/ESN implementation exists in IDApTIK
-yet; miniKanren lives in UMS (see AGENTS.md), and the ESM/evidence-ledger
-docs are the neighbouring design material. This rung fixes states,
-permitted transitions and invariants only. Conformance mechanism
-(trace tests against an implementation) is a later rung, once an
-implementation exists. Not yet typechecked in CI.
+yet, so no implementation conformance is claimed. Typechecked in CI:
+`scripts/abi_model_check.sh` step 7 escape-scans and typechecks every
+package under `verification/idris/` in the existing abi-model job.
