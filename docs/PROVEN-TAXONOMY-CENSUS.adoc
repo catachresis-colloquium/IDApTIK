@@ -21,13 +21,27 @@ manifest + census; the caller workflow needs workflow permission
 * Security aspects: CodeQL workflow, actions.lock + closure TSV,
   Dependabot automated security fixes + vulnerability alerts in
   .github/settings.yml mirror.
+* Chaos/fault-injection (tranche 1, #296): zigzag seeded
+  aspect-crossing routes with substation fault injection, negative
+  controls and complete intersection coverage
+  (`crates/idaptik-core/tests/zigzag.rs`, receipt format in
+  `docs/verification/zigzag-receipt.adoc`), running in `test-ghost`.
+  This is a harness, not full chaos coverage: one fault class, core
+  only. Taxonomy `chaos` stays planned until fault classes widen.
+* Contract (extended): Idris 2 protocol contract (#286) and Oracle
+  trace conformance (#287) typechecked in the abi-model job;
+  Rust golden fixtures pin the protocol values.
 
 == Planned (no honest gate yet; dates in .proven.toml)
 * P2P umbrella mapping (net lockstep/ABI seams exist; not yet mapped).
 * E2E full-session harness; reflexive doctor/self-test gate.
 * Lifecycle, drift, execution-runtime harnesses.
-* Fuzz: no cargo-fuzz target (proptest no-panic is property, not fuzz).
-* Mutation: no cargo-mutants. Chaos: no fault-injection harness.
+* Fuzz: no cargo-fuzz target (proptest no-panic is property, not fuzz;
+  proptest appears in 2 files). Census 2026-12-14: 68 integration test
+  files, 1065 `#[test]` functions, 0 bench targets, 0 criterion,
+  0 cargo-fuzz, 0 cargo-mutants, 0 coverage workflow.
+* Mutation: no cargo-mutants (Creusot/Idris proof mutants exist and
+  are enforced, but they mutate proofs, not Rust code).
 * Compatibility version-matrix receipt; type-safe negative witnesses.
 * Benchmarks: no criterion benches, no baselines/Six-Sigma/energy class.
 * Coverage-collect workflow; proven-lock gate wiring.
