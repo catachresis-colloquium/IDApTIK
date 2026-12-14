@@ -159,6 +159,11 @@ fn ingest(
 }
 
 fn contextual_hint(sim: &GhostLobbySim) -> String {
+    // At a lift stop the use key belongs to the lift (#289): name what
+    // it would do before any general guidance.
+    if let Some(hint) = sim.lift_hint() {
+        return hint.to_owned();
+    }
     let s = sim.state();
     if !s.player.has_note {
         "The real lead is the boring kitchen note — hold E near it.".to_owned()

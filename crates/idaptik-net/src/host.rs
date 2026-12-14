@@ -143,13 +143,6 @@ pub(crate) async fn play_invite<F: LiveFrontend>(
             "invitation does not match the configured game, session and seat".into(),
         ));
     }
-    if invite.protocol == burble_client::session::PROTOCOL
-        && invite.roster_revision.is_some_and(|revision| revision > 1)
-    {
-        return Err(NetError::Session(
-            "recovered transport journal requires an application recovery point; start a fresh private game for this verifier".into(),
-        ));
-    }
     let mut token_file = path.as_os_str().to_owned();
     // Burble issues a random URL-safe epoch. Validate it before making it
     // part of a filename. New invitations can replace the same familiar path.
@@ -188,6 +181,21 @@ pub(crate) async fn play_invite<F: LiveFrontend>(
     } else {
         None
     };
+    // Recovered-journal admission (#211): a roster revision above 1
+    // means the host recovered its transport journal. That is safe to
+    // re-enter only when this seat can prove it never released a
+    // gameplay watermark (phase receipt still pending, `P`): journal
+    // replay plus the tick-zero lobby then reconstructs the session.
+    // A released watermark (`R`), a missing receipt, or a fresh claim
+    // against a recovered journal has no application recovery point,
+    // so it still fails closed -- with the reason named.
+    if invite.protocol == burble_client::session::PROTOCOL {
+        recovered_journal_admission(
+            invite.roster_revision,
+            cfg.rejoin,
+            receipt.as_ref().map(|r| r.pending),
+        )?;
+    }
     let (mut client, claim) = tokio::time::timeout(Duration::from_secs(15), async {
         let socket = invite
             .connect(
@@ -231,6 +239,32 @@ pub(crate) async fn play_invite<F: LiveFrontend>(
     )
     .await?;
     confirm_private_end(end, rejoining)
+}
+
+/// Decide whether a (possibly recovered) journal session may be
+/// entered. `receipt_pending` is the phase receipt state: `Some(true)`
+/// never released a watermark, `Some(false)` released one, `None` no
+/// receipt evidence. See the call site for the reasoning (#211).
+fn recovered_journal_admission(
+    roster_revision: Option<u64>,
+    rejoining: bool,
+    receipt_pending: Option<bool>,
+) -> Result<(), NetError> {
+    if roster_revision.is_none_or(|revision| revision <= 1) {
+        return Ok(());
+    }
+    match (rejoining, receipt_pending) {
+        (true, Some(true)) => Ok(()),
+        (true, Some(false)) => Err(NetError::Session(
+            "recovered transport journal: this seat already released a gameplay watermark and has no application recovery point; start a fresh private game".into(),
+        )),
+        (true, None) => Err(NetError::Session(
+            "recovered transport journal: no phase receipt proves this seat never released a watermark; start a fresh private game".into(),
+        )),
+        (false, _) => Err(NetError::Session(
+            "recovered transport journal requires a rejoining seat with a pending phase receipt; start a fresh private game".into(),
+        )),
+    }
 }
 
 fn confirm_private_end(end: LiveEnd, rejoining: bool) -> Result<LiveEnd, NetError> {
@@ -291,6 +325,29 @@ mod tests {
             confirm_private_end(completed(None), true),
             Err(NetError::Session(_))
         ));
+    }
+
+    #[test]
+    fn recovered_journal_admission_matrix() {
+        // Fresh journal: always admitted.
+        assert!(recovered_journal_admission(None, false, None).is_ok());
+        assert!(recovered_journal_admission(Some(1), false, None).is_ok());
+        // Recovered journal, rejoining, never released a watermark.
+        assert!(recovered_journal_admission(Some(2), true, Some(true)).is_ok());
+        // Recovered journal without that proof: refused, reason named.
+        for (rejoining, pending) in [
+            (true, Some(false)),
+            (true, None),
+            (false, Some(true)),
+            (false, None),
+        ] {
+            let err = recovered_journal_admission(Some(2), rejoining, pending)
+                .expect_err("must fail closed");
+            assert!(
+                format!("{err}").contains("recovered transport journal"),
+                "{err}"
+            );
+        }
     }
 
     #[test]
