@@ -1,0 +1,7 @@
+# Survivor triage ledger for cargo-mutants on idaptik-core (#310).
+# Format: outcome <TAB> owner <TAB> justification <TAB> mutant
+# outcome is one of: kill, equivalent, accepted-debt.
+# Policy: docs/verification/mutation-triage.md
+# No baseline run has been recorded yet, so there are no entries.
+# An empty ledger is not a claim of zero survivors: the survivor
+# count is unknown until the first recorded run.

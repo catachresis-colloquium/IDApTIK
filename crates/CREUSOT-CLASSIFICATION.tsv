@@ -301,3 +301,4 @@ D	crates/idaptik-core/src/scenario/secondary_spaces/events.rs	secondary event ty
 D	crates/idaptik-core/src/scenario/secondary_spaces/fixture.rs	the authored Ghost Lobby secondary network: content, not physics
 T	crates/idaptik-core/tests/package_loader_fuzz.rs	seeded mutation-fuzz harness for the package loader (#309); observes load_package totality, defines nothing
 T	crates/idaptik-net/tests/envelope_decode_fuzz.rs	seeded mutation-fuzz harness for envelope decode (#309); observes decode_command totality and the at invariant, defines nothing
+T	crates/idaptik-core/benches/core_benches.rs	criterion bench harness; observes tick/snapshot/signal timing, defines no gameplay behaviour

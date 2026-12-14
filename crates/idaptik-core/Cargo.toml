@@ -15,3 +15,8 @@ libm = { workspace = true }
 
 [dev-dependencies]
 proptest = "1"
+criterion = "0.5"
+
+[[bench]]
+name = "core_benches"
+harness = false
