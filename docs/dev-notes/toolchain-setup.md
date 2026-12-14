@@ -18,7 +18,7 @@ Install mise once, point it at a shared data directory, and activate it from a
 `profile.d` script so login shells for every account pick it up:
 
 ```sh
-sudo npm install -g mise            # or: curl https://mise.run | sh
+curl https://mise.run | sh
 sudo mkdir -p /opt/mise-data
 cat <<'EOF' | sudo tee /etc/profile.d/mise.sh
 # mise: shared, system-wide toolchain manager (all users, one tool cache)

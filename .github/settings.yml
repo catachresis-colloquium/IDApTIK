@@ -5,12 +5,12 @@
 
 repository:
   name: "IDApTIK"
-  description: "If you have to ask, you're already compromised. Asymmetric infiltration: one infiltrator, one hacker, zero shared control."
+  description: "If you have to ask, you're already compromised. Asymmetric two-player infiltration game: one player enters the site while the other hacks a grounded network simulation; control is deliberately split, and trust is part of the challenge."
   homepage: "https://idaptik.net"
   private: false
   has_issues: true
   has_projects: true
-  has_wiki: false
+  has_wiki: true
   has_downloads: true
   default_branch: main
   allow_squash_merge: true

@@ -1,6 +1,6 @@
 # Architecture
 
-IDApTIK is a polyglot game monorepo. **Rust/Crusoe owns gameplay semantics**
+IDApTIK is a polyglot game monorepo. **Rust/Creusot owns gameplay semantics**
 (an engine-agnostic, deterministic, event-sourced simulation); **multiplayer
 transport/session relaying currently lives in Burble** (the estate's gaming
 communication platform, estate ruling 2026-08-04). Simulation authority is a
@@ -18,7 +18,7 @@ The proposed cross-repository epistemic state-machine seam is documented in
 
 ```
 .
-├── crates/            # Rust/Crusoe Cargo workspace (edition 2024, AGPL-3.0-or-later)
+├── crates/            # Rust/Creusot Cargo workspace (edition 2024, AGPL-3.0-or-later)
 │   ├── idaptik-kernel/  #   float-free proof-oriented primitives (Creusot)
 │   ├── idaptik-core/    #   engine-agnostic sim: netsim + scenario + Moletaire companion
 │   ├── idaptik-ffi/   #   C ABI surface (JSON in / JSON out) over the core
@@ -113,7 +113,7 @@ local burble. See `docs/security/evil-weevil-corpus.md`.
 ## Build & toolchain
 
 `just` orchestrates `cargo` (Rust), `mix` (Elixir), and `nickel` (config).
-Rust/Crusoe toolchains are pinned via `mise.toml` and `rust-toolchain.toml`. Key gates:
+Rust/Creusot toolchains are pinned via `mise.toml` and `rust-toolchain.toml`. Key gates:
 
 - `just test-ghost` — `cargo test` (core/tui/ffi/net/evil-weevil) +
   `cargo clippy -D warnings` + `cargo fmt --check`.
