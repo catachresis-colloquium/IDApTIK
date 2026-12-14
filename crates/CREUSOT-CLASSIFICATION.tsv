@@ -219,6 +219,7 @@ T	crates/idaptik-core/tests/snapshot_equivalence.rs	test
 T	crates/idaptik-core/tests/supervised_coverage.rs	test
 T	crates/idaptik-core/tests/ums_two_storey.rs	test
 T	crates/idaptik-core/tests/validate_ghost_lobby.rs	test
+T	crates/idaptik-core/tests/zigzag.rs	seeded aspect-crossing route test with invariants, fault injection and negative controls; observes the sim, defines nothing
 T	crates/idaptik-bevy/tests/frontend_render_smoke.rs	test
 T	crates/idaptik-bevy/tests/interp_parity.rs	test
 T	crates/idaptik-bevy/tests/net_view_smoke.rs	test
