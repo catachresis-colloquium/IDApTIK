@@ -299,3 +299,5 @@ L	crates/idaptik-core/src/scenario/secondary_spaces/model.rs	authored secondary 
 L	crates/idaptik-core/src/scenario/secondary_spaces/topology.rs	spatial queries over the authored secondary network, and navigation invalidation
 D	crates/idaptik-core/src/scenario/secondary_spaces/events.rs	secondary event types and their log renderings
 D	crates/idaptik-core/src/scenario/secondary_spaces/fixture.rs	the authored Ghost Lobby secondary network: content, not physics
+T	crates/idaptik-core/tests/package_loader_fuzz.rs	seeded mutation-fuzz harness for the package loader (#309); observes load_package totality, defines nothing
+T	crates/idaptik-net/tests/envelope_decode_fuzz.rs	seeded mutation-fuzz harness for envelope decode (#309); observes decode_command totality and the at invariant, defines nothing
