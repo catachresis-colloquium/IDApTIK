@@ -558,9 +558,16 @@ pub fn sync_wiring(
                     }
                 }
                 (Seat::Hacker, false) => "H: van deck".to_owned(),
+                // At a lift stop the use key belongs to the lift (#289),
+                // so its prompt wins over a console in reach.
                 (Seat::Infiltrator, false) => sim_ref
-                    .console_in_reach()
-                    .map(|c| format!("E: use {}", c.label))
+                    .lift_hint()
+                    .map(str::to_owned)
+                    .or_else(|| {
+                        sim_ref
+                            .console_in_reach()
+                            .map(|c| format!("E: use {}", c.label))
+                    })
                     .unwrap_or_default(),
             }
         };
