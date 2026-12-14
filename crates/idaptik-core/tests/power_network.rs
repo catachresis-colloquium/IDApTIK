@@ -311,7 +311,9 @@ fn every_rung_of_the_ladder_can_be_seen() {
     });
     let mut sim = PowerSim::new(def).expect("valid");
     let mut readout = PowerReadout::default();
-    readout.signal_active.insert(idaptik_core::scenario::ids::SignalId::from(DOOR_EXIT));
+    readout
+        .signal_active
+        .insert(idaptik_core::scenario::ids::SignalId::from(DOOR_EXIT));
     for _ in 0..200 {
         sim.step(&readout);
     }
@@ -1093,8 +1095,13 @@ fn a_signal_locked_interlock_is_refused_at_validation() {
         id: "il-locked".into(),
         label: "Locked interlock".into(),
         load: load(OFFICE_CAM),
-        holds_when: InterlockWhen::SignalLocked(idaptik_core::scenario::ids::SignalId::from(DOOR_EXIT)),
+        holds_when: InterlockWhen::SignalLocked(
+            idaptik_core::scenario::ids::SignalId::from(DOOR_EXIT),
+        ),
     });
-    assert!(def.validate().iter().any(|e| matches!(e, idaptik_core::scenario::power::PowerValidationError::InterlockSignalLockedUnsupported { .. })));
+    assert!(def.validate().iter().any(|e| matches!(
+        e,
+        PowerValidationError::InterlockSignalLockedUnsupported { .. }
+    )));
     assert!(PowerSim::new(def).is_err());
 }
