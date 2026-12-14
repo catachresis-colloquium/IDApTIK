@@ -1,0 +1,11 @@
+package idaptik-protocol
+version = 0.1.0
+authors = "IDApTIK contributors"
+brief = "Idris2 contract for the Rust/Elixir multiplayer protocol (issue #286)"
+
+sourcedir = "."
+depends = base
+
+modules = Protocol
+
+opts = "--total"
