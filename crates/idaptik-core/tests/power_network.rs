@@ -305,13 +305,13 @@ fn every_rung_of_the_ladder_can_be_seen() {
         id: "il-cam".into(),
         label: "Camera maintenance lockout".into(),
         load: load(OFFICE_CAM),
-        holds_when: InterlockWhen::SignalLocked(idaptik_core::scenario::ids::SignalId::from(
+        holds_when: InterlockWhen::SignalActive(idaptik_core::scenario::ids::SignalId::from(
             DOOR_EXIT,
         )),
     });
     let mut sim = PowerSim::new(def).expect("valid");
     let mut readout = PowerReadout::default();
-    readout.locked(DOOR_EXIT);
+    readout.signal_active.insert(idaptik_core::scenario::ids::SignalId::from(DOOR_EXIT));
     for _ in 0..200 {
         sim.step(&readout);
     }
@@ -1084,4 +1084,17 @@ fn splice_requires_hands_at_both_ends_and_works_on_a_load_without_a_panel() {
         matches!(events.as_slice(), [PowerEvent::Spliced { from, to, cost, .. }] if from.as_str() == FEED_A && to.as_str() == FEED_B && cost.noise > 0.0 && cost.busy_ticks > sim.definition().tuning.infiltrator.route_busy_ticks)
     );
     assert_eq!(sim.report(&load(PUMP_LAUNDRY)).unwrap().feed, feed(FEED_B));
+}
+
+#[test]
+fn a_signal_locked_interlock_is_refused_at_validation() {
+    let mut def = power_test_floor();
+    def.interlocks.push(InterlockDef {
+        id: "il-locked".into(),
+        label: "Locked interlock".into(),
+        load: load(OFFICE_CAM),
+        holds_when: InterlockWhen::SignalLocked(idaptik_core::scenario::ids::SignalId::from(DOOR_EXIT)),
+    });
+    assert!(def.validate().iter().any(|e| matches!(e, idaptik_core::scenario::power::PowerValidationError::InterlockSignalLockedUnsupported { .. })));
+    assert!(PowerSim::new(def).is_err());
 }

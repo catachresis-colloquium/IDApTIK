@@ -277,7 +277,9 @@ pub enum InterlockWhen {
     LoadOperating(LoadId),
     /// Holds while a signal device is switched on.
     SignalActive(SignalId),
-    /// Holds while a signal device is locked.
+    /// Holds while a signal device is locked. Unsupported in this scenario
+    /// version: the signal network has no lock notion, so validation refuses
+    /// it rather than letting an interlock that can never hold load silently.
     SignalLocked(SignalId),
 }
 
@@ -495,6 +497,12 @@ pub enum PowerValidationError {
         interlock: String,
         load: LoadId,
     },
+    /// `SignalLocked` interlocks cannot hold: the signal network has no lock
+    /// notion in this scenario version.
+    InterlockSignalLockedUnsupported {
+        interlock: String,
+        signal: SignalId,
+    },
 }
 
 impl PowerNetworkDef {
@@ -710,7 +718,13 @@ impl PowerNetworkDef {
                         });
                     }
                 }
-                InterlockWhen::SignalActive(_) | InterlockWhen::SignalLocked(_) => {}
+                InterlockWhen::SignalActive(_) => {}
+                InterlockWhen::SignalLocked(sig) => {
+                    errs.push(E::InterlockSignalLockedUnsupported {
+                        interlock: i.id.clone(),
+                        signal: sig.clone(),
+                    });
+                }
             }
         }
 
