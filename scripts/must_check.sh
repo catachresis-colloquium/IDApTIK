@@ -94,7 +94,7 @@ run_probe() {
     governance-docs)
       test -f "$REPO_DIR/GOVERNANCE.md" \
         && test -f "$REPO_DIR/.github/MAINTAINERS" \
-        && test -f "$REPO_DIR/CODE_OF_CONDUCT.md" \
+        && test -f "$REPO_DIR/CODE_OF_CONDUCT.adoc" \
         && test -f "$REPO_DIR/.github/CODEOWNERS"
       ;;
     mise-pins-present)

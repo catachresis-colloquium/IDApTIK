@@ -1095,9 +1095,9 @@ fn a_signal_locked_interlock_is_refused_at_validation() {
         id: "il-locked".into(),
         label: "Locked interlock".into(),
         load: load(OFFICE_CAM),
-        holds_when: InterlockWhen::SignalLocked(
-            idaptik_core::scenario::ids::SignalId::from(DOOR_EXIT),
-        ),
+        holds_when: InterlockWhen::SignalLocked(idaptik_core::scenario::ids::SignalId::from(
+            DOOR_EXIT,
+        )),
     });
     assert!(def.validate().iter().any(|e| matches!(
         e,

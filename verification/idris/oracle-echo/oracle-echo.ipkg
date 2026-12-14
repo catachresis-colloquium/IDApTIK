@@ -1,0 +1,12 @@
+package oracle-echo
+version = 0.1.0
+authors = "IDApTIK contributors"
+brief = "Idris2 Oracle echo-state lifecycle model (issue #287)"
+
+sourcedir = "."
+depends = base
+
+modules = OracleEcho,
+           Trace
+
+opts = "--total"

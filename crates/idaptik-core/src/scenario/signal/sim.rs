@@ -290,12 +290,12 @@ impl SignalSim {
             .iter()
             .zip(snapshot.definition.devices.iter())
         {
-            if let Some(id) = &state.id {
-                if id != &def.id {
-                    return Err(vec![SignalValidationError::UnsupportedSnapshotFormat {
-                        found: "device state identity does not match its definition".into(),
-                    }]);
-                }
+            if let Some(id) = &state.id
+                && id != &def.id
+            {
+                return Err(vec![SignalValidationError::UnsupportedSnapshotFormat {
+                    found: "device state identity does not match its definition".into(),
+                }]);
             }
         }
         let links = &snapshot.state.links;
