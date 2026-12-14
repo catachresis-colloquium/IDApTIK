@@ -14,6 +14,15 @@ admission. It must not be exposed on a LAN, tailnet, or the public internet.
 The host relay therefore binds **127.0.0.1 only**, refuses to reuse an
 unverified listener, and prints **READY FOR LOCAL JOINER ONLY**. A second
 player must run on the same computer. Do **not** forward this port.
+The `just loopback-check` and Evil Weevil relay gates enforce the same
+boundary for their throwaway test relays: they force the loopback bind
+themselves and refuse to reuse an already-answering unknown listener, so
+a root HTTP 200 is never treated as session readiness. Remote play is
+only the authenticated private profile below; the legacy guest identity
+is refused for any non-loopback endpoint. Issue #211 stays open until
+that private two-computer scenario is verified end to end and Burble's
+session-fabric guarantees (metadatastician/burble#254) are conformance-
+tested — a green loopback gate alone does not close it.
 
 ## Two computers on a private network
 
