@@ -184,7 +184,7 @@ Cross-language implementations follow the estate seam policy: Idris2 owns the
 ABI contract, Zig implements the unified-api-adapter-compatible FFI, and the C
 header is generated. Any future BEAM-hosted native computation runs as a SNIF
 inside the approved WebAssembly sandbox, never as a raw NIF. Rust components
-are Rust/Crusoe components. These are boundary requirements, not claims that a
+are Rust/Creusot components. These are boundary requirements, not claims that a
 ledger ABI, FFI or SNIF exists today.
 
 Proof claims require confirmed checker evidence for the named property.

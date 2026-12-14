@@ -185,6 +185,11 @@ pub enum SignalEvent {
 /// One device's runtime state.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DeviceState {
+    /// Identity of the device this state belongs to, so restore can confirm
+    /// state-to-device correspondence instead of trusting vector order.
+    /// `None` only in snapshots written before this field existed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<SignalId>,
     /// The signal on its input as of the last tick (always off without one).
     pub input: bool,
     /// Lights: lit, as the wiring last left it.
@@ -215,6 +220,7 @@ impl SignalState {
                 .devices
                 .iter()
                 .map(|d| DeviceState {
+                    id: Some(d.id.clone()),
                     on: d.start_on,
                     ..DeviceState::default()
                 })
@@ -277,6 +283,20 @@ impl SignalSim {
             return Err(vec![SignalValidationError::UnsupportedSnapshotFormat {
                 found: "state does not match its definition".into(),
             }]);
+        }
+        for (state, def) in snapshot
+            .state
+            .devices
+            .iter()
+            .zip(snapshot.definition.devices.iter())
+        {
+            if let Some(id) = &state.id {
+                if id != &def.id {
+                    return Err(vec![SignalValidationError::UnsupportedSnapshotFormat {
+                        found: "device state identity does not match its definition".into(),
+                    }]);
+                }
+            }
         }
         let links = &snapshot.state.links;
         for (i, link) in links.iter().enumerate() {

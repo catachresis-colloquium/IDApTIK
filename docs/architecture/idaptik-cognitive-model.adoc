@@ -73,7 +73,7 @@ provenance-bearing.
 
 == Runtime and interop boundaries
 
-Gameplay truth remains in deterministic Rust/Crusoe. Any future BEAM-hosted
+Gameplay truth remains in deterministic Rust/Creusot. Any future BEAM-hosted
 native computation uses SNIFs through a WebAssembly sandbox, never a raw NIF.
 Any FFI surface follows the estate chain: Idris2 owns the ABI contract, Zig
 implements the unified-api-adapter-compatible FFI, and generated C headers expose

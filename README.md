@@ -26,6 +26,12 @@ Control is not shared. It is asymmetric. The infiltrator moves; the hacker watch
 
 > *"Breaking in is easy. Getting back out is harder. Especially when your escape route depends on a hacker who swears he knows what he's doing, right up until he accidentally reboots the entire security grid."*
 
+## Wiki and encyclopedia
+
+Player world reference: [Encyclopedia](wiki/Encyclopedia.md). Technical
+four-audience wiki (users, maintainers, developers, theorists):
+[wiki/Home.md](wiki/Home.md), in BerryWiki format.
+
 ## How it plays
 
 Underneath the platforming sits a grounded network simulation, so the hacker is solving a real, legible network rather than pressing a "hack" button.
@@ -56,7 +62,7 @@ Development runs in vehicle-named phases, smallest viable thing first:
 
 The Rust era's stack is being pinned as decisions are made, and each decision is recorded as an ADR under [`docs/adr/`](docs/adr/) rather than asserted here and quietly contradicted later.
 
-- **Gameplay truth:** Rust/Crusoe — an engine-agnostic core, with **Bevy** as the
+- **Gameplay truth:** Rust/Creusot — an engine-agnostic core, with **Bevy** as the
   selected graphical frontend over it
   ([ADR-0008](docs/adr/0008-select-bevy-and-retire-fyrox.md)).
 - **Current relay/session coordination:** Elixir/OTP in Burble — **Bandit** +
@@ -64,7 +70,7 @@ The Rust era's stack is being pinned as decisions are made, and each decision is
   simulation authority is a separate deployment choice
   ([ADR-0015](docs/adr/0015-deployment-topologies-and-state-ownership.md)).
 - **FFI / ABI policy:** **Zig unified-api-adapter APIs/FFIs** for the adapter and **Idris2** for ABI
-  contracts. The C ABI is still exported directly from Rust/Crusoe, the Idris2 ABI
+  contracts. The C ABI is still exported directly from Rust/Creusot, the Idris2 ABI
   model exists (`crates/idaptik-ffi/abi`, gated by `just abi-model-check`), and the Zig
   adapter + UnifiedApiAdapter/serde-wire conformance harness now exist
   (`crates/idaptik-ffi/zig-adapter`, gated by `.github/workflows/abi-conformance.yml`:
