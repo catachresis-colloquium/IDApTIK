@@ -182,6 +182,7 @@ pub fn load_package(json: &str) -> Result<LoadedPackage, PackageError> {
     if package.contract.id != CONTRACT_ID
         || !SUPPORTED_CONTRACT_VERSIONS.contains(&package.contract.version.as_str())
     {
+
         return Err(PackageError::UnsupportedContract {
             id: package.contract.id,
             version: package.contract.version,
@@ -612,7 +613,10 @@ mod tests {
             pkg.contract.version = version.into();
             let json = serde_json::to_string(&pkg).expect("serialize");
             assert!(
-                matches!(load_package(&json), Err(PackageError::UnsupportedContract { .. })),
+                matches!(
+                    load_package(&json),
+                    Err(PackageError::UnsupportedContract { .. })
+                ),
                 "{version} must be refused"
             );
         }
