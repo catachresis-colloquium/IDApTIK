@@ -84,7 +84,10 @@ fn corpus_seed_loads_and_refusal_is_reachable() {
     assert!(load_package("{}").is_err(), "empty object refused");
     assert!(load_package("not json").is_err(), "non-JSON refused");
     let truncated = &PACKAGE[..PACKAGE.len() / 2];
-    assert!(load_package(truncated).is_err(), "truncated package refused");
+    assert!(
+        load_package(truncated).is_err(),
+        "truncated package refused"
+    );
 }
 
 #[test]
@@ -106,5 +109,8 @@ fn seeded_mutants_never_panic_the_package_loader() {
     // Both outcomes must be exercised: all-refused would mean the mutator
     // never gets past the parser, all-accepted would mean it never mutates.
     assert!(refused > 0, "mutants must sometimes be refused");
-    assert!(accepted + refused == CASES, "every mutant produced a verdict");
+    assert!(
+        accepted + refused == CASES,
+        "every mutant produced a verdict"
+    );
 }
