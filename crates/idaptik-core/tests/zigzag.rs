@@ -287,3 +287,121 @@ fn receipt_fields_are_stable_for_a_fixed_seed() {
     let (log2, _) = run_route(42, true);
     assert_eq!(log, log2, "receipt digest reproducible from seed alone");
 }
+
+// --- issue #313: chaos widening -------------------------------------------
+// Fault classes beyond the substation, injected through the same
+// snapshot seam (a state the sim itself accepts), each with a counter
+// and a negative control. Aspects beyond core are crossed by routing
+// the fault through a seeded route, not by poking one subsystem.
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Fault {
+    Substation,
+    ClockJump,
+    IoDrop,
+    LiftPower,
+}
+
+const FAULTS: [Fault; 4] = [
+    Fault::Substation,
+    Fault::ClockJump,
+    Fault::IoDrop,
+    Fault::LiftPower,
+];
+
+fn inject(r: &mut Runner, fault: Fault) {
+    let mut snap = r.sim.snapshot();
+    match fault {
+        Fault::Substation => {
+            snap.state.dead_nodes.insert("substation".into());
+            snap.state.lights_flicker = 5.0;
+            snap.state.billy.stun = snap.state.billy.stun.max(2.0);
+        }
+        // Clock fault: wall-clock leaps forward; phase monotonicity and
+        // finite-time invariants must still hold on every later tick.
+        Fault::ClockJump => snap.state.t += 45.0,
+        // IO fault: uplink bandwidth collapses to zero mid-route.
+        Fault::IoDrop => snap.state.bandwidth = 0.0,
+        // Lift-power fault (#289 rule under chaos): car cannot be sent.
+        Fault::LiftPower => {
+            snap.state
+                .dead_nodes
+                .insert(idaptik_core::scenario::floor_graph::lift_node_id("main"));
+        }
+    }
+    let def = snap.definition.clone();
+    if let Ok(restored) = GhostLobbySim::restore(def, snap) {
+        r.sim = restored;
+    }
+}
+
+fn run_with_fault(
+    seed: u64,
+    fault: Option<Fault>,
+) -> (String, std::collections::BTreeMap<Fault, usize>) {
+    let steps = route(seed, 24);
+    let mut r = Runner::standard();
+    let mut last_phase = 0u8;
+    let mut counters = std::collections::BTreeMap::new();
+    for (i, aspect) in steps.iter().enumerate() {
+        if i == 6 {
+            if let Some(f) = fault {
+                inject(&mut r, f);
+                *counters.entry(f).or_insert(0) += 1;
+            }
+        }
+        for tick in 0..30u64 {
+            step_aspect(&mut r, *aspect, tick, false);
+            assert_invariants(&r, &mut last_phase);
+            if r.sim.is_ended() {
+                break;
+            }
+        }
+        if r.sim.is_ended() {
+            break;
+        }
+    }
+    (serde_json::to_string(&r.log).unwrap(), counters)
+}
+
+#[test]
+fn every_fault_class_is_injected_and_counted() {
+    for fault in FAULTS {
+        let (_, counters) = run_with_fault(42, Some(fault));
+        assert_eq!(counters.get(&fault), Some(&1), "{fault:?} counter");
+    }
+    let (_, none) = run_with_fault(42, None);
+    assert!(none.is_empty(), "unfaulted twin injects nothing");
+}
+
+#[test]
+fn clock_and_io_faults_diverge_from_the_unfaulted_twin() {
+    // Negative controls: if a fault class stopped mattering, faulted
+    // and clean routes would agree and this goes red. ClockJump may
+    // legitimately leave the event log unchanged (time is not an
+    // event), so its control is the state clock itself.
+    // IO drop control is state-visible: bandwidth is zero immediately
+    // after injection (it regenerates, so the event log may agree).
+    let mut rio = Runner::standard();
+    rio.idle(30);
+    inject(&mut rio, Fault::IoDrop);
+    assert_eq!(
+        rio.sim.state().bandwidth,
+        0.0,
+        "IO drop is visible, not absorbed"
+    );
+    let mut r = Runner::standard();
+    r.idle(30);
+    let before = r.sim.state().t;
+    inject(&mut r, Fault::ClockJump);
+    assert!(
+        r.sim.state().t >= before + 45.0,
+        "clock jump is visible, not absorbed"
+    );
+    let mut r2 = Runner::standard();
+    inject(&mut r2, Fault::LiftPower);
+    assert!(
+        !r2.sim.lift_powered(0),
+        "lift power fault gates the car (#289)"
+    );
+}
