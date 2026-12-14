@@ -1,6 +1,6 @@
 # Repository instructions
 
-IDApTIK is an asymmetric two-player infiltration game: Rust/Crusoe owns gameplay
+IDApTIK is an asymmetric two-player infiltration game: Rust/Creusot owns gameplay
 truth, Elixir/OTP owns multiplayer session life. The Rust half is this
 repository; the Elixir half is `metadatastician/burble`, consumed as a pinned
 Cargo git dependency, and **this repository contains no Elixir at all**. It is a
@@ -50,7 +50,7 @@ Nickel, regenerate, commit the source and what it renders. Do not
 change licences, upstream coined names, or evidence-status labels (in
 `docs/PROJECT-ASSURANCE-PROFILE.adoc`) as a side effect of an unrelated change.
 
-## The stack is Rust/Crusoe — attempts 1–3 are dead
+## The stack is Rust/Creusot — attempts 1–3 are dead
 
 `README.md` documents four incarnations. Agents routinely read that lineage
 table as current and propose work against a codebase that no longer exists:
@@ -60,12 +60,12 @@ table as current and propose work against a codebase that no longer exists:
 | 1 | IDApTIK | TypeScript / Excalibur | dead |
 | 2 | IDApixiTIK | AffineScript / PixiJS | dead |
 | 3 | idaptik | AffineScript / PixiJS | dead |
-| 4 | **IDApTIK** | **Rust/Crusoe** + Elixir/OTP session fabric | **live — this repo** |
+| 4 | **IDApTIK** | **Rust/Creusot** + Elixir/OTP session fabric | **live — this repo** |
 
 Incarnation 4 is a two-repository system. **Only the Rust half is here.** The
 Elixir/OTP half — Bandit, Phoenix Channels, the `game:` lane relay — lives in
 `metadatastician/burble` and is reached through the pinned `burble-client` Cargo
-dependency. Reading "Rust/Crusoe / Elixir" as "this repository has Elixir in it"
+dependency. Reading "Rust/Creusot / Elixir" as "this repository has Elixir in it"
 is the single most common misreading of this file, and it produces proposals to
 edit a `server/` tree that was removed under issue #74 and ADR-0006.
 
@@ -140,7 +140,7 @@ Two further confusions worth pre-empting:
   `crates/idaptik-weevil` (host adapter over the kernel's C ABI). See
   `docs/dev-notes/weevil-integration.md`.
 
-There is no garbage collector — this is Rust/Crusoe. "Avoid GC pauses" is not a design
+There is no garbage collector — this is Rust/Creusot. "Avoid GC pauses" is not a design
 goal here; it is free. Bevy is the selected graphical frontend (ADR-0008).
 Fyrox was retired because its evaluation crate remained a bring-up stub while
 Bevy acquired the renderer, parity tests and hosted-client design.
