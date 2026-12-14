@@ -1,0 +1,47 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Manifest for the proven umbrella gate (schema proven/manifest/v1).
+# Adopted 2026-12-14 against metadatastician/standards
+# 3-practice/testing-and-benchmarking/TESTING-TAXONOMY.adoc (18 categories).
+# Sweep 1 maps only to suites with running evidence; see
+# docs/PROVEN-TAXONOMY-CENSUS.adoc for census, gaps, N/A and settings audit.
+schema = "proven/manifest/v1"
+
+[categories.unit.rust]
+command = "cargo test --locked -p idaptik-core --lib"
+
+[categories.smoke.rust]
+command = "cargo test --locked -p idaptik-core --test no_panic_fuzz"
+
+[categories.build.rust]
+command = "cargo build --locked -p idaptik-core"
+
+[languages.ignore.elixir]
+reason = "Elixir multiplayer exercised by repo CI; umbrella elixir layout not declared yet"
+[languages.ignore.idris2]
+reason = "Idris2 ABI contracts checked by abi-conformance.yml; umbrella provisions no Idris2"
+[languages.ignore.agda]
+reason = "Agda theory checked in repo CI; umbrella provisions no Agda"
+[languages.ignore.lean]
+reason = "Lean recheck in repo CI; umbrella provisions no Lean"
+[languages.ignore.zig]
+reason = "Zig FFI consumers checked via abi-conformance; umbrella zig runner layout undeclared"
+
+[taxonomy]
+unit = "enforced"
+p2p = { planned = "2027-01-31" }
+e2e = { planned = "2027-01-31" }
+build = "enforced"
+execution-runtime = { planned = "2027-02-28" }
+reflexive = { planned = "2027-01-31" }
+lifecycle = { planned = "2027-02-28" }
+smoke = "enforced"
+property = "enforced"
+mutation = { planned = "2027-03-31" }
+chaos = { planned = "2027-03-31" }
+compatibility = { planned = "2027-03-31" }
+type-safe = { planned = "2027-03-31" }
+proof-regression = "enforced"
+regression = "enforced"
+drift = { planned = "2027-02-28" }
+contract = "enforced"
+fuzz = { planned = "2027-02-28" }
