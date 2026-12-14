@@ -26,6 +26,12 @@ Control is not shared. It is asymmetric. The infiltrator moves; the hacker watch
 
 > *"Breaking in is easy. Getting back out is harder. Especially when your escape route depends on a hacker who swears he knows what he's doing, right up until he accidentally reboots the entire security grid."*
 
+## Wiki and encyclopedia
+
+Player world reference: [Encyclopedia](wiki/Encyclopedia.md). Technical
+four-audience wiki (users, maintainers, developers, theorists):
+[wiki/Home.md](wiki/Home.md), in BerryWiki format.
+
 ## How it plays
 
 Underneath the platforming sits a grounded network simulation, so the hacker is solving a real, legible network rather than pressing a "hack" button.
