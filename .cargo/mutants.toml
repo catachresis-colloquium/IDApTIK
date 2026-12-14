@@ -1,0 +1,4 @@
+# cargo-mutants scope for #310: mutate idaptik-core only.
+# Policy and triage ledger: docs/verification/mutation-triage.md
+# Preview the mutant set before a baseline run: cargo mutants --list
+examine_globs = ["crates/idaptik-core/src/**/*.rs"]
