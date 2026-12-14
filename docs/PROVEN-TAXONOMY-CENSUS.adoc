@@ -1,0 +1,47 @@
+// SPDX-License-Identifier: CC-BY-SA-4.0
+= Proven taxonomy census: IDApTIK
+:toc:
+
+Assessed 2026-12-14 against metadatastician/standards
+TESTING-TAXONOMY.adoc v1.0.0 (18 categories, 14 aspects, 7 benchmark
+classes), hyperpolymath/proven-tests-and-benches (draw first) and
+hyperpolymath/proven-cicd-and-workflows (umbrella caller, manifest,
+fail-closed verdict, lock gate). IDApTIK had NO .proven.toml, NO proven
+umbrella caller and NO census before this change: ground-level cleanup
+did not include exceptional standards-driven coverage. This PR adds the
+manifest + census; the caller workflow needs workflow permission
+(exact patch supplied to maintainer).
+
+== Enforced (running evidence)
+* Unit, build, smoke: cargo suites in ci.yml; manifest sweep 1.
+* Property: proptest in idaptik-core (no_panic_fuzz, power_network).
+* Proof-regression / regression: Creusot proof workflow, proof ledger
+  (14 proven / 29 obligations), Idris2/Agda/Rocq/Lean checks.
+* Contract: abi-conformance.yml (FFI/ABI/wire), contract-version tests.
+* Security aspects: CodeQL workflow, actions.lock + closure TSV,
+  Dependabot automated security fixes + vulnerability alerts in
+  .github/settings.yml mirror.
+
+== Planned (no honest gate yet; dates in .proven.toml)
+* P2P umbrella mapping (net lockstep/ABI seams exist; not yet mapped).
+* E2E full-session harness; reflexive doctor/self-test gate.
+* Lifecycle, drift, execution-runtime harnesses.
+* Fuzz: no cargo-fuzz target (proptest no-panic is property, not fuzz).
+* Mutation: no cargo-mutants. Chaos: no fault-injection harness.
+* Compatibility version-matrix receipt; type-safe negative witnesses.
+* Benchmarks: no criterion benches, no baselines/Six-Sigma/energy class.
+* Coverage-collect workflow; proven-lock gate wiring.
+* Aspects weak: accessibility, usability, privacy evidence undeclared.
+
+== Repo settings audit (connector-visible; rest unverified)
+* Public, topics rich (20, on-theme), homepage idaptik.net, issues and
+  projects on, delete-branch-on-merge on, wiki OFF in settings mirror
+  (BerryWiki PR #294 sets has_wiki:true; enable+publish after merge).
+* About vs settings description mismatch: PR #290 aligns settings.
+* Unverified via connector: rulesets/branch protection, secret scanning,
+  push protection, Discussions on/off, required checks. Do NOT weaken.
+* Proposed exact changes for Jonathan approval: enable Discussions
+  (engagement), enable wiki after #294, require `proven / verdict` +
+  existing CI/CodeQL in main ruleset once caller lands, confirm secret
+  scanning + push protection on, keep Dependabot security updates on,
+  consider squash-only merges. No admin bypass.
