@@ -100,7 +100,10 @@ fn mutate(rng: &mut XorShift64Star, seed: &[u8]) -> Vec<u8> {
 fn corpus_seeds_decode_and_refusal_is_reachable() {
     for seed in corpus() {
         let value: serde_json::Value = serde_json::from_str(&seed).expect("seed parses");
-        assert!(decode_command(&value).is_ok(), "corpus seed decodes: {seed}");
+        assert!(
+            decode_command(&value).is_ok(),
+            "corpus seed decodes: {seed}"
+        );
     }
     // Negative controls: missing schedule and unknown command are refused,
     // never guessed.
@@ -141,5 +144,8 @@ fn seeded_mutants_never_panic_envelope_decode() {
         }
     }
     assert!(refused > 0, "mutants must sometimes be refused");
-    assert!(decoded + refused == CASES, "every mutant produced a verdict");
+    assert!(
+        decoded + refused == CASES,
+        "every mutant produced a verdict"
+    );
 }
