@@ -1,4 +1,13 @@
-# cargo-mutants scope for #310: mutate idaptik-core only.
-# Policy and triage ledger: docs/verification/mutation-triage.md
-# Preview the mutant set before a baseline run: cargo mutants --list
+# cargo-mutants configuration for IDApTIK (#310, child of #296).
+#
+# Scope is deliberately idaptik-core only: that is the crate #310 asks
+# for a mutation baseline on. Widening the scope to other crates is a
+# deliberate change to this file plus a new baseline, not a flag someone
+# adds to one run. See docs/verification/mutation.md for the survivor
+# triage policy and how a baseline is recorded.
+#
+# Timeout and job settings are left at cargo-mutants defaults on
+# purpose: they should only be tuned from an observed baseline test
+# time, and no baseline has been recorded yet.
+
 examine_globs = ["crates/idaptik-core/src/**/*.rs"]
