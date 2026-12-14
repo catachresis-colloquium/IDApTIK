@@ -225,6 +225,7 @@ T	crates/idaptik-bevy/tests/interp_parity.rs	test
 T	crates/idaptik-bevy/tests/net_view_smoke.rs	test
 T	crates/idaptik-bevy/tests/parity.rs	test
 T	crates/idaptik-net/tests/mole_routing.rs	test
+T	crates/idaptik-net/tests/protocol_golden.rs	golden wire fixtures mirroring the Idris2 protocol contract values (#286); observes the envelope encoding, defines nothing
 T	crates/idaptik-tui/tests/headless_smoke.rs	test
 T	crates/idaptik-tui/tests/infra_script.rs	test
 T	crates/idaptik-tui/tests/net_smoke.rs	test
