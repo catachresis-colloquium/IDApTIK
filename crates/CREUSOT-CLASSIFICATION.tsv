@@ -302,3 +302,5 @@ D	crates/idaptik-core/src/scenario/secondary_spaces/fixture.rs	the authored Ghos
 T	crates/idaptik-core/tests/package_loader_fuzz.rs	seeded mutation-fuzz harness for the package loader (#309); observes load_package totality, defines nothing
 T	crates/idaptik-net/tests/envelope_decode_fuzz.rs	seeded mutation-fuzz harness for envelope decode (#309); observes decode_command totality and the at invariant, defines nothing
 T	crates/idaptik-core/benches/core_benches.rs	criterion bench harness; observes tick/snapshot/signal timing, defines no gameplay behaviour
+T	fuzz/fuzz_targets/package_loader.rs	cargo-fuzz target for the package loader (#309); observes load_package totality, defines nothing
+T	fuzz/fuzz_targets/envelope_decode.rs	cargo-fuzz target for envelope decode (#309); observes decode_command totality and the at invariant, defines nothing

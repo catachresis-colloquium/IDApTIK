@@ -1,0 +1,6 @@
+# cargo-fuzz build/run output. Corpus seeds under corpus/ ARE committed;
+# entries libFuzzer adds during a run are committed only after minimisation
+# as named regression seeds (see docs/verification/fuzz-seeded-harness.md).
+target/
+artifacts/
+coverage/
