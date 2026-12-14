@@ -6,7 +6,7 @@
 * @hyperpolymath
 
 # Security-sensitive files require explicit ownership
-SECURITY.md @hyperpolymath
+SECURITY.adoc @hyperpolymath
 .github/workflows/ @hyperpolymath
 .machine_readable/ @hyperpolymath
 .machine_readable/contractiles/ @hyperpolymath

@@ -182,7 +182,6 @@ pub fn load_package(json: &str) -> Result<LoadedPackage, PackageError> {
     if package.contract.id != CONTRACT_ID
         || !SUPPORTED_CONTRACT_VERSIONS.contains(&package.contract.version.as_str())
     {
-
         return Err(PackageError::UnsupportedContract {
             id: package.contract.id,
             version: package.contract.version,

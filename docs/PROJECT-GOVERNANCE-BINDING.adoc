@@ -6,7 +6,7 @@ Applicable profiles:: DEED repo-deed identity and descriptive state; K9 componen
 Local exceptions and expiry:: None
 Local decision authority:: `MAINTAINERS` (currently @metadatastician, sole maintainer)
 Sensitive areas:: `crates/idaptik-ffi` (C-ABI surface for Zig/Idris2 consumers); `crates/idaptik-net` and `scripts/multiplayer-runtime.sh` (network protocol and external Burble relay integration)
-Security route:: `SECURITY.md`
+Security route:: `SECURITY.adoc`
 Review date:: 2027-01-20 (placeholder — first review since initial adoption, not yet performed)
 
 This becomes policy only because it has been completed and adopted in this
