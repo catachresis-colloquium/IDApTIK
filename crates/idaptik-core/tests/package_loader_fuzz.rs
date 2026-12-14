@@ -106,8 +106,5 @@ fn seeded_mutants_never_panic_the_package_loader() {
     // Both outcomes must be exercised: all-refused would mean the mutator
     // never gets past the parser, all-accepted would mean it never mutates.
     assert!(refused > 0, "mutants must sometimes be refused");
-    assert!(
-        accepted + refused == CASES,
-        "every mutant produced a verdict"
-    );
+    assert!(accepted + refused == CASES, "every mutant produced a verdict");
 }
