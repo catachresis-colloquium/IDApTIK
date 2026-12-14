@@ -1,0 +1,49 @@
+// SPDX-License-Identifier: CC-BY-SA-4.0
+= Zigzag testing: aspect inventory and receipt format
+
+Zigzag routes (`crates/idaptik-core/tests/zigzag.rs`) cross aspect
+boundaries on seeded, replayable routes instead of exercising one
+subsystem at a time. They run in the existing `test-ghost` CI job via
+`cargo test -p idaptik-core`; no workflow change was needed.
+
+== Aspect inventory
+
+[cols="1,3"]
+|===
+|Aspect |Pressure applied
+|Security |Camera uplink; substation fault injection (`dead_nodes`)
+|Network |Pivot to bridge, lights uplink
+|Sim |Movement, jump, interact through the command path
+|AI |ForceCrisis: Billy FSM under pressure
+|Persistence |Snapshot/restore round-trip mid-route; tamper negative control
+|UI |Pause/resume; `lift_hint()` surface call
+|===
+
+Invariants after every tick: meters in bounds, positions/clock finite,
+phase monotonic (Quiet -> Crisis -> Result), ended is terminal.
+Intersection coverage: all 15 aspect pairs co-occur across the fixed
+seed set, asserted. Negative controls: faulted route diverges from its
+unfaulted twin; tampered snapshot is refused or visibly non-finite.
+
+== Receipt format (Mathesis-aligned)
+
+A zigzag receipt records enough to replay and to falsify:
+
+[source,json]
+----
+{
+  "schema": "idaptik/zigzag-receipt/v1",
+  "seed": 42,
+  "route": ["Sim", "Network", "..."],
+  "intersections_covered": 15,
+  "event_log_fnv1a64": "0123456789abcdef",
+  "verdict": "pass"
+}
+----
+
+Fields: `seed` alone regenerates `route`; `event_log_fnv1a64` is the
+FNV-1a digest of the route's event-log JSON; `verdict` is `pass` only
+when invariants, replay identity and coverage all held. This is a
+tested-only receipt, not a proof: it covers the seeds run, at the
+route length run, and claims nothing beyond them (OND: the digest is
+over the public event log, never over secret state).

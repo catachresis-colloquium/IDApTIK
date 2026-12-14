@@ -12,6 +12,7 @@
 //! to the stop on his target's storey.
 
 use super::GhostLobbySim;
+use crate::scenario::common::{BillyMode, Phase};
 use crate::scenario::constants as c;
 use crate::scenario::event::{Event, LiftRider};
 use crate::scenario::mathf::TICK_DT;
@@ -50,8 +51,83 @@ impl GhostLobbySim {
             .find_map(|l| Some((l, self.lift_stop_on(l, from)?, self.lift_stop_on(l, to)?)))
     }
 
+    /// Whether lift `l`'s controller node has power (issue #289). The
+    /// controller is a grounded-network node (`lift-<id>`); a node in
+    /// `dead_nodes` is without supply, so the car cannot be sent.
+    ///
+    /// Decision (recorded for #289's open point): the power rule applies
+    /// to every sender, Billy included -- a dead lift strands Billy's
+    /// route exactly as it strands the infiltrator's, because the rule is
+    /// about the car, not the caller. A car already under way when power
+    /// dies finishes its trip and lets its rider out: `system_lifts`
+    /// does not consult this gate.
+    pub fn lift_powered(&self, l: usize) -> bool {
+        let Some(def) = self.def.lifts.get(l) else {
+            return false;
+        };
+        !self
+            .state
+            .dead_nodes
+            .contains(&crate::scenario::floor_graph::lift_node_id(&def.id))
+    }
+
+    /// The use-key prompt at the lift stop in reach of the infiltrator,
+    /// for frontends to show (issue #289). `None` away from any stop or
+    /// while riding.
+    pub fn lift_hint(&self) -> Option<&'static str> {
+        if self.state.player.place != Place::Floor {
+            return None;
+        }
+        let cx = self.state.player.x + self.def.player.w / 2.0;
+        let (l, k) = self.lift_stop_near(cx)?;
+        if !self.lift_powered(l) {
+            return Some("Lift: no power");
+        }
+        let car = &self.state.lifts[l];
+        if !car.idle() {
+            Some("Lift: on its way")
+        } else if car.at == k {
+            Some("E: ride the lift")
+        } else {
+            Some("E: call the lift")
+        }
+    }
+
+    /// The arrival chime draws Billy (issue #289), as the vacuum's noise
+    /// does: in a crisis, on the arrival storey, within `distract_dist`,
+    /// with no belief formed, he records the stop as the last known
+    /// position and investigates unless already pursuing, securing,
+    /// guarding or calling the boss. `rider_was_billy` is captured
+    /// before the arrival code clears `riding`, so Billy is never drawn
+    /// by a car he himself rode in.
+    fn lift_chime(&mut self, stop_x: f64, rider_was_billy: bool) {
+        if rider_was_billy
+            || self.state.billy.riding.is_some()
+            || self.state.billy.mode == BillyMode::Offsite
+            || self.state.phase != Phase::Crisis
+            || self.state.billy.belief.is_some()
+        {
+            return;
+        }
+        let billy_cx = self.state.billy.x + self.def.billy.w / 2.0;
+        if !self.same_storey(billy_cx, stop_x)
+            || crate::scenario::mathf::dist(self.state.billy.x, stop_x)
+                >= self.actor.stats.distract_dist
+        {
+            return;
+        }
+        self.state.billy.last_known_x = stop_x;
+        if !matches!(
+            self.state.billy.mode,
+            BillyMode::Pursue | BillyMode::Secure | BillyMode::Guard | BillyMode::CallBoss
+        ) {
+            self.set_billy_mode(BillyMode::Investigate);
+        }
+    }
+
     /// Send lift `l`'s car to stop `to`, if it is standing elsewhere.
-    /// Returns whether it left.
+    /// Returns whether it left. An unpowered lift goes nowhere, whoever
+    /// asks (wire, hack, infiltrator or Billy).
     pub(crate) fn send_lift(&mut self, l: usize, to: usize, rider: Option<LiftRider>) -> bool {
         let Some(def) = self.def.lifts.get(l) else {
             return false;
@@ -59,7 +135,7 @@ impl GhostLobbySim {
         let Some(car) = self.state.lifts.get(l) else {
             return false;
         };
-        if !car.idle() || car.at == to || to >= def.stops.len() {
+        if !car.idle() || car.at == to || to >= def.stops.len() || !self.lift_powered(l) {
             return false;
         }
         let level = |k: usize| {
@@ -117,6 +193,9 @@ impl GhostLobbySim {
                 trip: None,
             };
             let stop_x = self.def.lifts[l].stops[trip.to].x;
+            // Captured before `riding` is cleared below: the chime must
+            // not draw Billy to a car he rode in himself (#289).
+            let rider_was_billy = self.state.billy.riding == Some(l);
             if self.state.player.place == (Place::Lift { lift: l }) {
                 let p = &mut self.state.player;
                 p.place = Place::Floor;
@@ -136,6 +215,7 @@ impl GhostLobbySim {
                 lift: self.def.lifts[l].id.clone(),
                 stop: trip.to,
             });
+            self.lift_chime(stop_x, rider_was_billy);
         }
     }
 
@@ -822,6 +902,126 @@ pub(crate) mod tests {
         assert!(s.infra_investigation_target().is_some(), "control");
         s.state.billy.riding = Some(0);
         assert_eq!(s.infra_investigation_target(), None, "inside the car");
+    }
+
+    // --- issue #289: power, chime, prompt --------------------------------
+
+    /// Run the car to its stop without ticking the rest of the world,
+    /// so Billy's own AI cannot move him out of the chime's reach
+    /// between departure and arrival.
+    fn arrive(s: &mut GhostLobbySim) {
+        if let Some(trip) = &mut s.state.lifts[0].trip {
+            trip.left = 0.001;
+        }
+        s.system_lifts();
+        assert!(s.state.lifts[0].idle(), "car arrived");
+    }
+
+    fn kill_lift_power(s: &mut GhostLobbySim) {
+        s.state
+            .dead_nodes
+            .insert(crate::scenario::floor_graph::lift_node_id("main"));
+    }
+
+    #[test]
+    fn a_car_without_power_goes_nowhere() {
+        let mut s = sim();
+        kill_lift_power(&mut s);
+        assert!(!s.lift_powered(0));
+        assert!(!s.send_lift_on(0), "a wire cannot send a dead car");
+        stand_at(&mut s, 760.0);
+        press(&mut s);
+        assert_eq!(
+            s.state.player.place,
+            Place::Floor,
+            "nor can the infiltrator board"
+        );
+        assert!(s.state.lifts[0].idle(), "the car never left");
+        // Billy is gated too (the recorded #289 decision): his route
+        // waits at the stop instead of riding a dead car.
+        s.state.billy.x = 740.0;
+        let _ = s.billy_lift_route(2100.0);
+        assert!(
+            s.state.billy.riding.is_none(),
+            "Billy cannot ride it either"
+        );
+        // Control: power restored, the car answers again.
+        s.state.dead_nodes.clear();
+        assert!(s.lift_powered(0));
+        assert!(s.send_lift_on(0), "control: powered car leaves");
+    }
+
+    #[test]
+    fn a_car_under_way_when_the_power_dies_still_lets_its_rider_out() {
+        let mut s = sim();
+        stand_at(&mut s, 760.0);
+        press(&mut s);
+        assert_eq!(s.state.player.place, Place::Lift { lift: 0 }, "boarded");
+        kill_lift_power(&mut s);
+        idle(&mut s, 60 * 3 + 2);
+        assert_eq!(s.state.player.place, Place::Floor, "stepped out upstairs");
+        assert_eq!(s.def.storey_at(centre(&s)), Some(1));
+        assert!(!s.send_lift_on(0), "but it will not go back down dead");
+    }
+
+    #[test]
+    fn an_empty_car_arriving_draws_billy_on_that_storey() {
+        use crate::scenario::common::Phase;
+        let mut s = sim();
+        s.state.phase = Phase::Crisis;
+        s.state.billy.mode = BillyMode::Assess;
+        s.state.billy.belief = None;
+        s.state.billy.x = 640.0; // ground floor, within distract_dist of 760
+        stand_at(&mut s, 100.0);
+        assert!(s.send_lift_on(0), "empty car sent up");
+        arrive(&mut s);
+        // Arrival upstairs: another storey, Billy is not drawn through
+        // the floor.
+        assert_ne!(s.state.billy.mode, BillyMode::Investigate);
+        assert!(s.send_lift_on(0), "empty car sent back down");
+        arrive(&mut s);
+        assert_eq!(
+            s.state.billy.mode,
+            BillyMode::Investigate,
+            "the ground-floor chime drew him"
+        );
+        assert!((s.state.billy.last_known_x - 760.0).abs() < 1.0);
+    }
+
+    #[test]
+    fn billy_is_not_drawn_by_a_car_he_rode_himself() {
+        use crate::scenario::common::Phase;
+        let mut s = sim();
+        s.state.phase = Phase::Crisis;
+        s.state.billy.mode = BillyMode::Assess;
+        s.state.billy.belief = None;
+        billy_riding_up_with_the_note(&mut s);
+        s.state.note.billy_has = false;
+        s.state.billy.has_note = false;
+        stand_at(&mut s, 100.0);
+        arrive(&mut s);
+        assert!(s.state.billy.riding.is_none(), "he stepped out");
+        assert_ne!(
+            s.state.billy.mode,
+            BillyMode::Investigate,
+            "his own arrival chime must not draw him"
+        );
+    }
+
+    #[test]
+    fn the_lift_hint_names_what_the_use_key_would_do() {
+        let mut s = sim();
+        stand_at(&mut s, 100.0);
+        assert_eq!(s.lift_hint(), None, "away from any stop");
+        stand_at(&mut s, 760.0);
+        assert_eq!(s.lift_hint(), Some("E: ride the lift"), "car standing here");
+        s.state.lifts[0].at = 1;
+        assert_eq!(s.lift_hint(), Some("E: call the lift"), "car elsewhere");
+        s.state.lifts[0].trip = Some(LiftTrip { to: 0, left: 3.0 });
+        assert_eq!(s.lift_hint(), Some("Lift: on its way"));
+        s.state.lifts[0].trip = None;
+        kill_lift_power(&mut s);
+        assert_eq!(s.lift_hint(), Some("Lift: no power"));
     }
 
     #[test]

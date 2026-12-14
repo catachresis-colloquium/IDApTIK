@@ -158,4 +158,35 @@ if ! IDRIS2="$IDRIS2" "$REPO_DIR/scripts/abi_proof_mutants.sh"; then
   fail "proof mutants: a deliberately false lemma was accepted (see above)"
 fi
 
-echo "abi-model: ok (escapes scanned, typechecked, smoke ran, mutants killed, header + format parity)"
+# --- 7. verification Idris packages (#287 Oracle echo, #286 protocol) -----
+# These models live outside the ABI package but under the same rules:
+# escape-scanned, %default total in every module, typechecked with
+# --total from a clean build (see step 2 for why clean matters). A
+# package directory with no .ipkg, or a tree with no packages, fails:
+# the gate must not pass vacuously over an empty denominator.
+verif_root="$REPO_DIR/verification/idris"
+[ -d "$verif_root" ] || fail "verification/idris missing"
+verif_count=0
+for pkg_dir in "$verif_root"/*/; do
+  [ -d "$pkg_dir" ] || continue
+  set -- "$pkg_dir"*.ipkg
+  [ -f "$1" ] || fail "no .ipkg in $pkg_dir -- verification package is not gated"
+  ipkg="$(basename "$1")"
+  bash "$REPO_DIR/scripts/idris_escape_scan.sh" --root "${pkg_dir%/}" \
+    --ledger "$pkg_dir/ESCAPE-LEDGER.tsv" || fail "escape scan failed for $pkg_dir"
+  for src in "$pkg_dir"*.idr; do
+    grep -qE '^%default[[:space:]]+total[[:space:]]*$' "$src" \
+      || fail "$src lacks %default total"
+  done
+  rm -rf "$pkg_dir/build"
+  if ! (cd "$pkg_dir" && "$IDRIS2" --build "$ipkg") >"$BUILD_LOG" 2>&1; then
+    dump_log "verification typecheck $ipkg"
+    fail "typecheck failed for $ipkg (compiler output above)"
+  fi
+  grep -qE '^opts[[:space:]]*=[[:space:]]*"[^"]*--total' "$pkg_dir/$ipkg" \
+    || fail "$ipkg no longer passes --total"
+  verif_count=$((verif_count + 1))
+done
+[ "$verif_count" -gt 0 ] || fail "no verification Idris packages found under $verif_root"
+
+echo "abi-model: ok (escapes scanned, typechecked, smoke ran, mutants killed, header + format parity, $verif_count verification package(s) typechecked)"
