@@ -1,0 +1,43 @@
+# cargo-fuzz targets for issue #309 (child of #296).
+#
+# This crate is deliberately NOT a member of the root workspace: it needs a
+# nightly toolchain and libFuzzer, and the ordinary stable gates must not
+# inherit either. The empty [workspace] table keeps Cargo from adopting it
+# into the root workspace by path.
+#
+# Run (nightly + `cargo install cargo-fuzz`):
+#   cargo +nightly fuzz run package_loader -- -max_total_time=600
+#   cargo +nightly fuzz run envelope_decode -- -max_total_time=600
+# Budget and triage protocol: docs/verification/fuzz-seeded-harness.md.
+
+[package]
+name = "idaptik-fuzz"
+version = "0.1.0"
+edition = "2024"
+license = "AGPL-3.0-or-later"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[workspace]
+
+[dependencies]
+libfuzzer-sys = "0.4"
+idaptik-core = { path = "../crates/idaptik-core" }
+idaptik-net = { path = "../crates/idaptik-net" }
+serde_json = "1"
+
+[[bin]]
+name = "package_loader"
+path = "fuzz_targets/package_loader.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "envelope_decode"
+path = "fuzz_targets/envelope_decode.rs"
+test = false
+doc = false
+bench = false

@@ -28,17 +28,39 @@ Oracles:
 - Envelope scheduling invariant: a decoded command's `at` is the
   payload's own unsigned `at`, never a guessed default.
 
-## What this slice does not do (remaining #309 gap)
+## Coverage-guided targets (cargo-fuzz)
 
-- No coverage-guided fuzzing: no libFuzzer/cargo-fuzz target, no corpus
-  directory that grows from findings, no coverage feedback. A mutant that
-  only a coverage-guided search would find is still unfound.
-- No wall-clock campaign budget (e.g. nightly 10-minute runs); the budget
-  above is per-CI-run case counts.
-- Findings triage is therefore: any panic or invariant break fails the
-  ordinary test gate with the fixed seed needed to replay it. There is no
-  separate findings queue yet.
+The `fuzz/` crate (deliberately outside the root workspace: nightly +
+libFuzzer must not leak into the stable gates) carries the coverage-guided
+counterparts, same oracles:
 
-#309 stays open until the cargo-fuzz targets exist or the issue is
-re-scoped to accept this harness as the gate. This document claims only
-the seeded harness above.
+| Target | Entry point | Corpus seeds |
+|---|---|---|
+| `package_loader` | `fuzz/fuzz_targets/package_loader.rs` | `fuzz/corpus/package_loader/seed-two-storey.json` (the valid fixture) |
+| `envelope_decode` | `fuzz/fuzz_targets/envelope_decode.rs` | `fuzz/corpus/envelope_decode/seed-*.json` (Jump / SetButton / Pivot / ForceCrisis, relay-shaped) |
+
+Run budget: **10 minutes per target per campaign**
+(`cargo +nightly fuzz run <target> -- -max_total_time=600`), weekly or
+before a release, whichever is sooner; a shorter smoke run is a smoke run,
+not the budget. Findings triage: a crash artifact is minimised
+(`cargo +nightly fuzz tmin <target> <artifact>`), the minimised input is
+committed as a named corpus seed, and the bug gets a regression test in the
+seeded harness or the owning crate before the fix merges. Corpus entries
+libFuzzer generates during a run are not committed wholesale — only
+minimised, named seeds.
+
+## Remaining #309 gap (honest state)
+
+- The cargo-fuzz targets exist but have **not yet been built or run**:
+  that needs a nightly toolchain with cargo-fuzz, which the authoring
+  environment for this slice did not have, and no CI workflow runs them
+  (workflow files need the maintainer — the Muse GitHub App gets 403 on
+  `.github/workflows/*`, as with #312/#315). Until a recorded campaign
+  runs, no fuzz gate is claimed beyond the seeded harness above.
+- Dependabot's cargo ecosystem covers `/` only; `fuzz/Cargo.toml`
+  (libfuzzer-sys) is not yet in its scope.
+
+#309 stays open until a recorded cargo-fuzz campaign (build + budget run +
+triage of anything found) is evidenced, or the issue is re-scoped. This
+document claims the seeded harness as a running gate and the cargo-fuzz
+targets as present-but-unrun.
