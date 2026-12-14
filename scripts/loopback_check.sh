@@ -48,12 +48,23 @@ SEAT=target/debug/idaptik-loopback-seat
 NETPLAY=target/debug/idaptik-netplay
 TUI=target/debug/idaptik-tui
 
-echo "== burble server (throwaway, port ${PORT})"
+echo "== burble server (throwaway, experimental/legacy test profile, loopback port ${PORT})"
+# The MIX_ENV=test relay carries a fixed test secret and guest/role joins
+# without exclusive-seat admission (issue #211). It is not a secure remote
+# host: refuse an already-answering unknown listener instead of trusting a
+# root HTTP 200, and force the loopback bind here rather than inheriting
+# whatever Burble's test config happens to declare.
+if curl --noproxy '*' -fsS --connect-timeout 2 --max-time 3 "http://127.0.0.1:${PORT}/" >/dev/null 2>&1; then
+    echo "FAIL: port ${PORT} is already answering; refusing to reuse an unverified relay (stop it explicitly)"
+    exit 1
+fi
 # Compile before starting the readiness clock. A cold hosted runner can spend
 # more than a minute compiling Burble's dependencies; counting that as server
 # startup previously killed a healthy first build before it could bind.
 (cd "$BURBLE_DIR/server" && env MIX_ENV=test mix deps.get && env MIX_ENV=test mix compile)
-(cd "$BURBLE_DIR/server" && MIX_ENV=test PHX_SERVER=true exec mix phx.server >/tmp/idaptik_loopback_relay.log 2>&1) &
+(cd "$BURBLE_DIR/server" && MIX_ENV=test PHX_SERVER=true IDAPTIK_PORT="$PORT" exec mix run --no-start -e \
+    'port = System.fetch_env!("IDAPTIK_PORT") |> String.to_integer(); endpoint = Application.get_env(:burble, BurbleWeb.Endpoint, []); Application.put_env(:burble, BurbleWeb.Endpoint, Keyword.merge(endpoint, server: true, http: [ip: {127, 0, 0, 1}, port: port]), persistent: true); Mix.Tasks.Phx.Server.run([])' \
+    >/tmp/idaptik_loopback_relay.log 2>&1) &
 RELAY_PID=$!
 cleanup() {
     # mix execs the BEAM in the same process thanks to `exec`; kill the tree
@@ -65,7 +76,7 @@ cleanup() {
 trap cleanup EXIT
 
 for _ in $(seq 1 60); do
-    if curl -fsS "http://127.0.0.1:${PORT}/" >/dev/null 2>&1; then
+    if curl --noproxy '*' -fsS "http://127.0.0.1:${PORT}/" >/dev/null 2>&1; then
         break
     fi
     if ! kill -0 "$RELAY_PID" 2>/dev/null; then
@@ -75,7 +86,7 @@ for _ in $(seq 1 60); do
     fi
     sleep 1
 done
-curl -fsS "http://127.0.0.1:${PORT}/" >/dev/null || { echo "FAIL: relay never answered on :${PORT}"; exit 1; }
+curl --noproxy '*' -fsS "http://127.0.0.1:${PORT}/" >/dev/null || { echo "FAIL: relay never answered on :${PORT}"; exit 1; }
 
 WORK="$(mktemp -d)"
 

@@ -114,8 +114,26 @@ mod tests {
             "ws://localhost/socket",
             "ws://user@127.0.0.1/socket",
             "http://127.0.0.1/socket",
+            // Wildcard and lookalike authorities are not loopback seats:
+            // the guest identity this transport carries must never be
+            // offered to a LAN, tailnet or public endpoint (issue #211).
+            "ws://0.0.0.0:4000/voice/websocket?guest=true",
+            "ws://[::]:4000/voice/websocket?guest=true",
+            "ws://127.0.0.1.example.test/voice/websocket?guest=true",
+            "wss://192.0.2.1/voice/websocket?guest=true",
+            "ws://100.64.0.1/voice/websocket?guest=true",
         ] {
-            assert!(validate_local_endpoint(url).is_err());
+            assert!(validate_local_endpoint(url).is_err(), "{url}");
         }
+    }
+
+    #[tokio::test]
+    async fn legacy_connect_refuses_remote_guest_endpoint_before_dialling() {
+        // Validation runs before any socket is opened, so this refusal
+        // needs no listener and sends no guest identity anywhere.
+        let refused =
+            PlainWebSocketTransport::connect("ws://192.0.2.1:4000/voice/websocket?guest=true")
+                .await;
+        assert!(matches!(refused, Err(NetError::Transport(_))));
     }
 }

@@ -676,6 +676,25 @@ else
   broke "test relay bind is not visibly restricted to loopback"
 fi
 
+# The other MIX_ENV=test gates must enforce the same boundary themselves
+# (issue #211), not inherit Burble's test-config bind or reuse an unknown
+# listener that merely answers HTTP on the fixed test port.
+for gate in "$REPO/scripts/loopback_check.sh" "$REPO/scripts/evil_weevil_relay_check.sh"; do
+  if grep -qF 'http: [ip: {127, 0, 0, 1}, port: port]' "$gate" &&
+     grep -qF 'refusing to reuse an unverified relay' "$gate" &&
+     ! grep -qF 'exec mix phx.server' "$gate"; then
+    note "ok (clean): $gate forces loopback and refuses unknown listeners"
+  else
+    broke "$gate does not enforce the local-only test-relay boundary"
+  fi
+done
+if grep -qF 'Refusing wildcard IDAPTIK_PRIVATE_TEST_BIND' \
+     "$REPO/scripts/lib/private-session-check.bash"; then
+  note "ok (clean): private-session check refuses a wildcard bind"
+else
+  broke "private-session check could bind every interface"
+fi
+
 # --- relay failure fixtures ---------------------------------------------------
 
 say 'relay failure fixtures:'

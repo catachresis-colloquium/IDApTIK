@@ -20,6 +20,12 @@ private_session_check() (
   }
   trap cleanup EXIT
   if [[ -n $image && $bind == 127.0.0.1 ]]; then echo 'Set IDAPTIK_PRIVATE_TEST_BIND to a private host address reachable from both containers.' >&2; exit 1; fi
+  # Even the authenticated private profile must name one interface in this
+  # check; a wildcard bind would expose the disposable-credential host on
+  # every network the machine happens to join (issue #211).
+  case "$bind" in
+    ''|0.0.0.0|'::'|'[::]'|'*') echo 'Refusing wildcard IDAPTIK_PRIVATE_TEST_BIND; name one private interface address.' >&2; exit 1 ;;
+  esac
   cd "$root"
   cargo build --locked -p idaptik-net -p idaptik-tui
   bin=$(cd "${CARGO_TARGET_DIR:-target}/debug" && pwd)
