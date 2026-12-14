@@ -15,6 +15,11 @@ use std::fmt;
 pub const PACKAGE_FORMAT: &str = "idaptik-package/v1";
 pub const CONTRACT_ID: &str = "dev.metadatastician.idaptik.package";
 pub const CONTRACT_VERSION: &str = "1.1.0";
+/// Contract versions this loader accepts. Explicit ladder: adding a version
+/// is a deliberate act with a fixture-matrix test, so a version cannot be
+/// dropped silently by bumping CONTRACT_VERSION. 1.0.0 packages use the same
+/// envelope fields; newer fields, if any, must default via serde.
+pub const SUPPORTED_CONTRACT_VERSIONS: [&str; 2] = ["1.0.0", CONTRACT_VERSION];
 pub const GAME_ID: &str = "idaptik";
 pub const GAME_VERSION: &str = "0.1.0";
 pub const PROFILE_ID: &str = "idaptik";
@@ -174,7 +179,9 @@ pub fn load_package(json: &str) -> Result<LoadedPackage, PackageError> {
             found: package.format,
         });
     }
-    if package.contract.id != CONTRACT_ID || package.contract.version != CONTRACT_VERSION {
+    if package.contract.id != CONTRACT_ID
+        || !SUPPORTED_CONTRACT_VERSIONS.contains(&package.contract.version.as_str())
+    {
         return Err(PackageError::UnsupportedContract {
             id: package.contract.id,
             version: package.contract.version,
@@ -590,5 +597,24 @@ mod tests {
             load_package(&json),
             Err(PackageError::IncompatibleProfile { .. })
         ));
+    }
+
+    #[test]
+    fn contract_version_matrix() {
+        for version in SUPPORTED_CONTRACT_VERSIONS {
+            let mut pkg = package();
+            pkg.contract.version = version.into();
+            let json = serde_json::to_string(&pkg).expect("serialize");
+            assert!(load_package(&json).is_ok(), "{version} must load");
+        }
+        for version in ["0.9.0", "1.2.0", "2.0.0", ""] {
+            let mut pkg = package();
+            pkg.contract.version = version.into();
+            let json = serde_json::to_string(&pkg).expect("serialize");
+            assert!(
+                matches!(load_package(&json), Err(PackageError::UnsupportedContract { .. })),
+                "{version} must be refused"
+            );
+        }
     }
 }
