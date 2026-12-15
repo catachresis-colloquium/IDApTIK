@@ -17,7 +17,7 @@
 mod common;
 use common::Runner;
 use idaptik_core::scenario::command::{Button, Command, PivotTarget};
-use idaptik_core::scenario::common::Phase;
+use idaptik_core::scenario::common::{DenyReason, Phase};
 use idaptik_core::scenario::constants::{
     ALERT_DECAY_QUIET, BW_REGEN_A, BW_REGEN_B, STANDARD_BANDWIDTH_REGEN,
 };
@@ -788,6 +788,7 @@ struct MeterWatch {
     log_len: usize,
     feed_open: bool,
     sounding: BTreeSet<String>,
+    cds: [f64; 4],
 }
 
 fn feed_open(r: &Runner) -> bool {
@@ -806,6 +807,7 @@ impl MeterWatch {
             log_len: 0,
             feed_open: feed_open(r),
             sounding: BTreeSet::new(),
+            cds: cooldowns(r),
         };
         w.note_alarms(&r.log);
         w.log_len = r.log.len();
@@ -827,8 +829,9 @@ impl MeterWatch {
         }
     }
 
-    /// The transition since the last call, and move on.
-    fn observe(&mut self, r: &Runner) -> Trans {
+    /// The meter transition and the four timer transitions since the last
+    /// call, and move on.
+    fn observe(&mut self, r: &Runner) -> (Trans, [CdTrans; 4]) {
         let s = r.sim.state();
         let events = &r.log[self.log_len..];
         let mut uplinks = 0;
@@ -877,6 +880,27 @@ impl MeterWatch {
             regen_cap: STANDARD_BANDWIDTH_REGEN * (BW_REGEN_A + BW_REGEN_B) * TICK_DT,
             decay_cap: ALERT_DECAY_QUIET * TICK_DT,
         };
+        let now = cooldowns(r);
+        let timers: [CdTrans; 4] = std::array::from_fn(|i| {
+            let kind = ActionKind::ALL[i];
+            CdTrans {
+                clock_moved: facts.clock_moved,
+                accepted: events
+                    .iter()
+                    .any(|e| matches!(e, Event::UplinkAction { kind: k } if *k == kind)),
+                cd_before: self.cds[i],
+                cd_after: now[i],
+                cooldown: r
+                    .sim
+                    .definition()
+                    .actions
+                    .get(&kind)
+                    .map(|spec| spec.cooldown)
+                    .unwrap_or(0.0),
+                dt: TICK_DT,
+            }
+        });
+        self.cds = now;
         let events = events.to_vec();
         self.note_alarms(&events);
         self.clock = s.t;
@@ -885,18 +909,25 @@ impl MeterWatch {
         self.max_alert = s.max_alert;
         self.log_len = r.log.len();
         self.feed_open = feed_now;
-        t
+        (t, timers)
     }
 
     /// Every aspect's transition invariant must hold across every tick. A
     /// failure names the aspect that owns the broken invariant.
     fn check(&mut self, r: &Runner) {
-        let t = self.observe(r);
+        let (t, timers) = self.observe(r);
         let broken = broken_by_t(&t);
         assert!(
             broken.is_empty(),
             "invariant broken, owned by {broken:?}: {t:?}"
         );
+        for timer in &timers {
+            let broken = broken_by_cd(timer);
+            assert!(
+                broken.is_empty(),
+                "invariant broken, owned by {broken:?}: {timer:?}"
+            );
+        }
     }
 }
 
@@ -1026,7 +1057,7 @@ fn a_broken_meter_transition_names_its_owner() {
         panic!("the snapshot seam refused the edit: this control no longer reaches the invariant");
     };
     r.sim = restored;
-    let t = watch.observe(&r);
+    let (t, _) = watch.observe(&r);
     assert_eq!(t.tick, Tick::Frozen);
     assert_eq!(broken_by_t(&t), [Aspect::Network]);
 }
@@ -1060,6 +1091,152 @@ fn an_uplink_the_run_cannot_afford_is_denied() {
         "no uplink was accepted: {tick:?}"
     );
     watch.check(&r);
+}
+
+// --- Cooldown timers ------------------------------------------------------
+// Each uplink kind has a countdown, `max(0, cd - dt)` every tick, set to
+// the kind's cooldown when an uplink of that kind is accepted. Mirrors
+// `CdTrans` and `cooldownMoves` in the Idris model;
+// `cooldowns_match_the_idris_fixtures` checks the two agree. Every tick of
+// every kind is covered: the timer was set, or counted down, or the clock
+// stood still.
+
+/// One kind's timer before and after one tick.
+#[derive(Debug, Clone, Copy)]
+struct CdTrans {
+    clock_moved: bool,
+    /// An uplink of this kind was accepted during the tick.
+    accepted: bool,
+    cd_before: f64,
+    cd_after: f64,
+    /// The kind's configured cooldown.
+    cooldown: f64,
+    /// One tick.
+    dt: f64,
+}
+
+fn cooldown_moves(t: &CdTrans) -> bool {
+    t.cd_after >= -EPS
+        && t.cd_after <= t.cooldown + EPS
+        && if !t.clock_moved {
+            (t.cd_after - t.cd_before).abs() <= EPS
+        } else if t.accepted {
+            t.cd_before <= EPS && t.cd_after >= t.cooldown - t.dt - EPS
+        } else {
+            (t.cd_after - (t.cd_before - t.dt).max(0.0)).abs() <= EPS
+        }
+}
+
+/// Network owns the cooldown rule, with the bandwidth rule.
+fn broken_by_cd(t: &CdTrans) -> Vec<Aspect> {
+    if cooldown_moves(t) {
+        Vec::new()
+    } else {
+        vec![Aspect::Network]
+    }
+}
+
+fn cooldowns(r: &Runner) -> [f64; 4] {
+    ActionKind::ALL.map(|k| r.sim.state().actions.get(&k).map(|a| a.cd).unwrap_or(0.0))
+}
+
+#[test]
+fn cooldowns_match_the_idris_fixtures() {
+    let counting = CdTrans {
+        clock_moved: true,
+        accepted: false,
+        cd_before: 2.0,
+        cd_after: 1.75,
+        cooldown: 4.0,
+        dt: 0.25,
+    };
+    let accepted = CdTrans {
+        accepted: true,
+        cd_before: 0.0,
+        cd_after: 3.75,
+        ..counting
+    };
+    let net: &[Aspect] = &[Aspect::Network];
+    #[rustfmt::skip]
+    let fixtures: [(&str, CdTrans, &[Aspect]); 14] = [
+        ("countingHolds", counting, &[]),
+        ("acceptedHolds", accepted, &[]),
+        ("restingHolds", CdTrans { cd_before: 0.0, cd_after: 0.0, ..counting }, &[]),
+        ("lastTickHolds", CdTrans { cd_before: 0.125, cd_after: 0.0, ..counting }, &[]),
+        ("frozenTimerHolds", CdTrans { clock_moved: false, cd_after: 2.0, ..counting }, &[]),
+        ("setAtFullHolds", CdTrans { cd_after: 4.0, ..accepted }, &[]),
+        ("stuckIsNetwork", CdTrans { cd_after: 2.0, ..counting }, net),
+        ("tooFastIsNetwork", CdTrans { cd_after: 1.5, ..counting }, net),
+        ("roseUnaskedIsNetwork", CdTrans { cd_after: 3.0, ..counting }, net),
+        ("frozenTimerMovedIsNetwork", CdTrans { clock_moved: false, ..counting }, net),
+        ("notSetIsNetwork", CdTrans { cd_after: 0.0, ..accepted }, net),
+        ("acceptedOnCooldownIsNetwork", CdTrans { cd_before: 1.0, ..accepted }, net),
+        ("aboveCooldownIsNetwork", CdTrans { cd_after: 5.0, ..accepted }, net),
+        ("negativeIsNetwork", CdTrans { cd_before: 0.0, cd_after: -1.0, ..counting }, net),
+    ];
+    for (name, t, owners) in fixtures {
+        assert_eq!(broken_by_cd(&t), owners, "fixture {name}");
+    }
+}
+
+/// The cooldown check must be able to fail on a real run, and must name
+/// the owner: a timer raised through the snapshot seam, with no uplink
+/// accepted, is charged to Network.
+#[test]
+fn a_broken_cooldown_names_its_owner() {
+    let mut r = Runner::standard();
+    r.step(&[]);
+    let mut watch = MeterWatch::start(&r);
+    let mut snap = r.sim.snapshot();
+    let Some(camera) = snap.state.actions.get_mut(&ActionKind::Camera) else {
+        panic!("no camera timer: this control no longer reaches the invariant");
+    };
+    camera.cd = 3.0;
+    let def = snap.definition.clone();
+    let Ok(restored) = GhostLobbySim::restore(def, snap) else {
+        panic!("the snapshot seam refused the edit: this control no longer reaches the invariant");
+    };
+    r.sim = restored;
+    let (_, timers) = watch.observe(&r);
+    let broken: Vec<Aspect> = timers.iter().flat_map(broken_by_cd).collect();
+    assert_eq!(broken, [Aspect::Network]);
+}
+
+/// A long run of unchanged code, as a reach test for the rules themselves:
+/// a pivot gives the uplink a route, then a camera uplink is asked for on
+/// every tick. It reaches accepted uplinks, timers counting down, denials
+/// for cooldown, and the crisis timer, none of which may break a rule.
+#[test]
+fn meter_and_cooldown_rules_hold_on_a_long_run() {
+    let mut r = Runner::standard();
+    r.step(&[Command::Pivot {
+        target: PivotTarget::Bridge,
+    }]);
+    let mut watch = MeterWatch::start(&r);
+    for _ in 0..6000 {
+        if r.sim.is_ended() {
+            break;
+        }
+        r.step(&[Command::Uplink {
+            kind: ActionKind::Camera,
+        }]);
+        watch.check(&r);
+    }
+    let accepted = r.count(|e| matches!(e, Event::UplinkAction { .. }));
+    let denied = r.count(|e| {
+        matches!(
+            e,
+            Event::UplinkDenied {
+                reason: DenyReason::Cooldown,
+                ..
+            }
+        )
+    });
+    assert!(accepted >= 2, "the run accepted uplinks: {accepted}");
+    assert!(
+        denied >= 1,
+        "the run denied an uplink for cooldown: {denied}"
+    );
 }
 
 // --- Tick-sized actions and trace classes --------------------------------

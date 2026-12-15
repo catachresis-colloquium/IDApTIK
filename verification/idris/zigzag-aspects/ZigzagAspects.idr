@@ -375,3 +375,111 @@ uplinkWithOtherSpendIsOther = Refl
 export
 chatterIsOther : classify (MkTickFacts True 2 0 0 False False) = TOther
 chatterIsOther = Refl
+
+-- Cooldown timers ----------------------------------------------------------
+-- Each uplink kind has a countdown, max 0 (cd - dt) every tick, set to the
+-- kind's cooldown when an uplink of that kind is accepted. Like the meters
+-- it is clamped, so the rule is on a pair of states. Unlike the meters,
+-- every tick is covered: a timer either was set, or counted down, or the
+-- clock stood still.
+
+||| One kind's timer before and after one tick.
+public export
+record CdTrans where
+  constructor MkCdTrans
+  clockMoved : Bool
+  ||| An uplink of this kind was accepted during the tick.
+  accepted   : Bool
+  cdBefore   : Double
+  cdAfter    : Double
+  ||| The kind's configured cooldown.
+  cooldown   : Double
+  ||| One tick.
+  dt         : Double
+
+public export
+maxD : Double -> Double -> Double
+maxD a b = if a >= b then a else b
+
+||| The rule a cooldown timer obeys across one tick.
+public export
+cooldownMoves : CdTrans -> Bool
+cooldownMoves t =
+  t.cdAfter >= 0.0 - eps && t.cdAfter <= t.cooldown + eps
+  && (if not t.clockMoved then abs (t.cdAfter - t.cdBefore) <= eps
+      else if t.accepted then t.cdBefore <= eps
+                              && t.cdAfter >= t.cooldown - t.dt - eps
+      else abs (t.cdAfter - maxD 0.0 (t.cdBefore - t.dt)) <= eps)
+
+||| Network owns the cooldown rule, with the bandwidth rule: together they
+||| are the price of an uplink. A proposal, as the other assignments are.
+public export
+brokenByCd : CdTrans -> List Aspect
+brokenByCd t = if cooldownMoves t then [] else [Network]
+
+-- Cooldown fixtures. Values are exact in binary floating point.
+-- The Rust harness carries the same rows (`cooldowns_match_the_idris_fixtures`).
+
+public export
+countingT : CdTrans
+countingT = MkCdTrans True False 2.0 1.75 4.0 0.25
+
+public export
+acceptedT : CdTrans
+acceptedT = MkCdTrans True True 0.0 3.75 4.0 0.25
+
+export
+countingHolds : brokenByCd ZigzagAspects.countingT = []
+countingHolds = Refl
+
+export
+acceptedHolds : brokenByCd ZigzagAspects.acceptedT = []
+acceptedHolds = Refl
+
+export
+restingHolds : brokenByCd ({ cdBefore := 0.0, cdAfter := 0.0 } ZigzagAspects.countingT) = []
+restingHolds = Refl
+
+export
+lastTickHolds : brokenByCd ({ cdBefore := 0.125, cdAfter := 0.0 } ZigzagAspects.countingT) = []
+lastTickHolds = Refl
+
+export
+frozenTimerHolds : brokenByCd ({ clockMoved := False, cdAfter := 2.0 } ZigzagAspects.countingT) = []
+frozenTimerHolds = Refl
+
+export
+setAtFullHolds : brokenByCd ({ cdAfter := 4.0 } ZigzagAspects.acceptedT) = []
+setAtFullHolds = Refl
+
+export
+stuckIsNetwork : brokenByCd ({ cdAfter := 2.0 } ZigzagAspects.countingT) = [Network]
+stuckIsNetwork = Refl
+
+export
+tooFastIsNetwork : brokenByCd ({ cdAfter := 1.5 } ZigzagAspects.countingT) = [Network]
+tooFastIsNetwork = Refl
+
+export
+roseUnaskedIsNetwork : brokenByCd ({ cdAfter := 3.0 } ZigzagAspects.countingT) = [Network]
+roseUnaskedIsNetwork = Refl
+
+export
+frozenTimerMovedIsNetwork : brokenByCd ({ clockMoved := False } ZigzagAspects.countingT) = [Network]
+frozenTimerMovedIsNetwork = Refl
+
+export
+notSetIsNetwork : brokenByCd ({ cdAfter := 0.0 } ZigzagAspects.acceptedT) = [Network]
+notSetIsNetwork = Refl
+
+export
+acceptedOnCooldownIsNetwork : brokenByCd ({ cdBefore := 1.0 } ZigzagAspects.acceptedT) = [Network]
+acceptedOnCooldownIsNetwork = Refl
+
+export
+aboveCooldownIsNetwork : brokenByCd ({ cdAfter := 5.0 } ZigzagAspects.acceptedT) = [Network]
+aboveCooldownIsNetwork = Refl
+
+export
+negativeIsNetwork : brokenByCd ({ cdBefore := 0.0, cdAfter := -1.0 } ZigzagAspects.countingT) = [Network]
+negativeIsNetwork = Refl

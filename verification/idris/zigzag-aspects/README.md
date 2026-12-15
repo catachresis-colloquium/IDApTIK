@@ -66,3 +66,18 @@ simulation takes the maximum before a late rise in the same tick.
 
 Checked locally with Idris 2 0.8.0: builds with `--total`, the escape scan
 reports no escapes, and a wrong owner in a transition fixture is rejected.
+
+## Cooldown timers
+
+Each uplink kind's cooldown is a clamped countdown, so its rule is also
+on a pair of states:
+
+- `CdTrans`: one kind's timer before and after a tick, whether the clock
+  moved, and whether an uplink of that kind was accepted.
+- `cooldownMoves : CdTrans -> Bool`, `brokenByCd`: owned by Network.
+
+It carries 14 fixtures, each a `Refl`. The Rust test
+`cooldowns_match_the_idris_fixtures` carries the same rows.
+
+Checked locally with Idris 2 0.8.0: builds with `--total`, the escape scan
+reports no escapes, and a wrong owner in a cooldown fixture is rejected.

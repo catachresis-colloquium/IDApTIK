@@ -165,3 +165,41 @@ Two things to know when reading a result:
 Unclassified ticks are not checked for movement. The measurement,
 including the share of ticks in each class, is in zigzag-testing,
 `docs/experiments/E3-meter-transitions.adoc`.
+
+== Cooldown timers
+
+Each uplink kind has a countdown, set to the kind's cooldown when an
+uplink of that kind is accepted and reduced by one tick, never below
+zero, on every tick after. It is clamped like the meters, so its rule is
+also on a pair of states. Owner: Network, with the bandwidth rule.
+
+[cols="2,4",options="header"]
+|===
+| Tick, for one kind | Must hold
+| The clock did not move | The timer is unchanged.
+| An uplink of this kind was accepted | The timer was at zero before the tick. After it, the timer is at most the cooldown and at least the cooldown less one tick.
+| The clock moved and none was accepted | The timer is exactly the larger of zero and its old value less one tick.
+| Every tick | The timer is between zero and the cooldown.
+|===
+
+Every tick of every kind falls in one of the first three rows; there is
+no unclassified tick. That rests on a reading of the source: only an
+accepted uplink raises a kind's timer and only the per-tick countdown
+lowers it.
+
+Stated in `verification/idris/zigzag-aspects` (`CdTrans`,
+`cooldownMoves`) with 14 fixtures, mirrored in the harness by
+`cooldowns_match_the_idris_fixtures`. `a_broken_cooldown_names_its_owner`
+shows the check can fail on a real run.
+
+`meter_and_cooldown_rules_hold_on_a_long_run` is a reach test for the
+rules themselves: a pivot, then a camera uplink asked for on every tick
+until the run ends. It must reach accepted uplinks, denials for cooldown
+and the crisis, and no meter or cooldown rule may fail on the way. The
+seeded routes and the four-action sequences are too short to reach the
+crisis timer, which is where an earlier form of the maximum-alert rule
+turned out to be wrong.
+
+The net-hack cooldown is a fifth timer of the same shape and is not
+covered: nothing in the harness issues a net hack. The measurement is in
+zigzag-testing, `docs/experiments/E3-cooldowns.adoc`.
