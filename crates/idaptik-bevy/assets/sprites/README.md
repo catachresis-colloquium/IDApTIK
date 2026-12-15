@@ -26,3 +26,9 @@ fire exit's sign and window, and the kitchen and hall wall tiles in
 `../backdrop/`, were placed by hand. The PNGs are embedded at build time
 (`sprites::PaintedSprites`, `backdrop::BackdropArt`), so a re-cut sprite at
 the same density drops in.
+Molter is the exception: no PNG. His frames are an original code-drawn
+pixel map in `sprites.rs` (`MOLTER_IDLE`, `molter_frame`), ten colours,
+nearest-neighbour at the same density, CC-BY-SA-4.0 like the rest of the
+content layer. He is a mole named after Voltaire (the core companion is
+Moletaire), a futuristic familiar — not the robot vacuum, which is a
+separate prop with its own sprite.
