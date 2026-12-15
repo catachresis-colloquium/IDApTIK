@@ -35,6 +35,24 @@ fn the_game_accepts_and_replays_the_mission_package() {
     ] {
         assert!(ids.iter().any(|i| i == id), "{id} was checked");
     }
+    // Room presence, preserved from the reconciled #337 package test.
+    let rooms: Vec<&str> = loaded
+        .package
+        .scenario
+        .rooms
+        .iter()
+        .map(|r| r.id.as_str())
+        .collect();
+    for room in [
+        "embassy-entrance",
+        "vault",
+        "security-office",
+        "warehouse-den",
+        "platforms",
+        "street",
+    ] {
+        assert!(rooms.contains(&room), "{room} present");
+    }
     let result = run_package(loaded).expect("runs");
     assert!(result.replay_equal, "deterministic replay");
     assert!(result.package_guarantees_met, "its guarantees hold");
