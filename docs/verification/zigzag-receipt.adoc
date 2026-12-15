@@ -114,3 +114,54 @@ run. A snapshot changes nothing on healthy code and commutes with every
 other action there, yet a snapshot that drops the paused flag does not
 commute with pause. The measurement is in zigzag-testing,
 `docs/experiments/E3-trace-classes.adoc`.
+
+== Meter transitions
+
+`alert` and `bandwidth` are clamped to 0..100 on every tick, so a range
+check on either cannot fail on a state the simulation produced. The
+harness also checks how one tick moves each meter. A tick is classified
+from what the harness can see:
+
+[cols="1,3",options="header"]
+|===
+| Class | When
+| Frozen | The clock did not move.
+| Quiet | The clock moved, the tick emitted no event, no camera feed is open and no alarm is sounding.
+| Uplink | The clock moved; exactly one uplink action was accepted, nothing else spent bandwidth, and no feed is open.
+| Unclassified | Anything else. Only the maximum-alert rule applies.
+|===
+
+[cols="1,1,4",options="header"]
+|===
+| Owner | Class | Must hold
+| Network | Frozen | Bandwidth is unchanged.
+| Network | Quiet | Bandwidth does not fall, and rises by no more than one tick of regeneration at full support.
+| Network | Uplink | Bandwidth covered the action's cost before the tick. It falls by no more than the cost, and by no less than the cost minus one tick of regeneration.
+| Security | Frozen | Alert is unchanged.
+| Security | Quiet | Alert does not rise, and falls by no more than one tick of quiet-phase decay.
+| Security | every tick | The recorded maximum alert does not fall, and trails the alert as it stood before the tick by no more than one tick of decay.
+|===
+
+The rules are stated in `verification/idris/zigzag-aspects`
+(`classify`, `holdsT`) with fixtures, and mirrored in the harness;
+`meter_transitions_match_the_idris_fixtures` carries the same rows.
+`a_broken_meter_transition_names_its_owner` shows the check can fail on a
+real run.
+
+Two things to know when reading a result:
+
+* The Quiet class rests on a reading of the source: every cause of alert
+  rising or bandwidth falling either emits an event that tick, or is an
+  open feed, or is a sounding alarm. A cause that does none of these
+  would show as a failure on healthy code.
+* The recorded maximum alert can be below the alert at the end of a tick.
+  The maximum is taken early in the tick; when the crisis timer fires
+  later in the same tick and lifts the alert to 8, the maximum still reads
+  its old value until the next tick, and then records the alert after one
+  tick of decay. The peak it reports is therefore low by up to that much.
+  The harness allows exactly this lag. Whether the lag is intended is a
+  question for the scoring code, which reads the maximum.
+
+Unclassified ticks are not checked for movement. The measurement,
+including the share of ticks in each class, is in zigzag-testing,
+`docs/experiments/E3-meter-transitions.adoc`.
