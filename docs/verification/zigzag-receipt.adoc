@@ -192,7 +192,7 @@ Stated in `verification/idris/zigzag-aspects` (`CdTrans`,
 `cooldowns_match_the_idris_fixtures`. `a_broken_cooldown_names_its_owner`
 shows the check can fail on a real run.
 
-`meter_and_cooldown_rules_hold_on_a_long_run` is a reach test for the
+`every_rule_holds_on_a_long_run` is a reach test for the
 rules themselves: a pivot, then a camera uplink asked for on every tick
 until the run ends. It must reach accepted uplinks, denials for cooldown
 and the crisis, and no meter or cooldown rule may fail on the way. The
@@ -203,3 +203,33 @@ turned out to be wrong.
 The net-hack cooldown is a fifth timer of the same shape and is not
 covered: nothing in the harness issues a net hack. The measurement is in
 zigzag-testing, `docs/experiments/E3-cooldowns.adoc`.
+
+== What a command may do
+
+Two exact rules relate a command, or an event, to the change in state
+across the tick that carried it. Every tick is covered.
+
+Pause, owned by UI:: After a tick, or a snapshot-and-restore, the run is
+  paused exactly when the last pause command issued in it said so; with
+  no pause command, exactly when it was paused before.
+Phase, owned by AI:: The phase-change events a tick emits form a chain
+  from the phase before the tick to the phase after it, every link
+  strictly forward (quiet, crisis, result). The number of crisis-began
+  events equals the number of links that enter crisis. A tick with no
+  phase-change event leaves the phase as it was.
+
+Stated in `verification/idris/zigzag-aspects` (`pauseObeys`,
+`phaseObeys`) with 18 fixtures, mirrored in the harness by
+`command_rules_match_the_idris_fixtures`.
+`a_pause_nobody_asked_for_names_its_owner` shows the check can fail on a
+real run.
+
+These rules restate what the code does: the last pause command wins, and
+the phase only moves forward with an event for each move. They catch a
+departure from that behaviour. They do not say the behaviour is the right
+design.
+
+`every_rule_holds_on_a_long_run` now also checks the state invariants on
+every tick and runs to the end of the run, so it covers a run finishing.
+The measurement is in zigzag-testing,
+`docs/experiments/E3-command-rules.adoc`.

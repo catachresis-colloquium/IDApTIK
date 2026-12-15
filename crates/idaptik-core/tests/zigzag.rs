@@ -162,7 +162,9 @@ fn assert_invariants(r: &Runner, last_phase: &mut u8) {
 /// One aspect step: 30 ticks of that aspect's pressure through the
 /// canonical command path, plus its fault where the aspect has one.
 /// `faults` off gives the unfaulted twin for divergence controls.
-fn step_aspect(r: &mut Runner, aspect: Aspect, tick: u64, faults: bool) {
+/// Returns the commands it issued, for the rules that relate a command to
+/// the state change across its tick.
+fn step_aspect(r: &mut Runner, aspect: Aspect, tick: u64, faults: bool) -> Vec<Command> {
     let cmds: Vec<Command> = match aspect {
         // Security: camera/door uplinks and a substation fault.
         Aspect::Security => {
@@ -239,6 +241,7 @@ fn step_aspect(r: &mut Runner, aspect: Aspect, tick: u64, faults: bool) {
         }
     };
     r.step(&cmds);
+    cmds
 }
 
 /// Run a seeded route; returns (event-log JSON, aspect pairs covered).
@@ -265,9 +268,9 @@ fn run_route_full(seed: u64, faults: bool) -> (String, Vec<(Aspect, Aspect)>, Ve
     for aspect in &steps {
         executed.push(*aspect);
         for tick in 0..30u64 {
-            step_aspect(&mut r, *aspect, tick, faults);
+            let cmds = step_aspect(&mut r, *aspect, tick, faults);
             assert_invariants(&r, &mut last_phase);
-            watch.check(&r);
+            watch.check(&r, last_pause(&cmds));
             if r.sim.is_ended() {
                 break;
             }
@@ -281,7 +284,7 @@ fn run_route_full(seed: u64, faults: bool) -> (String, Vec<(Aspect, Aspect)>, Ve
             let def = snap.definition.clone();
             r.sim = GhostLobbySim::restore(def, snap).expect("snapshot restores");
             assert_invariants(&r, &mut last_phase);
-            watch.check(&r);
+            watch.check(&r, None);
         }
         if r.sim.is_ended() {
             break;
@@ -482,7 +485,7 @@ fn run_with_fault(
             *counters.entry(f).or_insert(0) += 1;
         }
         for tick in 0..30u64 {
-            step_aspect(&mut r, *aspect, tick, false);
+            let _ = step_aspect(&mut r, *aspect, tick, false);
             assert_invariants(&r, &mut last_phase);
             if r.sim.is_ended() {
                 break;
@@ -789,6 +792,8 @@ struct MeterWatch {
     feed_open: bool,
     sounding: BTreeSet<String>,
     cds: [f64; 4],
+    paused: bool,
+    phase: Phase,
 }
 
 fn feed_open(r: &Runner) -> bool {
@@ -808,6 +813,8 @@ impl MeterWatch {
             feed_open: feed_open(r),
             sounding: BTreeSet::new(),
             cds: cooldowns(r),
+            paused: r.sim.is_paused(),
+            phase: r.sim.state().phase,
         };
         w.note_alarms(&r.log);
         w.log_len = r.log.len();
@@ -914,7 +921,8 @@ impl MeterWatch {
 
     /// Every aspect's transition invariant must hold across every tick. A
     /// failure names the aspect that owns the broken invariant.
-    fn check(&mut self, r: &Runner) {
+    fn check(&mut self, r: &Runner, pause_command: Option<bool>) {
+        let (pause, phase) = self.observe_command(r, pause_command);
         let (t, timers) = self.observe(r);
         let broken = broken_by_t(&t);
         assert!(
@@ -928,6 +936,45 @@ impl MeterWatch {
                 "invariant broken, owned by {broken:?}: {timer:?}"
             );
         }
+        let broken = broken_by_command(&pause, &phase);
+        assert!(
+            broken.is_empty(),
+            "invariant broken, owned by {broken:?}: {pause:?} {phase:?}"
+        );
+    }
+
+    /// The paused flag and the phase since the last call, with the pause
+    /// command issued and the phase events emitted in between. Call before
+    /// `observe`, which moves the event cursor on.
+    fn observe_command(
+        &mut self,
+        r: &Runner,
+        pause_command: Option<bool>,
+    ) -> (PauseTrans, PhaseTrans) {
+        let events = &r.log[self.log_len..];
+        let pause = PauseTrans {
+            paused_before: self.paused,
+            command: pause_command,
+            paused_after: r.sim.is_paused(),
+        };
+        let phase = PhaseTrans {
+            phase_before: self.phase,
+            links: events
+                .iter()
+                .filter_map(|e| match e {
+                    Event::PhaseChanged { from, to, .. } => Some((*from, *to)),
+                    _ => None,
+                })
+                .collect(),
+            crisis_began: events
+                .iter()
+                .filter(|e| matches!(e, Event::CrisisBegan { .. }))
+                .count(),
+            phase_after: r.sim.state().phase,
+        };
+        self.paused = pause.paused_after;
+        self.phase = phase.phase_after;
+        (pause, phase)
     }
 }
 
@@ -1090,7 +1137,7 @@ fn an_uplink_the_run_cannot_afford_is_denied() {
         !tick.iter().any(|e| matches!(e, Event::UplinkAction { .. })),
         "no uplink was accepted: {tick:?}"
     );
-    watch.check(&r);
+    watch.check(&r, None);
 }
 
 // --- Cooldown timers ------------------------------------------------------
@@ -1205,14 +1252,16 @@ fn a_broken_cooldown_names_its_owner() {
 /// A long run of unchanged code, as a reach test for the rules themselves:
 /// a pivot gives the uplink a route, then a camera uplink is asked for on
 /// every tick. It reaches accepted uplinks, timers counting down, denials
-/// for cooldown, and the crisis timer, none of which may break a rule.
+/// for cooldown, the crisis and the end of the run, none of which may break
+/// a rule. The state invariants are checked too, on every tick.
 #[test]
-fn meter_and_cooldown_rules_hold_on_a_long_run() {
+fn every_rule_holds_on_a_long_run() {
     let mut r = Runner::standard();
     r.step(&[Command::Pivot {
         target: PivotTarget::Bridge,
     }]);
     let mut watch = MeterWatch::start(&r);
+    let mut last_phase = 0u8;
     for _ in 0..6000 {
         if r.sim.is_ended() {
             break;
@@ -1220,7 +1269,8 @@ fn meter_and_cooldown_rules_hold_on_a_long_run() {
         r.step(&[Command::Uplink {
             kind: ActionKind::Camera,
         }]);
-        watch.check(&r);
+        assert_invariants(&r, &mut last_phase);
+        watch.check(&r, None);
     }
     let accepted = r.count(|e| matches!(e, Event::UplinkAction { .. }));
     let denied = r.count(|e| {
@@ -1237,6 +1287,140 @@ fn meter_and_cooldown_rules_hold_on_a_long_run() {
         denied >= 1,
         "the run denied an uplink for cooldown: {denied}"
     );
+}
+
+// --- What a command may do ------------------------------------------------
+// Two exact rules relating a command, or an event, to the change in state
+// across the tick that carried it. Mirrors `PauseTrans`, `PhaseTrans`,
+// `pauseObeys` and `phaseObeys` in the Idris model;
+// `command_rules_match_the_idris_fixtures` checks the two agree.
+
+/// The paused flag across one tick or one snapshot-and-restore.
+#[derive(Debug, Clone, Copy)]
+struct PauseTrans {
+    paused_before: bool,
+    /// The last pause command issued, if any: `Some(true)` pauses.
+    command: Option<bool>,
+    paused_after: bool,
+}
+
+/// The run is paused exactly when the last pause command said so; with no
+/// pause command, exactly when it was paused before.
+fn pause_obeys(t: &PauseTrans) -> bool {
+    t.paused_after == t.command.unwrap_or(t.paused_before)
+}
+
+/// The phase across one tick, with the phase-change events it emitted.
+#[derive(Debug, Clone)]
+struct PhaseTrans {
+    phase_before: Phase,
+    /// Each phase-change event, as (from, to), in the order emitted.
+    links: Vec<(Phase, Phase)>,
+    /// Crisis-began events emitted.
+    crisis_began: usize,
+    phase_after: Phase,
+}
+
+/// The events chain from the phase before to the phase after, each link
+/// strictly forward, and crisis is announced once for each time it is
+/// entered.
+fn phase_obeys(t: &PhaseTrans) -> bool {
+    let mut at = t.phase_before;
+    for (from, to) in &t.links {
+        if *from != at || phase_rank(*to) <= phase_rank(*from) {
+            return false;
+        }
+        at = *to;
+    }
+    let enters = t
+        .links
+        .iter()
+        .filter(|(_, to)| *to == Phase::Crisis)
+        .count();
+    at == t.phase_after && t.crisis_began == enters
+}
+
+/// Ui owns the pause rule and Ai the phase rule.
+fn broken_by_command(p: &PauseTrans, q: &PhaseTrans) -> Vec<Aspect> {
+    let mut broken = Vec::new();
+    if !phase_obeys(q) {
+        broken.push(Aspect::Ai);
+    }
+    if !pause_obeys(p) {
+        broken.push(Aspect::Ui);
+    }
+    broken
+}
+
+/// The last pause command among those issued in one tick.
+fn last_pause(cmds: &[Command]) -> Option<bool> {
+    cmds.iter().rev().find_map(|c| match c {
+        Command::Pause { on } => Some(*on),
+        _ => None,
+    })
+}
+
+#[test]
+fn command_rules_match_the_idris_fixtures() {
+    use Phase::{Crisis, Quiet, Result};
+    let pause = |paused_before, command, paused_after| PauseTrans {
+        paused_before,
+        command,
+        paused_after,
+    };
+    let phase = |phase_before, links: &[(Phase, Phase)], crisis_began, phase_after| PhaseTrans {
+        phase_before,
+        links: links.to_vec(),
+        crisis_began,
+        phase_after,
+    };
+    let running = pause(false, None, false);
+    let quiet = phase(Quiet, &[], 0, Quiet);
+    let ui: &[Aspect] = &[Aspect::Ui];
+    let ai: &[Aspect] = &[Aspect::Ai];
+    #[rustfmt::skip]
+    let fixtures: [(&str, PauseTrans, PhaseTrans, &[Aspect]); 18] = [
+        ("nothingHappenedHolds", running, quiet.clone(), &[]),
+        ("pauseHolds", pause(false, Some(true), true), quiet.clone(), &[]),
+        ("resumeHolds", pause(true, Some(false), false), quiet.clone(), &[]),
+        ("staysPausedHolds", pause(true, None, true), quiet.clone(), &[]),
+        ("cannotResumeIsUi", pause(true, Some(false), true), quiet.clone(), ui),
+        ("pauseIgnoredIsUi", pause(false, Some(true), false), quiet.clone(), ui),
+        ("pauseLostIsUi", pause(true, None, false), quiet.clone(), ui),
+        ("pausedUnaskedIsUi", pause(false, None, true), quiet.clone(), ui),
+        ("crisisHolds", running, phase(Quiet, &[(Quiet, Crisis)], 1, Crisis), &[]),
+        ("endHolds", running, phase(Crisis, &[(Crisis, Result)], 0, Result), &[]),
+        ("crisisThenEndHolds", running, phase(Quiet, &[(Quiet, Crisis), (Crisis, Result)], 1, Result), &[]),
+        ("crisisAgainIsAi", running, phase(Crisis, &[(Crisis, Crisis)], 1, Crisis), ai),
+        ("silentChangeIsAi", running, phase(Quiet, &[], 0, Crisis), ai),
+        ("announcedNotDoneIsAi", running, phase(Crisis, &[(Crisis, Result)], 0, Crisis), ai),
+        ("unannouncedCrisisIsAi", running, phase(Quiet, &[(Quiet, Crisis)], 0, Crisis), ai),
+        ("wrongStartIsAi", running, phase(Crisis, &[(Quiet, Crisis)], 1, Crisis), ai),
+        ("backwardsIsAi", running, phase(Result, &[(Result, Crisis)], 1, Crisis), ai),
+        ("bothBrokenNamesBoth", pause(true, None, false), phase(Quiet, &[], 0, Crisis), &[Aspect::Ai, Aspect::Ui]),
+    ];
+    for (name, p, q, owners) in fixtures {
+        assert_eq!(broken_by_command(&p, &q), owners, "fixture {name}");
+    }
+}
+
+/// The command rules must be able to fail on a real run, and must name the
+/// owner: a run paused through the snapshot seam, with no pause command,
+/// is charged to Ui.
+#[test]
+fn a_pause_nobody_asked_for_names_its_owner() {
+    let mut r = Runner::standard();
+    r.step(&[]);
+    let mut watch = MeterWatch::start(&r);
+    let mut snap = r.sim.snapshot();
+    snap.paused = true;
+    let def = snap.definition.clone();
+    let Ok(restored) = GhostLobbySim::restore(def, snap) else {
+        panic!("the snapshot seam refused the edit: this control no longer reaches the rule");
+    };
+    r.sim = restored;
+    let (pause, phase) = watch.observe_command(&r, None);
+    assert_eq!(broken_by_command(&pause, &phase), [Aspect::Ui]);
 }
 
 // --- Tick-sized actions and trace classes --------------------------------
@@ -1326,6 +1510,11 @@ fn apply_act(
     a: Act,
 ) {
     let before = r.sim.state().t;
+    let pause_command = match a {
+        Act::Pause => Some(true),
+        Act::Resume => Some(false),
+        _ => None,
+    };
     match a {
         Act::Pause => {
             r.step(&[Command::Pause { on: true }]);
@@ -1353,7 +1542,7 @@ fn apply_act(
         Act::Crisis => r.step(&[Command::ForceCrisis]),
     }
     assert_invariants(r, last_phase);
-    watch.check(r);
+    watch.check(r, pause_command);
     if *paused {
         assert_eq!(
             r.sim.state().t,

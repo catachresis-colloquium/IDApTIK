@@ -483,3 +483,155 @@ aboveCooldownIsNetwork = Refl
 export
 negativeIsNetwork : brokenByCd ({ cdBefore := 0.0, cdAfter := -1.0 } ZigzagAspects.countingT) = [Network]
 negativeIsNetwork = Refl
+
+-- What a command may do ----------------------------------------------------
+-- Two exact rules relating a command, or an event, to the change in state
+-- across the tick that carried it. Every tick is covered.
+
+public export
+Eq Phase where
+  Quiet  == Quiet  = True
+  Crisis == Crisis = True
+  Result == Result = True
+  _      == _      = False
+
+||| The paused flag across one tick or one snapshot-and-restore.
+public export
+record PauseTrans where
+  constructor MkPauseTrans
+  pausedBefore : Bool
+  ||| The last pause command issued, if any: `Just True` pauses.
+  command      : Maybe Bool
+  pausedAfter  : Bool
+
+||| The run is paused exactly when the last pause command said so; with no
+||| pause command, exactly when it was paused before.
+public export
+pauseObeys : PauseTrans -> Bool
+pauseObeys t = t.pausedAfter == (case t.command of
+                                   Just on => on
+                                   Nothing => t.pausedBefore)
+
+||| The phase across one tick, with the phase-change events it emitted.
+public export
+record PhaseTrans where
+  constructor MkPhaseTrans
+  phaseBefore : Phase
+  ||| Each phase-change event, as (from, to), in the order emitted.
+  links       : List (Phase, Phase)
+  ||| Crisis-began events emitted.
+  crisisBegan : Nat
+  phaseAfter  : Phase
+
+||| The links form a chain from `start`, each strictly forward; returns
+||| where the chain ends, or Nothing if it is broken.
+public export
+chainEnd : Phase -> List (Phase, Phase) -> Maybe Phase
+chainEnd start [] = Just start
+chainEnd start ((from, to) :: rest) =
+  if from == start && rank to > rank from then chainEnd to rest else Nothing
+
+public export
+entersCrisis : List (Phase, Phase) -> Nat
+entersCrisis [] = 0
+entersCrisis ((_, Crisis) :: rest) = S (entersCrisis rest)
+entersCrisis (_ :: rest) = entersCrisis rest
+
+||| The events chain from the phase before to the phase after, and crisis
+||| is announced once for each time it is entered.
+public export
+phaseObeys : PhaseTrans -> Bool
+phaseObeys t =
+  (case chainEnd t.phaseBefore t.links of
+     Just end => end == t.phaseAfter
+     Nothing  => False)
+  && t.crisisBegan == entersCrisis t.links
+
+||| Ui owns the pause rule and Ai the phase rule. A proposal.
+public export
+brokenByCommand : PauseTrans -> PhaseTrans -> List Aspect
+brokenByCommand p q =
+  (if phaseObeys q then [] else [Ai]) ++ (if pauseObeys p then [] else [Ui])
+
+-- Fixtures. The Rust harness carries the same rows
+-- (`command_rules_match_the_idris_fixtures`).
+
+public export
+stillRunning : PauseTrans
+stillRunning = MkPauseTrans False Nothing False
+
+public export
+stillQuiet : PhaseTrans
+stillQuiet = MkPhaseTrans Quiet [] 0 Quiet
+
+export
+nothingHappenedHolds : brokenByCommand ZigzagAspects.stillRunning ZigzagAspects.stillQuiet = []
+nothingHappenedHolds = Refl
+
+export
+pauseHolds : brokenByCommand (MkPauseTrans False (Just True) True) ZigzagAspects.stillQuiet = []
+pauseHolds = Refl
+
+export
+resumeHolds : brokenByCommand (MkPauseTrans True (Just False) False) ZigzagAspects.stillQuiet = []
+resumeHolds = Refl
+
+export
+staysPausedHolds : brokenByCommand (MkPauseTrans True Nothing True) ZigzagAspects.stillQuiet = []
+staysPausedHolds = Refl
+
+export
+cannotResumeIsUi : brokenByCommand (MkPauseTrans True (Just False) True) ZigzagAspects.stillQuiet = [Ui]
+cannotResumeIsUi = Refl
+
+export
+pauseIgnoredIsUi : brokenByCommand (MkPauseTrans False (Just True) False) ZigzagAspects.stillQuiet = [Ui]
+pauseIgnoredIsUi = Refl
+
+export
+pauseLostIsUi : brokenByCommand (MkPauseTrans True Nothing False) ZigzagAspects.stillQuiet = [Ui]
+pauseLostIsUi = Refl
+
+export
+pausedUnaskedIsUi : brokenByCommand (MkPauseTrans False Nothing True) ZigzagAspects.stillQuiet = [Ui]
+pausedUnaskedIsUi = Refl
+
+export
+crisisHolds : brokenByCommand ZigzagAspects.stillRunning (MkPhaseTrans Quiet [(Quiet, Crisis)] 1 Crisis) = []
+crisisHolds = Refl
+
+export
+endHolds : brokenByCommand ZigzagAspects.stillRunning (MkPhaseTrans Crisis [(Crisis, Result)] 0 Result) = []
+endHolds = Refl
+
+export
+crisisThenEndHolds : brokenByCommand ZigzagAspects.stillRunning (MkPhaseTrans Quiet [(Quiet, Crisis), (Crisis, Result)] 1 Result) = []
+crisisThenEndHolds = Refl
+
+export
+crisisAgainIsAi : brokenByCommand ZigzagAspects.stillRunning (MkPhaseTrans Crisis [(Crisis, Crisis)] 1 Crisis) = [Ai]
+crisisAgainIsAi = Refl
+
+export
+silentChangeIsAi : brokenByCommand ZigzagAspects.stillRunning (MkPhaseTrans Quiet [] 0 Crisis) = [Ai]
+silentChangeIsAi = Refl
+
+export
+announcedNotDoneIsAi : brokenByCommand ZigzagAspects.stillRunning (MkPhaseTrans Crisis [(Crisis, Result)] 0 Crisis) = [Ai]
+announcedNotDoneIsAi = Refl
+
+export
+unannouncedCrisisIsAi : brokenByCommand ZigzagAspects.stillRunning (MkPhaseTrans Quiet [(Quiet, Crisis)] 0 Crisis) = [Ai]
+unannouncedCrisisIsAi = Refl
+
+export
+wrongStartIsAi : brokenByCommand ZigzagAspects.stillRunning (MkPhaseTrans Crisis [(Quiet, Crisis)] 1 Crisis) = [Ai]
+wrongStartIsAi = Refl
+
+export
+backwardsIsAi : brokenByCommand ZigzagAspects.stillRunning (MkPhaseTrans Result [(Result, Crisis)] 1 Crisis) = [Ai]
+backwardsIsAi = Refl
+
+export
+bothBrokenNamesBoth : brokenByCommand (MkPauseTrans True Nothing False) (MkPhaseTrans Quiet [] 0 Crisis) = [Ai, Ui]
+bothBrokenNamesBoth = Refl

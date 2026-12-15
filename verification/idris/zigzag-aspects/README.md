@@ -81,3 +81,21 @@ It carries 14 fixtures, each a `Refl`. The Rust test
 
 Checked locally with Idris 2 0.8.0: builds with `--total`, the escape scan
 reports no escapes, and a wrong owner in a cooldown fixture is rejected.
+
+## What a command may do
+
+Two exact rules relating a command or event to the state change across
+its tick:
+
+- `PauseTrans`, `pauseObeys`: the run is paused exactly when the last
+  pause command said so, else as before. Owned by UI.
+- `PhaseTrans`, `phaseObeys`: the tick's phase-change events chain from
+  the phase before to the phase after, each link forward, with crisis
+  announced once per entry. Owned by AI.
+
+`brokenByCommand` names the owners. It carries 18 fixtures, each a `Refl`;
+the Rust test `command_rules_match_the_idris_fixtures` carries the same
+rows.
+
+Checked locally with Idris 2 0.8.0: builds with `--total`, the escape scan
+reports no escapes, and a wrong owner in a fixture is rejected.
