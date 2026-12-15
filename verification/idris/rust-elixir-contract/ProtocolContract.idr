@@ -80,3 +80,111 @@ data NextSeq : Nat -> Nat -> Type where
 public export
 seqNeverRepeats : NextSeq n n -> Void
 seqNeverRepeats (SeqStep lt) = absurd lt
+
+-- Rung 2 (15/12/2026): digest + resync payloads and the conformance
+-- mechanism, grounded in envelope.rs / lockstep.rs on main (128a1df).
+-- Still design-stage: no conformance is proved or claimed.
+
+||| net:digest: end-of-run cross-check. `fnv1a64` is the 16-hex-digit
+||| FNV-1a digest of the serialised event log — a drift tripwire, not a
+||| cryptographic integrity proof. Modelled as an opaque string: the
+||| contract cares about agreement between seats, not the hash itself.
+public export
+record DigestMsg where
+  constructor MkDigestMsg
+  role : Role
+  fnv1a64 : String
+
+||| Two seats agree exactly when their digests are equal; disagreement is
+||| divergence each seat can observe itself (ADR-0005 mitigation). The
+||| authoritative check remains the orchestrator's byte-diff of artifacts.
+public export
+data DigestAgreement : DigestMsg -> DigestMsg -> Type where
+  Agree : (d : DigestMsg) -> DigestAgreement d d
+
+public export
+digestMismatchDisagrees :
+  (a, b : DigestMsg) -> Not (fnv1a64 a = fnv1a64 b) ->
+  DigestAgreement a b -> Void
+digestMismatchDisagrees a b neq (Agree _) = neq Refl
+
+||| One committed-but-unexecuted command inside net:resync. The command
+||| payload itself is sim vocabulary, modelled opaquely; the contract
+||| fixes its schedule tick.
+public export
+record PendingCmd where
+  constructor MkPendingCmd
+  at : Nat
+  cmd : String
+
+||| net:resync header: the snapshot hand-off from the surviving seat to a
+||| rejoining peer. Snapshot, event log and held-button tokens are opaque
+||| payload here; the contract fixes the bookkeeping both sides must
+||| interpret identically. `step` is executed lockstep steps (distinct
+||| from snapshot tick: a paused tick consumes a step); `survivorNext` /
+||| `yourNext` are the two seats' sample heads (committed through next-1).
+public export
+record ResyncHeader where
+  constructor MkResyncHeader
+  role : Role
+  step : Nat
+  maxSteps : Nat
+  survivorNext : Nat
+  yourNext : Nat
+  survivorPending : List PendingCmd
+  yourPending : List PendingCmd
+
+||| Every pending command is scheduled no earlier than the resync step
+||| (lockstep.rs: committed-but-unexecuted means `step <= at`).
+public export
+data PendingNotPast : Nat -> List PendingCmd -> Type where
+  PendingNil : PendingNotPast s []
+  PendingCons : LTE s (at p) -> PendingNotPast s ps ->
+                PendingNotPast s (p :: ps)
+
+||| A well-formed resync: within the step budget, and neither seat's
+||| pending history reaches into already-executed steps.
+public export
+data ResyncWellFormed : ResyncHeader -> Type where
+  MkWellFormed :
+    LTE (step r) (maxSteps r) ->
+    PendingNotPast (step r) (survivorPending r) ->
+    PendingNotPast (step r) (yourPending r) ->
+    ResyncWellFormed r
+
+public export
+resyncStepWithinBudget :
+  ResyncWellFormed r -> LTE (step r) (maxSteps r)
+resyncStepWithinBudget (MkWellFormed lte _ _) = lte
+
+||| A rejoining hello (rejoin = True) expects a net:resync from the
+||| *other* seat: sender and rejoiner roles are distinct, never equal.
+public export
+data RejoinExpectation : Role -> ResyncHeader -> Type where
+  ExpectFromPeer : DistinctRoles rejoiner (role r) ->
+                   RejoinExpectation rejoiner r
+
+public export
+noResyncFromSelf :
+  RejoinExpectation r (MkResyncHeader r s m sn yn sp yp) -> Void
+noResyncFromSelf (ExpectFromPeer distinct) = sameRoleNotDistinct distinct
+
+||| Conformance mechanism (chosen rung 2, evidenced neither side yet):
+||| shared golden fixtures — one canonical JSON payload per control tag
+||| (hello/digest/commit/resync header), checked byte-for-byte by the
+||| Rust side (crates/idaptik-net/tests/protocol_golden.rs already exists
+||| there) and by the Burble/Elixir side when it consumes the contract.
+||| Fixture values below are the model-side seeds for those payloads;
+||| they are examples, not evidence either implementation emits them.
+public export
+exampleDigest : DigestMsg
+exampleDigest = MkDigestMsg Hacker "0123456789abcdef"
+
+public export
+exampleResync : ResyncHeader
+exampleResync =
+  MkResyncHeader Infiltrator 40 600 41 39
+    [MkPendingCmd 40 "cmd-token"] []
+
+-- (No well-formedness proof term for the example yet: that arrives with
+-- the typecheck lane, rather than a hand-counted LTE chain here.)
