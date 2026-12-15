@@ -339,6 +339,13 @@ lint:
 supply-chain:
     cargo deny check --hide-inclusion-graph
 
+# Negative controls for the supply-chain bans (#296): throwaway crates
+# carrying each banned name must be rejected by the real cargo-deny
+# under this repo's deny.toml, and the paired clean crate must pass.
+# Needs cargo-deny, so it is not part of the offline fixture-tests lane.
+supply-chain-test:
+    bash tests/supply_chain_banned_crate_test.sh
+
 # --- Vendored bevy_winit patch (issue #105) -------------------------------------
 
 # Gate the temporary bevy_winit feature patch: the vendored copy must match
