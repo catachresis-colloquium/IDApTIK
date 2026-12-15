@@ -176,11 +176,27 @@ fn step_aspect(r: &mut Runner, aspect: Aspect, tick: u64, faults: bool) {
 }
 
 /// Run a seeded route; returns (event-log JSON, aspect pairs covered).
+/// See `run_route_full` for what "covered" means.
 fn run_route(seed: u64, faults: bool) -> (String, Vec<(Aspect, Aspect)>) {
+    let (log, pairs, _) = run_route_full(seed, faults);
+    (log, pairs)
+}
+
+/// Run a seeded route; returns (event-log JSON, aspect pairs covered,
+/// aspect steps executed).
+///
+/// A pair is covered when both aspects were among the steps that
+/// actually ran. A planned step the sim never reached, because the run
+/// had already ended, does not count. This is label co-occurrence within
+/// one route: it shows the route exercised both aspects, not that they
+/// interacted (docs/verification/zigzag-receipt.adoc).
+fn run_route_full(seed: u64, faults: bool) -> (String, Vec<(Aspect, Aspect)>, Vec<Aspect>) {
     let steps = route(seed, 24);
     let mut r = Runner::standard();
     let mut last_phase = 0u8;
+    let mut executed: Vec<Aspect> = Vec::new();
     for aspect in &steps {
+        executed.push(*aspect);
         for tick in 0..30u64 {
             step_aspect(&mut r, *aspect, tick, faults);
             assert_invariants(&r, &mut last_phase);
@@ -204,12 +220,12 @@ fn run_route(seed: u64, faults: bool) -> (String, Vec<(Aspect, Aspect)>) {
     let mut pairs = Vec::new();
     for a in ASPECTS {
         for b in ASPECTS {
-            if a < b && steps.contains(&a) && steps.contains(&b) {
+            if a < b && executed.contains(&a) && executed.contains(&b) {
                 pairs.push((a, b));
             }
         }
     }
-    (serde_json::to_string(&r.log).unwrap(), pairs)
+    (serde_json::to_string(&r.log).unwrap(), pairs, executed)
 }
 
 #[test]
@@ -229,7 +245,9 @@ fn intersection_coverage_is_complete_over_the_seed_set() {
         let (_, pairs) = run_route(seed, true);
         covered.extend(pairs);
     }
-    // 6 aspects => 15 intersections; every one must be crossed.
+    // 6 aspects => 15 unordered pairs; over the seed set, every pair must
+    // co-occur among the steps that ran. This guards the generator and the
+    // route length; it is not a measure of interaction between aspects.
     assert_eq!(covered.len(), 15, "missing intersections: {covered:?}");
 }
 
@@ -266,11 +284,53 @@ fn tampered_snapshot_is_refused() {
     }
 }
 
+/// Negative control for the coverage count: a planned step that never ran
+/// must not be counted. Some seed in the set ends early enough that its
+/// plan names an aspect the run never reached; counting from the plan
+/// would then report more pairs than counting from what ran.
+#[test]
+fn coverage_counts_only_steps_that_ran() {
+    let mut cut_short = 0;
+    let mut plan_overcounts = 0;
+    for seed in 0..64u64 {
+        let plan = route(seed, 24);
+        let (_, pairs, executed) = run_route_full(seed, true);
+        assert!(executed.len() <= plan.len());
+        assert_eq!(
+            executed[..],
+            plan[..executed.len()],
+            "seed {seed}: ran a prefix of its plan"
+        );
+        for (a, b) in &pairs {
+            assert!(
+                executed.contains(a) && executed.contains(b),
+                "seed {seed}: counted an unrun aspect"
+            );
+        }
+        if executed.len() < plan.len() {
+            cut_short += 1;
+        }
+        let planned = ASPECTS.iter().filter(|a| plan.contains(a)).count();
+        let ran = ASPECTS.iter().filter(|a| executed.contains(a)).count();
+        if ran < planned {
+            plan_overcounts += 1;
+        }
+    }
+    assert!(
+        cut_short > 0,
+        "no route in the seed set ends early: the control tests nothing"
+    );
+    assert!(
+        plan_overcounts > 0,
+        "no route drops an aspect by ending early: the control tests nothing"
+    );
+}
+
 #[test]
 fn receipt_fields_are_stable_for_a_fixed_seed() {
     // Mathesis receipt shape (docs/verification/zigzag-receipt.adoc):
     // seed + route + coverage + digest, reproducible from the seed.
-    let (log, pairs) = run_route(42, true);
+    let (log, pairs, executed) = run_route_full(42, true);
     let digest = log.bytes().fold(0xcbf29ce484222325u64, |h, b| {
         (h ^ u64::from(b)).wrapping_mul(0x0000_0100_0000_01b3)
     });
@@ -278,6 +338,7 @@ fn receipt_fields_are_stable_for_a_fixed_seed() {
         "schema": "idaptik/zigzag-receipt/v1",
         "seed": 42,
         "route": route(42, 24).iter().map(|a| format!("{a:?}")).collect::<Vec<_>>(),
+        "steps_executed": executed.len(),
         "intersections_covered": pairs.len(),
         "event_log_fnv1a64": format!("{digest:016x}"),
         "verdict": "pass",
