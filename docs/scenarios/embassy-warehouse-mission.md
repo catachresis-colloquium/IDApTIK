@@ -66,6 +66,13 @@ take the same papers; they may move on the embassy during the mission.
   suspicion rises. Ideal run: hacker never leaves the van; infiltrator
   escapes to the van.
 - Either seat may be AI-autopiloted; one is the player character at start.
+- **AI complement character**: generally competent, but human-paced —
+  delayed reactions, occasional distraction, occasional recoverable
+  mistakes. Never instant-expert (that would play the mission for Joshua)
+  and never frustratingly incompetent (that would make the complement the
+  obstacle). Its errors must be recoverable by the player and legible in
+  the debrief; difficulty tunes delay/distraction/error rates, not
+  omniscience.
 - If the hacker is caught before doing what the mission needs from them, the
   mission can become impossible — a sealed failure, stated as such, not a
   soft-lock the player grinds against.

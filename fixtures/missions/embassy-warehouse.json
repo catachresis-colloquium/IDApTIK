@@ -1,1 +1,146 @@
-{"acceptance":"Joshua plays infiltrator locally (Jonathan hacker), completes or fails in 5-10 minutes, reaches debrief, judges whether it feels like a level.","brief":"A critical piece of archive information that could destabilise society has been captured and locked in the embassy safe. Retrieve the papers before they leak from the archives. No guns: you are archive managers.","buildings":[{"ambience":"formal-hushed-institutional","booby_trapped":false,"clock":{"end_state":"total-lockdown-police-helicopters-sealed","extension":false,"hard_limit_minutes_after_trigger":15,"target_minutes":[5,10]},"dynamic_sound":"embassy","id":"embassy","kind":"operational-embassy","levels":["basement","ground","upper-1","upper-2"],"lift":true,"objective":{"entrance_obvious":false,"garden_path_upwards":true,"kind":"retrieve-papers","location":"basement-two-phase-vault","requires_upstairs_key_or_information":true},"public_npcs":true},{"ambience":"industrial-criminal","booby_trapped":true,"clock":{"additional_minutes_available":15,"formal_lockdown":false,"initial_alertness":"high","target_minutes":[5,10]},"dynamic_sound":"warehouse","id":"warehouse","kind":"mafia-den","levels":["ground","platforms"],"lift":false,"objective":{"kind":"bonus-information","optional":true,"risk":"caught-loses-embassy-papers"},"platforms_and_rails":true,"public_npcs":false}],"endings":["papers-extracted","caught-with-papers","caught-without-papers","lockdown","hacker-caught-sealed","bonus-taken","bonus-declined"],"format":"idaptik-mission-definition/v0","guard_information":{"direct_contact_shares":true,"hacker_effects_attribution":["second-operator-outside","blamed-on-warehouse-group"],"jammed_guard_seeks_support_in_person":true,"radio_call":{"neutralised_before_call_shares_nothing":true,"raises_alertness":true,"shares_to":"all-guards","shares_witnessed_tactics_and_items":true},"telepathy":false},"items":[{"effects":["stop-person","block-route-including-own-escape"],"hardening_fireproof":true,"id":"foam-filler","origin":"archive-emergency-kit-carried-by-habit","uses":1},{"active_seconds":60,"cooldown_seconds":60,"cycles_if_left":true,"guard_discovers_failure_after_delay":true,"id":"radio-jammer","origin":"brought-specially","recoverable":true}],"mission_id":"embassy-warehouse-001","play_mode":{"first_slice":"local-split-screen","procedural":"parked-until-hand-authored-fun","remote":"gated-211-phase-b"},"roles":{"hacker":{"ai_autopilot_allowed":true,"can_leave_van":true,"can_rescue":true,"caught_early_can_seal_mission":true,"discoverable_in_van":true,"embodied":true,"entry":"van-outside-warehouse"},"infiltrator":{"ai_autopilot_allowed":true,"embodied":true,"entry":"embassy-side"},"solo_completion":false},"status":"definition-only-not-loadable","title":"The Embassy Papers"}
+{
+  "acceptance": "Joshua plays single-player (either seat, AI complement in the other), completes or fails in 5-10 minutes, reaches debrief, judges whether it feels like a level and whether the complement helped without playing it for him.",
+  "brief": "A critical piece of archive information that could destabilise society has been captured and locked in the embassy safe. Retrieve the papers before they leak from the archives. No guns: you are archive managers.",
+  "buildings": [
+    {
+      "ambience": "formal-hushed-institutional",
+      "booby_trapped": false,
+      "clock": {
+        "end_state": "total-lockdown-police-helicopters-sealed",
+        "extension": false,
+        "hard_limit_minutes_after_trigger": 15,
+        "target_minutes": [
+          5,
+          10
+        ]
+      },
+      "dynamic_sound": "embassy",
+      "id": "embassy",
+      "kind": "operational-embassy",
+      "levels": [
+        "basement",
+        "ground",
+        "upper-1",
+        "upper-2"
+      ],
+      "lift": true,
+      "objective": {
+        "entrance_obvious": false,
+        "garden_path_upwards": true,
+        "kind": "retrieve-papers",
+        "location": "basement-two-phase-vault",
+        "requires_upstairs_key_or_information": true
+      },
+      "public_npcs": true
+    },
+    {
+      "ambience": "industrial-criminal",
+      "booby_trapped": true,
+      "clock": {
+        "additional_minutes_available": 15,
+        "formal_lockdown": false,
+        "initial_alertness": "high",
+        "target_minutes": [
+          5,
+          10
+        ]
+      },
+      "dynamic_sound": "warehouse",
+      "id": "warehouse",
+      "kind": "mafia-den",
+      "levels": [
+        "ground",
+        "platforms"
+      ],
+      "lift": false,
+      "objective": {
+        "kind": "bonus-information",
+        "optional": true,
+        "risk": "caught-loses-embassy-papers"
+      },
+      "platforms_and_rails": true,
+      "public_npcs": false
+    }
+  ],
+  "endings": [
+    "papers-extracted",
+    "caught-with-papers",
+    "caught-without-papers",
+    "lockdown",
+    "hacker-caught-sealed",
+    "bonus-taken",
+    "bonus-declined"
+  ],
+  "format": "idaptik-mission-definition/v0",
+  "guard_information": {
+    "direct_contact_shares": true,
+    "hacker_effects_attribution": [
+      "second-operator-outside",
+      "blamed-on-warehouse-group"
+    ],
+    "jammed_guard_seeks_support_in_person": true,
+    "radio_call": {
+      "neutralised_before_call_shares_nothing": true,
+      "raises_alertness": true,
+      "shares_to": "all-guards",
+      "shares_witnessed_tactics_and_items": true
+    },
+    "telepathy": false
+  },
+  "items": [
+    {
+      "effects": [
+        "stop-person",
+        "block-route-including-own-escape"
+      ],
+      "hardening_fireproof": true,
+      "id": "foam-filler",
+      "origin": "archive-emergency-kit-carried-by-habit",
+      "uses": 1
+    },
+    {
+      "active_seconds": 60,
+      "cooldown_seconds": 60,
+      "cycles_if_left": true,
+      "guard_discovers_failure_after_delay": true,
+      "id": "radio-jammer",
+      "origin": "brought-specially",
+      "recoverable": true
+    }
+  ],
+  "mission_id": "embassy-warehouse-001",
+  "play_mode": {
+    "first_slice": "single-player-flippable-ai-complement",
+    "two_player_elixir": "deferred-until-joshua-enjoys-single-player",
+    "remote": "gated-211-phase-b",
+    "procedural": "parked-until-hand-authored-fun"
+  },
+  "roles": {
+    "hacker": {
+      "ai_autopilot_allowed": true,
+      "can_leave_van": true,
+      "can_rescue": true,
+      "caught_early_can_seal_mission": true,
+      "discoverable_in_van": true,
+      "embodied": true,
+      "entry": "van-outside-warehouse"
+    },
+    "infiltrator": {
+      "ai_autopilot_allowed": true,
+      "embodied": true,
+      "entry": "embassy-side"
+    },
+    "solo_completion": false
+  },
+  "status": "definition-only-not-loadable",
+  "title": "The Embassy Papers",
+  "ai_complement": {
+    "plays": "the-seat-the-player-did-not-take",
+    "competence": "generally-competent",
+    "reaction": "delayed",
+    "distraction": "occasional",
+    "mistakes": "occasional-and-recoverable",
+    "not": "instant-expert-or-frustratingly-incompetent",
+    "errors_legible_in_debrief": true
+  }
+}
