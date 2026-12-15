@@ -355,8 +355,15 @@ impl GhostLobbySim {
 
     /// The service exit's prompt line and extraction line (the body's left
     /// edge): measured back from the exit room's far wall.
-    pub(crate) fn objective_room(&self, kind: crate::scenario::definition::ObjectiveKind, fallback: &'static str) -> Option<&str> {
-        self.def.objectives.iter().find(|o| o.kind == kind)
+    pub(crate) fn objective_room(
+        &self,
+        kind: crate::scenario::definition::ObjectiveKind,
+        fallback: &'static str,
+    ) -> Option<&str> {
+        self.def
+            .objectives
+            .iter()
+            .find(|o| o.kind == kind)
             .and_then(|o| o.room.as_ref().map(|r| r.as_str()))
             .or(Some(fallback))
     }
@@ -366,7 +373,10 @@ impl GhostLobbySim {
         if self.def.storeys.is_empty() {
             return canon;
         }
-        match self.def.rooms.iter().find(|r| Some(r.id.as_str()) == self.objective_room(crate::scenario::definition::ObjectiveKind::Exit, "exit")) {
+        match self.def.rooms.iter().find(|r| {
+            Some(r.id.as_str())
+                == self.objective_room(crate::scenario::definition::ObjectiveKind::Exit, "exit")
+        }) {
             Some(r) => (
                 r.right() - (CANON.1 - canon.0),
                 r.right() - (CANON.1 - canon.1),

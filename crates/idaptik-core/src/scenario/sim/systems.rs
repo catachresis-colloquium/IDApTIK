@@ -272,10 +272,13 @@ impl GhostLobbySim {
                         self.state.gates[gi].progress += dt;
                         if self.state.gates[gi].progress >= gate.hold_s {
                             self.state.gates[gi].unlocked = true;
-                            self.events.push(Event::GateUnlocked { gate: gate.id.clone() });
+                            self.events.push(Event::GateUnlocked {
+                                gate: gate.id.clone(),
+                            });
                         }
                     } else {
-                        self.state.gates[gi].progress = (self.state.gates[gi].progress - 1.5 * dt).max(0.0);
+                        self.state.gates[gi].progress =
+                            (self.state.gates[gi].progress - 1.5 * dt).max(0.0);
                     }
                 }
             }
@@ -286,7 +289,8 @@ impl GhostLobbySim {
             && !self.state.note.held
             && !self.state.note.billy_has
             && dist(cx, self.state.note.x) < c::NOTE_DIST
-            && room == self.objective_room(crate::scenario::definition::ObjectiveKind::Note, "kitchen")
+            && room
+                == self.objective_room(crate::scenario::definition::ObjectiveKind::Note, "kitchen")
         {
             active = true;
             if interact_held {
@@ -317,7 +321,11 @@ impl GhostLobbySim {
             && !self.state.usb.held
             && !self.state.usb.billy_has
             && dist(cx, self.state.usb.x) < c::USB_DIST
-            && room == self.objective_room(crate::scenario::definition::ObjectiveKind::Misdirect, "office")
+            && room
+                == self.objective_room(
+                    crate::scenario::definition::ObjectiveKind::Misdirect,
+                    "office",
+                )
         {
             active = true;
             if interact_pressed {

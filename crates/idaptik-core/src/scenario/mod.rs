@@ -22,8 +22,8 @@ pub mod actor;
 pub mod agents;
 pub mod building;
 pub mod command;
-pub mod complement;
 pub mod common;
+pub mod complement;
 pub mod console;
 pub mod constants;
 pub mod definition;
@@ -75,9 +75,9 @@ pub use common::{
     MoleDenyReason, ObjectKind, ObjectiveStatus, Outcome, Phase, ReportedTarget, Severity, Tone,
 };
 pub use definition::{
-    BillyDef, CameraDef, Check, DoorDef, GateDef, HideSpotDef, MoleHostDef, ObjectiveDef, ObjectiveKind,
-    PlayerDef, PropSpawn, PropsDef, RoomDef, ScenarioDefinition, SpawnRanges, ValidationError,
-    ValidationReport, WorldDef,
+    BillyDef, CameraDef, Check, DoorDef, GateDef, HideSpotDef, MoleHostDef, ObjectiveDef,
+    ObjectiveKind, PlayerDef, PropSpawn, PropsDef, RoomDef, ScenarioDefinition, SpawnRanges,
+    ValidationError, ValidationReport, WorldDef,
 };
 pub use event::{Event, LogLine, format_time, log_view};
 pub use floor_graph::{
