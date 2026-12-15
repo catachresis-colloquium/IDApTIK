@@ -338,6 +338,13 @@ fmt:
 fmt-check:
     cargo fmt --all -- --check
 
+# Negative controls for the fmt gate (#296): real rustfmt --check must
+# reject deliberately unformatted throwaway files while the paired
+# formatted file passes. Not in fixture-tests: needs the pinned rustfmt
+# component, and a missing binary hard-fails rather than skipping.
+fmt-test:
+    bash tests/fmt_negative_control_test.sh
+
 lint:
     cargo clippy --workspace --all-targets -- -D warnings
 
