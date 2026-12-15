@@ -15,7 +15,7 @@ subsystem at a time. They run in the existing `test-ghost` CI job via
 |Network |Pivot to bridge, lights uplink
 |Sim |Movement, jump, interact through the command path
 |AI |ForceCrisis: Billy FSM under pressure
-|Persistence |Snapshot/restore round-trip mid-route; tamper negative control
+|Persistence |The live run is replaced by its own snapshot, restored, at the end of the step; tamper negative control
 |UI |Pause/resume; `lift_hint()` surface call
 |===
 
@@ -87,5 +87,7 @@ round-trip in the harness runs on a throwaway copy.
 . *A frame audit.* After each step, check that no field outside the
   command's declared set differs from the idle twin. A difference means the
   declaration is wrong, or two aspects interact where none was declared.
-. *A Persistence step that acts on the live run*, so that persistence can
-  interact with anything at all.
+. *Steps that can overlap in time.* The Persistence step now acts on the
+  live run, but a route is a sequence of whole steps: the UI step pauses
+  and resumes inside itself, so a snapshot is never taken while the run is
+  paused. An interaction that needs two actions at once stays out of reach.
