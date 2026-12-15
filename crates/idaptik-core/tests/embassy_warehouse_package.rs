@@ -1,0 +1,112 @@
+//! Slice 2 of #334: the embassy + warehouse mission as a loadable package.
+//!
+//! `fixtures/missions/embassy-warehouse.idaptik-package.json` is the
+//! hand-authored two-building package on existing verbs: embassy basement
+//! (two-phase vault), a shared ground storey (embassy entrance/security,
+//! street with the hacker van, warehouse floor/den), embassy first and
+//! second floors (upstairs key information), and warehouse platforms. One
+//! guard (Billy). This proves the package loads, validates and replays
+//! deterministically through the game's own loader; it does not yet prove a
+//! completable route, enforce the upstairs-key gate mechanically, or claim
+//! foam/jammer/clock mechanics (later slices of #334).
+
+use idaptik_core::package::{load_package, run_package};
+use idaptik_core::scenario::definition::ScenarioDefinition;
+
+const PACKAGE: &str =
+    include_str!("../../../fixtures/missions/embassy-warehouse.idaptik-package.json");
+
+fn mission() -> ScenarioDefinition {
+    load_package(PACKAGE)
+        .expect("the game accepts the embassy + warehouse package")
+        .package
+        .scenario
+}
+
+#[test]
+fn the_game_accepts_and_replays_the_mission_package() {
+    let loaded = load_package(PACKAGE).expect("accepted");
+    let ids = &loaded.semantic_validation_ids;
+    for id in [
+        "storeys.disjoint",
+        "storeys.rooms_on_storey",
+        "storeys.tiled",
+        "lifts.well_formed",
+    ] {
+        assert!(ids.iter().any(|i| i == id), "{id} was checked");
+    }
+    let result = run_package(loaded).expect("runs");
+    assert!(result.replay_equal, "deterministic replay");
+    assert!(result.package_guarantees_met, "its guarantees hold");
+}
+
+#[test]
+fn two_buildings_share_the_ground_and_a_level() {
+    let def = mission();
+    assert_eq!(def.scenario_id, "embassy-warehouse-001");
+    assert_eq!(def.storeys.len(), 5);
+    let level = |id: &str| def.storeys[def.storey(id).expect(id)].level;
+    assert_eq!(level("embassy-basement"), -1);
+    assert_eq!(level("ground"), 0);
+    assert_eq!(level("embassy-upper-1"), 1);
+    assert_eq!(level("embassy-upper-2"), 2);
+    // The second building's platforms are also level 1: levels repeat
+    // across buildings, spans do not.
+    assert_eq!(level("warehouse-platforms"), 1);
+
+    let on = |room: &str| {
+        let r = def
+            .rooms
+            .iter()
+            .find(|r| r.id.as_str() == room)
+            .expect(room);
+        def.storey_at(r.x)
+    };
+    assert_eq!(on("vault"), def.storey("embassy-basement"));
+    // Embassy, street and warehouse floor are one walkable ground storey.
+    assert_eq!(on("embassy-entrance"), def.storey("ground"));
+    assert_eq!(on("street"), def.storey("ground"));
+    assert_eq!(on("warehouse-den"), def.storey("ground"));
+    assert_eq!(on("security-office"), def.storey("embassy-upper-1"));
+    assert_eq!(on("maintenance"), def.storey("embassy-upper-2"));
+    assert_eq!(on("platforms"), def.storey("warehouse-platforms"));
+}
+
+#[test]
+fn each_building_has_its_own_lift_and_the_objectives_are_placed() {
+    let def = mission();
+    assert_eq!(def.lifts.len(), 2);
+    let stops = |id: &str| {
+        def.lifts
+            .iter()
+            .find(|l| l.id == id)
+            .expect(id)
+            .stops
+            .iter()
+            .map(|s| s.storey.as_str())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        stops("embassy-lift"),
+        [
+            "embassy-basement",
+            "ground",
+            "embassy-upper-1",
+            "embassy-upper-2"
+        ]
+    );
+    assert_eq!(stops("warehouse-hoist"), ["ground", "warehouse-platforms"]);
+
+    let room_of = |id: &str| {
+        def.objectives
+            .iter()
+            .find(|o| o.id.as_str() == id)
+            .expect(id)
+            .room
+            .as_ref()
+            .map(|r| r.as_str().to_owned())
+    };
+    assert_eq!(room_of("papers").as_deref(), Some("vault"));
+    assert_eq!(room_of("bonus").as_deref(), Some("warehouse-den"));
+    assert_eq!(room_of("exit").as_deref(), Some("street"));
+}

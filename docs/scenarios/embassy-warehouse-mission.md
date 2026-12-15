@@ -1,10 +1,16 @@
 <!-- SPDX-License-Identifier: CC-BY-SA-4.0 -->
-# Embassy + warehouse mission (Slice 1 definition)
+# Embassy + warehouse mission
 
-Status: **mission definition, not yet a playable level.** This document and
-`fixtures/missions/embassy-warehouse.json` pin Jonathan's 15/12/2026 spec so
-implementation slices have a fixed target. Nothing here claims the level
-loads or plays today; the playable package is a later slice (see Sequencing).
+Status: **Slice 2 package as loadable content; not yet a proven
+playable level.** `fixtures/missions/embassy-warehouse.json` pins Jonathan's
+15/12/2026 spec, and `fixtures/missions/embassy-warehouse.idaptik-package.json`
+is the hand-authored two-building package on existing verbs (embassy
+basement vault, shared ground storey across embassy/street/warehouse,
+embassy first/second floors, warehouse platforms, one guard, a lift per
+building), loaded and replay-checked by
+`crates/idaptik-core/tests/embassy_warehouse_package.rs`. Not yet claimed:
+a proven completable/failable route with debrief, mechanical enforcement
+of the upstairs-key gate, or foam/jammer/clock mechanics (see Sequencing).
 
 ## Why this mission, why now
 

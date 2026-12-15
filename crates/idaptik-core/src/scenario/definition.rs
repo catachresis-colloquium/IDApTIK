@@ -539,8 +539,8 @@ pub enum ValidationError {
         interlock: String,
         signal: SignalId,
     },
-    /// Two storeys share a level, or a storey's span is empty or overlaps
-    /// another's.
+    /// A storey's span is empty or overlaps another's. Two storeys may share
+    /// a level: two buildings side by side each have a first floor.
     StoreysOverlap {
         storey: String,
     },
@@ -1222,12 +1222,14 @@ impl ScenarioDefinition {
         if self.storeys.is_empty() && self.lifts.is_empty() {
             return;
         }
-        // Storeys: non-empty spans, distinct levels, no overlaps.
+        // Storeys: non-empty spans, no overlaps. Levels may repeat across
+        // buildings (the embassy's first floor and the warehouse platforms
+        // are both level 1); a lift's travel time reads only its own stops.
         let overlap = self.storeys.iter().enumerate().find_map(|(i, a)| {
             // Not `>`: a NaN span is bad too.
             let bad = a.span.1.partial_cmp(&a.span.0) != Some(std::cmp::Ordering::Greater)
                 || self.storeys.iter().enumerate().any(|(j, b)| {
-                    i != j && (a.level == b.level || (a.span.0 < b.span.1 && b.span.0 < a.span.1))
+                    i != j && a.span.0 < b.span.1 && b.span.0 < a.span.1
                 });
             bad.then(|| a.id.clone())
         });
@@ -1240,7 +1242,7 @@ impl ScenarioDefinition {
             checks,
             "storeys",
             "storeys.disjoint",
-            "Storeys have their own levels and stretches of the world",
+            "Storeys have their own stretches of the world (levels may repeat across buildings)",
             overlap.is_none(),
             format!("overlap={overlap:?}"),
             overlap.map(|storey| ValidationError::StoreysOverlap { storey }),
