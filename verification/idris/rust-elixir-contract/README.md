@@ -1,4 +1,4 @@
-# Rust/Elixir protocol contract (IDApTIK #286, rung 1)
+# Rust/Elixir protocol contract (IDApTIK #286, rungs 1–2)
 
 Status: design-stage. This fixes the shared protocol contract in Idris 2
 before either side is claimed to conform. It does not prove conformance.
@@ -22,6 +22,29 @@ version, watermark monotonicity, strict seq increase.
 
 Honest caveats: NOT typechecked — authoring environment has no Idris 2 and
 no CI workflow typechecks this model yet (workflow files need the
-maintainer, #312/#315). Known gaps for later rungs: Burble/Elixir-side
-shapes, resync/digest payloads, conformance mechanism (shared fixtures or
-contract tests evidenced on both sides). #286 stays open.
+maintainer, #312/#315). #286 stays open.
+
+## Rung 2 (15/12/2026, main `128a1df`)
+
+Grounded in `envelope.rs` (`Digest`) and `lockstep.rs` (`Resync`,
+`PendingCommand`) on main:
+
+- `net:digest { role, fnv1a64 }`: 16-hex-digit FNV-1a of the serialised
+  event log, a drift tripwire not an integrity proof. Model: agreement is
+  digest equality; mismatch is observable divergence. The orchestrator's
+  artifact byte-diff stays authoritative.
+- `net:resync` header: surviving seat's role, executed `step` (distinct
+  from snapshot tick), `max_steps`, both sample heads (`survivor_next`,
+  `your_next`) and both pending lists. Snapshot/event-log/held tokens are
+  opaque payload in the model. Invariants: `step <= max_steps`; every
+  pending command has `step <= at`; a rejoiner expects resync from the
+  other seat, never itself.
+- Conformance mechanism chosen: shared golden fixtures — one canonical
+  JSON payload per control tag, checked by both sides. Rust already has
+  `crates/idaptik-net/tests/protocol_golden.rs`; the Burble/Elixir side
+  does not consume these fixtures yet, so conformance is evidenced on
+  neither side by this rung. Model-side example values seed the fixtures.
+
+Remaining gaps: Burble/Elixir-side shapes and fixture consumption,
+snapshot/event-log payload structure, typecheck lane (maintainer
+workflow patch, #312/#315). NOT typechecked, same caveat as rung 1.
