@@ -15,14 +15,24 @@ subsystem at a time. They run in the existing `test-ghost` CI job via
 |Network |Pivot to bridge, lights uplink
 |Sim |Movement, jump, interact through the command path
 |AI |ForceCrisis: Billy FSM under pressure
-|Persistence |Snapshot/restore round-trip mid-route; tamper negative control
+|Persistence |The live run is replaced by its own snapshot, restored, at the end of the step; tamper negative control
 |UI |Pause/resume; `lift_hint()` surface call
 |===
 
-Invariants after every tick: meters in bounds, positions/clock finite,
-phase monotonic (Quiet -> Crisis -> Result), ended is terminal.
-Intersection coverage: all 15 aspect pairs co-occur across the fixed
-seed set, asserted. Negative controls: faulted route diverges from its
+Invariants after every tick: each aspect owns one, and a failure names
+its owner. Ownership is stated in Idris 2
+(`verification/idris/zigzag-aspects/`) and mirrored by the harness:
+meters in bounds (Security, Network), positions/clock finite (Sim),
+support, isolation and phase monotonic Quiet -> Crisis -> Result (AI),
+snapshot round-trip of the live state (Persistence), ended is terminal
+(UI).
+Pair coverage: all 15 unordered aspect pairs co-occur, among the steps
+that actually ran, across the fixed seed set; asserted. A planned step
+the run never reached does not count (`coverage_counts_only_steps_that_ran`
+is the negative control: in 12 of the 64 seeds the plan names an aspect
+the run ended before reaching). This number says each route exercised
+both aspects. It does not say the two aspects interacted: see
+"Limits of the pair count" below. Negative controls: faulted route diverges from its
 unfaulted twin; tampered snapshot is refused or visibly non-finite.
 
 == Receipt format (Mathesis-aligned)
@@ -35,15 +45,123 @@ A zigzag receipt records enough to replay and to falsify:
   "schema": "idaptik/zigzag-receipt/v1",
   "seed": 42,
   "route": ["Sim", "Network", "..."],
+  "steps_executed": 20,
   "intersections_covered": 15,
   "event_log_fnv1a64": "0123456789abcdef",
   "verdict": "pass"
 }
 ----
 
-Fields: `seed` alone regenerates `route`; `event_log_fnv1a64` is the
+Fields: `seed` alone regenerates `route`, the planned steps;
+`steps_executed` is how many of them ran before the run ended;
+`intersections_covered` counts pairs among those; `event_log_fnv1a64` is the
 FNV-1a digest of the route's event-log JSON; `verdict` is `pass` only
 when invariants, replay identity and coverage all held. This is a
 tested-only receipt, not a proof: it covers the seeds run, at the
 route length run, and claims nothing beyond them (OND: the digest is
 over the public event log, never over secret state).
+
+== Limits of the pair count
+
+The pair count is label co-occurrence. One route that runs all six aspect
+steps scores 15 of 15 on its own; 49 of the 64 seeds do. It guards the
+generator and the route length. It is not evidence that any two aspects
+affect each other.
+
+A measurement taken on 15/12/2026 (zigzag-testing,
+`docs/experiments/E2-mined-footprints.adoc`) compared each tick against an
+idle twin forked from the same snapshot. A Persistence step issues no
+command, so it changed no state field its twin did not: the five pairs
+that include Persistence share no state by that measure. The snapshot
+round-trip in the harness runs on a throwaway copy.
+
+== Proposed, not implemented
+
+. *Stronger aspect-owned invariants.* The owned invariants are the former
+  global range checks shared out, plus a snapshot round-trip. They are
+  still weak: give each aspect an invariant that says something about
+  its own behaviour.
+. *Declared footprints.* For each aspect, the state fields its invariant
+  reads; for each command, the fields it may change. The mined sets in the
+  measurement above are a starting point, not a declaration.
+. *A frame audit.* After each step, check that no field outside the
+  command's declared set differs from the idle twin. A difference means the
+  declaration is wrong, or two aspects interact where none was declared.
+. *Steps that can overlap in time.* The Persistence step now acts on the
+  live run, but a route is a sequence of whole steps: the UI step pauses
+  and resumes inside itself, so a snapshot is never taken while the run is
+  paused. An interaction that needs two actions at once stays out of reach.
+
+== Tick-sized actions and trace classes
+
+A second exploration in the same file moves one tick at a time. Seven
+actions (pause, resume, snapshot-and-restore, camera uplink, pivot, move,
+force crisis) are combined into every sequence of four: 2401 sequences,
+exhaustive, not sampled. The aspect-owned invariants are checked after
+every action, with one more owned by UI: while the harness has paused the
+run, the clock must not move.
+
+Each action declares a footprint, the state fields it may read or write.
+Two actions with disjoint footprints are independent, and one sequence per
+class of sequences equal up to swapping independent neighbours would be
+explored. With read-and-write footprints no pair is independent here:
+every ticking action touches the clock and a snapshot reads the whole
+state. So all 2401 are run, and
+`declared_footprints_leave_no_pair_independent` records that.
+
+A finer declaration is not safe to adopt on the evidence of a healthy
+run. A snapshot changes nothing on healthy code and commutes with every
+other action there, yet a snapshot that drops the paused flag does not
+commute with pause. The measurement is in zigzag-testing,
+`docs/experiments/E3-trace-classes.adoc`.
+
+== Meter transitions
+
+`alert` and `bandwidth` are clamped to 0..100 on every tick, so a range
+check on either cannot fail on a state the simulation produced. The
+harness also checks how one tick moves each meter. A tick is classified
+from what the harness can see:
+
+[cols="1,3",options="header"]
+|===
+| Class | When
+| Frozen | The clock did not move.
+| Quiet | The clock moved, the tick emitted no event, no camera feed is open and no alarm is sounding.
+| Uplink | The clock moved; exactly one uplink action was accepted, nothing else spent bandwidth, and no feed is open.
+| Unclassified | Anything else. Only the maximum-alert rule applies.
+|===
+
+[cols="1,1,4",options="header"]
+|===
+| Owner | Class | Must hold
+| Network | Frozen | Bandwidth is unchanged.
+| Network | Quiet | Bandwidth does not fall, and rises by no more than one tick of regeneration at full support.
+| Network | Uplink | Bandwidth covered the action's cost before the tick. It falls by no more than the cost, and by no less than the cost minus one tick of regeneration.
+| Security | Frozen | Alert is unchanged.
+| Security | Quiet | Alert does not rise, and falls by no more than one tick of quiet-phase decay.
+| Security | every tick | The recorded maximum alert does not fall, and trails the alert as it stood before the tick by no more than one tick of decay.
+|===
+
+The rules are stated in `verification/idris/zigzag-aspects`
+(`classify`, `holdsT`) with fixtures, and mirrored in the harness;
+`meter_transitions_match_the_idris_fixtures` carries the same rows.
+`a_broken_meter_transition_names_its_owner` shows the check can fail on a
+real run.
+
+Two things to know when reading a result:
+
+* The Quiet class rests on a reading of the source: every cause of alert
+  rising or bandwidth falling either emits an event that tick, or is an
+  open feed, or is a sounding alarm. A cause that does none of these
+  would show as a failure on healthy code.
+* The recorded maximum alert can be below the alert at the end of a tick.
+  The maximum is taken early in the tick; when the crisis timer fires
+  later in the same tick and lifts the alert to 8, the maximum still reads
+  its old value until the next tick, and then records the alert after one
+  tick of decay. The peak it reports is therefore low by up to that much.
+  The harness allows exactly this lag. Whether the lag is intended is a
+  question for the scoring code, which reads the maximum.
+
+Unclassified ticks are not checked for movement. The measurement,
+including the share of ticks in each class, is in zigzag-testing,
+`docs/experiments/E3-meter-transitions.adoc`.
