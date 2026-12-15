@@ -12,8 +12,10 @@ Joshua is fed up with the Billy test scenario and wants a level: buildings, a
 character running through them, a mission that can be completed. Jonathan's
 decision (15/12/2026): park procedural generation and new theory rungs
 (#286/#287) until Joshua has played a hand-authored two-building mission.
-Local split-screen first; no secure remote play dependency (#211 Phase B
-stays gated). Existing machinery is reused: Rust/Creusot core
+**Single-player first**: the player takes either seat (flippable —
+infiltrator or hacker) and an AI complement plays the other. Elixir
+two-player is deferred until Joshua actually enjoys the single-player
+mission; no secure remote play dependency (#211 Phase B stays gated). Existing machinery is reused: Rust/Creusot core
 (`crates/idaptik-core`), Bevy 0.20 frontend (`crates/idaptik-bevy`), Billy's
 belief/perception model, hacker camera/door/light/power actions, lifts,
 objectives/debrief. ("Perlite" has no match in this repo; the verified stack
@@ -59,6 +61,13 @@ take the same papers; they may move on the embassy during the mission.
   suspicion rises. Ideal run: hacker never leaves the van; infiltrator
   escapes to the van.
 - Either seat may be AI-autopiloted; one is the player character at start.
+- **AI complement character**: generally competent, but human-paced —
+  delayed reactions, occasional distraction, occasional recoverable
+  mistakes. Never instant-expert (that would play the mission for Joshua)
+  and never frustratingly incompetent (that would make the complement the
+  obstacle). Its errors must be recoverable by the player and legible in
+  the debrief; difficulty tunes delay/distraction/error rates, not
+  omniscience.
 - If the hacker is caught before doing what the mission needs from them, the
   mission can become impossible — a sealed failure, stated as such, not a
   soft-lock the player grinds against.
@@ -111,19 +120,22 @@ and ADR-0016 (electrical infrastructure) in the meantime. Not invented here.
    blocker, #309/#312/#315.
 1. **This definition** (doc + machine-readable fixture) — no gameplay claim.
 2. Hand-authored two-building package on existing verbs (spans per floor,
-   street between, lift per building, single guard), local split-screen,
-   completable/failable with debrief. Embassy basement vault + upstairs key.
+   street between, lift per building, single guard), **single-player with
+   flippable AI complement**, completable/failable with debrief. Embassy
+   basement vault + upstairs key.
 3. Second guard + radio/contact knowledge sharing (delayed, last-known
    position, witnessed tactics/items), deterministic replay/snapshot.
 4. Foam (one use) + jammer (60 s/cooldown/recoverable) items; hacker
    van exit/rescue; suspicion/blame attribution.
 5. Embassy 15-minute hard clock + progressive lockdown; warehouse traps/
    platforms; public NPCs; distinct ambience/dynamic sound per building.
-6. Networked package agreement (hash in hello) for loopback two-seat.
+6. Elixir two-player / networked package agreement (hash in hello) —
+   only after Joshua enjoys the single-player mission.
 7. Procedural variants via UMS only after the hand-authored mission is fun.
 8. Joshua playtest receipt: completion/failure, stuck points, whether
    hacker actions mattered, guard communication legibility, tuning changes.
 
-Acceptance for the mission as a whole: Joshua plays infiltrator (Jonathan
-hacker) locally, completes or fails a real mission in 5–10 minutes, reaches
-a debrief, and says whether it feels like a level.
+Acceptance for the mission as a whole: Joshua plays single-player (either
+seat, AI complement in the other), completes or fails a real mission in
+5–10 minutes, reaches a debrief, and says whether it feels like a level
+and whether the complement helped without playing it for him.
