@@ -158,3 +158,220 @@ roundTripIsPersistence = Refl
 export
 endedIsUi : brokenBy ZigzagAspects.endedEarly = [Ui]
 endedIsUi = Refl
+
+-- Meter transitions --------------------------------------------------------
+-- `alert` and `bandwidth` are clamped to 0..100 by the simulation on every
+-- tick, so the range checks above cannot fail on a state the simulation
+-- produced. What can fail is how far, and which way, one tick moves a
+-- meter. These invariants read a pair of states and the tick between them.
+
+||| What kind of tick separated two observations.
+public export
+data Tick = TFrozen | TQuiet | TUplink | TOther
+
+||| The facts a tick is classified from.
+public export
+record TickFacts where
+  constructor MkTickFacts
+  clockMoved    : Bool
+  ||| Events the tick emitted.
+  events        : Nat
+  ||| Accepted uplink actions among them.
+  uplinks       : Nat
+  ||| Other bandwidth-spending events among them.
+  otherSpend    : Nat
+  feedOpen      : Bool
+  alarmSounding : Bool
+
+||| Frozen: the clock did not move. Quiet: it moved and nothing happened
+||| that could push a meter against its resting direction. Uplink: exactly
+||| one accepted uplink action and no other spend. Anything else is left
+||| unclassified, and no movement invariant applies to it.
+public export
+classify : TickFacts -> Tick
+classify f =
+  if not f.clockMoved then TFrozen
+  else if f.events == 0 && not f.feedOpen && not f.alarmSounding then TQuiet
+  else if f.uplinks == 1 && f.events >= 1 && f.otherSpend == 0
+          && not f.feedOpen then TUplink
+  else TOther
+
+||| The meters before and after one tick.
+public export
+record Trans where
+  constructor MkTrans
+  tick        : Tick
+  bwBefore    : Double
+  bwAfter     : Double
+  alertBefore : Double
+  alertAfter  : Double
+  maxBefore   : Double
+  maxAfter    : Double
+  ||| Cost of the accepted uplink action; read only on an uplink tick.
+  cost        : Double
+  ||| Most bandwidth one tick can restore.
+  regenCap    : Double
+  ||| Most alert one tick can shed.
+  decayCap    : Double
+
+||| Allowance for floating-point rounding.
+public export
+eps : Double
+eps = 1.0e-9
+
+public export
+bandwidthMoves : Trans -> Bool
+bandwidthMoves t = case t.tick of
+  TFrozen => abs (t.bwAfter - t.bwBefore) <= eps
+  TQuiet  => t.bwAfter >= t.bwBefore - eps
+             && t.bwAfter - t.bwBefore <= t.regenCap + eps
+  TUplink => t.bwBefore >= t.cost - eps
+             && t.bwBefore - t.bwAfter <= t.cost + eps
+             && t.bwBefore - t.bwAfter >= t.cost - t.regenCap - eps
+  TOther  => True
+
+||| The recorded maximum is taken early in a tick, so a rise later in the
+||| same tick (the crisis timer firing, for one) reaches it a tick late.
+||| It may therefore trail the alert, by no more than one tick of decay.
+public export
+alertMoves : Trans -> Bool
+alertMoves t =
+  t.maxAfter >= t.maxBefore
+  && t.maxAfter >= t.alertBefore - t.decayCap - eps
+  && (case t.tick of
+        TFrozen => abs (t.alertAfter - t.alertBefore) <= eps
+        TQuiet  => t.alertAfter <= t.alertBefore + eps
+                   && t.alertBefore - t.alertAfter <= t.decayCap + eps
+        _       => True)
+
+||| The transition invariant each aspect owns. Network owns how bandwidth
+||| moves and Security how alert moves; the others own none yet.
+public export
+holdsT : Aspect -> Trans -> Bool
+holdsT Network  t = bandwidthMoves t
+holdsT Security t = alertMoves t
+holdsT _        _ = True
+
+public export
+brokenByT : Trans -> List Aspect
+brokenByT t = filter (\a => not (holdsT a t)) aspects
+
+-- Transition fixtures. Values are exact in binary floating point.
+-- The Rust harness carries the same rows (`meter_transitions_match_the_idris_fixtures`).
+
+public export
+quietT : Trans
+quietT = MkTrans TQuiet 50.0 50.125 10.0 9.9921875 12.0 12.0 0.0 0.125 0.0078125
+
+public export
+frozenT : Trans
+frozenT = { tick := TFrozen, bwAfter := 50.0, alertAfter := 10.0 } quietT
+
+public export
+uplinkT : Trans
+uplinkT = { tick := TUplink, bwAfter := 42.0, alertAfter := 12.5,
+            maxAfter := 12.5, cost := 8.0 } quietT
+
+export
+quietHolds : brokenByT ZigzagAspects.quietT = []
+quietHolds = Refl
+
+export
+frozenHolds : brokenByT ZigzagAspects.frozenT = []
+frozenHolds = Refl
+
+export
+uplinkHolds : brokenByT ZigzagAspects.uplinkT = []
+uplinkHolds = Refl
+
+export
+drainIsNetwork : brokenByT ({ bwAfter := 49.5 } ZigzagAspects.quietT) = [Network]
+drainIsNetwork = Refl
+
+export
+surgeIsNetwork : brokenByT ({ bwAfter := 51.0 } ZigzagAspects.quietT) = [Network]
+surgeIsNetwork = Refl
+
+export
+riseIsSecurity : brokenByT ({ alertAfter := 10.5 } ZigzagAspects.quietT) = [Security]
+riseIsSecurity = Refl
+
+export
+plungeIsSecurity : brokenByT ({ alertAfter := 9.0 } ZigzagAspects.quietT) = [Security]
+plungeIsSecurity = Refl
+
+export
+frozenBandwidthIsNetwork : brokenByT ({ bwAfter := 50.125 } ZigzagAspects.frozenT) = [Network]
+frozenBandwidthIsNetwork = Refl
+
+export
+frozenAlertIsSecurity : brokenByT ({ alertAfter := 9.9921875 } ZigzagAspects.frozenT) = [Security]
+frozenAlertIsSecurity = Refl
+
+export
+unaffordableIsNetwork : brokenByT ({ bwBefore := 4.0, bwAfter := 0.0 } ZigzagAspects.uplinkT) = [Network]
+unaffordableIsNetwork = Refl
+
+export
+doubleChargeIsNetwork : brokenByT ({ bwAfter := 34.0 } ZigzagAspects.uplinkT) = [Network]
+doubleChargeIsNetwork = Refl
+
+export
+freeActionIsNetwork : brokenByT ({ bwAfter := 50.0 } ZigzagAspects.uplinkT) = [Network]
+freeActionIsNetwork = Refl
+
+export
+maxFellIsSecurity : brokenByT ({ maxAfter := 11.0 } ZigzagAspects.quietT) = [Security]
+maxFellIsSecurity = Refl
+
+export
+lateRiseHolds : brokenByT ({ maxAfter := 12.0 } ZigzagAspects.uplinkT) = []
+lateRiseHolds = Refl
+
+export
+maxLagsTooFarIsSecurity : brokenByT ({ alertBefore := 13.0, alertAfter := 13.5 } ZigzagAspects.uplinkT) = [Security]
+maxLagsTooFarIsSecurity = Refl
+
+||| An unclassified tick may move the meters freely, the maximum aside.
+export
+otherIsUnchecked : brokenByT ({ tick := TOther, bwAfter := 0.0, alertAfter := 90.0,
+                                maxAfter := 90.0 } ZigzagAspects.quietT) = []
+otherIsUnchecked = Refl
+
+-- Classification fixtures.
+
+public export
+Eq Tick where
+  TFrozen == TFrozen = True
+  TQuiet  == TQuiet  = True
+  TUplink == TUplink = True
+  TOther  == TOther  = True
+  _       == _       = False
+
+export
+pausedIsFrozen : classify (MkTickFacts False 1 0 0 False False) = TFrozen
+pausedIsFrozen = Refl
+
+export
+silentIsQuiet : classify (MkTickFacts True 0 0 0 False False) = TQuiet
+silentIsQuiet = Refl
+
+export
+alarmIsNotQuiet : classify (MkTickFacts True 0 0 0 False True) = TOther
+alarmIsNotQuiet = Refl
+
+export
+feedIsNotQuiet : classify (MkTickFacts True 0 0 0 True False) = TOther
+feedIsNotQuiet = Refl
+
+export
+oneUplinkIsUplink : classify (MkTickFacts True 3 1 0 False False) = TUplink
+oneUplinkIsUplink = Refl
+
+export
+uplinkWithOtherSpendIsOther : classify (MkTickFacts True 3 1 1 False False) = TOther
+uplinkWithOtherSpendIsOther = Refl
+
+export
+chatterIsOther : classify (MkTickFacts True 2 0 0 False False) = TOther
+chatterIsOther = Refl

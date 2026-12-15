@@ -43,3 +43,26 @@ file from both sides is a later rung.
 Checked locally with Idris 2 0.8.0: the package builds with `--total`, the
 escape scan reports no escapes, and a deliberately wrong owner in one
 fixture is rejected by the type checker.
+
+## Meter transitions
+
+`alert` and `bandwidth` are clamped by the simulation every tick, so the
+two range rows above cannot fail on a state the simulation produced. The
+model also states how one tick may move each meter:
+
+- `Tick`, `TickFacts`, `classify`: a tick is frozen, quiet, an uplink, or
+  unclassified, from facts the harness can observe.
+- `Trans`: the meters before and after the tick.
+- `holdsT : Aspect -> Trans -> Bool`, `brokenByT`: Network owns how
+  bandwidth moves, Security how alert and its recorded maximum move.
+
+It carries 16 transition fixtures and 7 classification fixtures, each a
+`Refl`. The Rust test `meter_transitions_match_the_idris_fixtures` carries
+the same rows, kept in step by hand as above.
+
+One rule was changed after it failed on healthy code: the recorded
+maximum alert may trail the alert by one tick of decay, because the
+simulation takes the maximum before a late rise in the same tick.
+
+Checked locally with Idris 2 0.8.0: builds with `--total`, the escape scan
+reports no escapes, and a wrong owner in a transition fixture is rejected.
