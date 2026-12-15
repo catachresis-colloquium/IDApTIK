@@ -1,0 +1,11 @@
+package zigzag-aspects
+version = 0.1.0
+authors = "IDApTIK contributors"
+brief = "Idris2 model of aspect-owned invariants for the zigzag harness"
+
+sourcedir = "."
+depends = base
+
+modules = ZigzagAspects
+
+opts = "--total"

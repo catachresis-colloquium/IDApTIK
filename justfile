@@ -165,10 +165,15 @@ toolchain-parity-test:
     bash scripts/toolchain-parity.sh --self-test
 
 # Run every offline shell fixture suite (Rust and Elixir gates remain separate).
-fixture-tests: runtime-doctor-test launcher-fixture-test vendor-winit-test evil-weevil-artifact-test abi-authority-pin-test ci-security-config-test pages-wellknown-test lock-sync-check toolchain-parity-test coordination-k9-test machine-readable-migration-test must-check-test pons-scan-test pons-summary-test secret-gate-test
+fixture-tests: runtime-doctor-test launcher-fixture-test vendor-winit-test evil-weevil-artifact-test abi-authority-pin-test ci-security-config-test pages-wellknown-test lock-sync-check toolchain-parity-test coordination-k9-test machine-readable-migration-test must-check-test coverage-floor-test pons-scan-test pons-summary-test secret-gate-test
 
 must-check-test:
     bash tests/must_check_test.sh
+
+# Negative controls for the coverage floor gate (#312): the check must go
+# red below the floor and on missing/unparsable inputs, green at/above it.
+coverage-floor-test:
+    bash tests/coverage_floor_check_test.sh
 
 # Control for the CI secret gate (scripts/secret_scan.sh): plant a secret,
 # delete it, warm the cache, change the rules -- and require the verdict to
