@@ -69,6 +69,8 @@ pub enum Event {
     CameraPinged { laundry_view: bool },
     /// A door hold was routed.
     DoorRouted { door: DoorId, delay: f64 },
+    /// The upstairs key information was read; this gate's door may now be held.
+    GateUnlocked { gate: String },
     /// The robot vacuum route was accepted.
     VacuumRouted,
     /// The lights were flickered.
@@ -320,6 +322,11 @@ pub fn log_view(e: &Event, tick: u64, t: f64) -> Option<LogLine> {
         ),
         Event::DoorRouted { door, delay } => line(
             format!("Routing a hold to {door} in {}s.", dec1(*delay)),
+            Hacker,
+            Log,
+        ),
+        Event::GateUnlocked { gate } => line(
+            format!("Key information read — gate {gate} released."),
             Hacker,
             Log,
         ),

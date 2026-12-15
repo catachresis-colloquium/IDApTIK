@@ -1,0 +1,835 @@
+{
+  "actors": [
+    {
+      "id": "billy",
+      "role": "security",
+      "runtime_binding": "billy"
+    },
+    {
+      "id": "embassy-public",
+      "role": "non_security",
+      "runtime_binding": null
+    }
+  ],
+  "commands": [
+    {
+      "command": {
+        "cmd": "Pivot",
+        "target": "Bridge"
+      },
+      "tick": 0
+    },
+    {
+      "command": {
+        "cmd": "Uplink",
+        "kind": "Camera"
+      },
+      "tick": 2
+    }
+  ],
+  "compatibility": {
+    "game": "idaptik",
+    "game_version": "0.1.0",
+    "profile": "idaptik",
+    "profile_version": "1.0.0"
+  },
+  "contract": {
+    "id": "dev.metadatastician.idaptik.package",
+    "version": "1.1.0"
+  },
+  "format": "idaptik-package/v1",
+  "guarantees": {
+    "deterministic": true,
+    "required_events": [
+      "PivotOpened",
+      "UplinkAction",
+      "CameraPinged"
+    ],
+    "snapshot_format": "idaptik-ghost-lobby-runtime-v3"
+  },
+  "run_ticks": 8,
+  "scenario": {
+    "actions": {
+      "Camera": {
+        "alert_gain": 2.4,
+        "cooldown": 4.2,
+        "cost": 18.0
+      },
+      "Door": {
+        "alert_gain": 3.2,
+        "cooldown": 1.0,
+        "cost": 17.0
+      },
+      "Lights": {
+        "alert_gain": 8.5,
+        "cooldown": 5.0,
+        "cost": 15.0
+      },
+      "Vacuum": {
+        "alert_gain": 4.2,
+        "cooldown": 8.0,
+        "cost": 25.0
+      }
+    },
+    "billy": {
+      "h": 64.0,
+      "spawn_x": 1570.0,
+      "spawn_y": 521.0,
+      "w": 36.0
+    },
+    "cameras": [
+      {
+        "id": "cam-vault",
+        "phase": 0.2,
+        "range": [
+          340.0,
+          600.0
+        ],
+        "room": "vault",
+        "stale": false,
+        "x": 470.0
+      },
+      {
+        "id": "cam-entrance",
+        "phase": 1.1,
+        "range": [
+          1040.0,
+          1400.0
+        ],
+        "room": "embassy-entrance",
+        "stale": false,
+        "x": 1220.0
+      },
+      {
+        "id": "cam-security",
+        "phase": 2.6,
+        "range": [
+          1440.0,
+          1700.0
+        ],
+        "room": "embassy-security",
+        "stale": false,
+        "x": 1570.0
+      },
+      {
+        "id": "cam-warehouse",
+        "phase": 3.9,
+        "range": [
+          2140.0,
+          2600.0
+        ],
+        "room": "warehouse-floor",
+        "stale": false,
+        "x": 2370.0
+      },
+      {
+        "id": "cam-office",
+        "phase": 5.5,
+        "range": [
+          3740.0,
+          4000.0
+        ],
+        "room": "security-office",
+        "stale": false,
+        "x": 3870.0
+      }
+    ],
+    "difficulty": {
+      "Operator": {
+        "alert_gain": 1.2,
+        "arrival": [
+          15.0,
+          21.0
+        ],
+        "badge_delay": 1.02,
+        "bandwidth_regen": 4.5,
+        "billy_sight": 280.0,
+        "billy_speed": 106.0,
+        "camera_lock": 0.58,
+        "label": "OPERATOR",
+        "player_speed": 162.0,
+        "rescue": false,
+        "score_mult": 1.25,
+        "sprint": 235.0,
+        "support_limit": 3.8,
+        "trace_threshold": 400,
+        "usb_timer": 8.5
+      },
+      "Standard": {
+        "alert_gain": 1.0,
+        "arrival": [
+          19.0,
+          26.0
+        ],
+        "badge_delay": 1.32,
+        "bandwidth_regen": 6.1,
+        "billy_sight": 245.0,
+        "billy_speed": 91.0,
+        "camera_lock": 0.78,
+        "label": "STANDARD",
+        "player_speed": 166.0,
+        "rescue": true,
+        "score_mult": 1.0,
+        "sprint": 242.0,
+        "support_limit": 5.2,
+        "trace_threshold": 600,
+        "usb_timer": 11.0
+      },
+      "Story": {
+        "alert_gain": 0.78,
+        "arrival": [
+          24.0,
+          31.0
+        ],
+        "badge_delay": 1.65,
+        "bandwidth_regen": 8.0,
+        "billy_sight": 210.0,
+        "billy_speed": 77.0,
+        "camera_lock": 1.05,
+        "label": "STORY",
+        "player_speed": 172.0,
+        "rescue": true,
+        "score_mult": 0.85,
+        "sprint": 250.0,
+        "support_limit": 7.2,
+        "trace_threshold": 900,
+        "usb_timer": 14.0
+      }
+    },
+    "doors": [
+      {
+        "id": "D1",
+        "label": "PLANT/VAULT",
+        "x": 320.0
+      },
+      {
+        "id": "D2",
+        "label": "ENTRANCE/SECURITY",
+        "x": 1420.0
+      },
+      {
+        "id": "D3",
+        "label": "EMBASSY/STREET",
+        "x": 1720.0
+      },
+      {
+        "id": "D4",
+        "label": "STREET/WAREHOUSE",
+        "x": 2120.0
+      },
+      {
+        "id": "D5",
+        "label": "WAREHOUSE/DEN",
+        "x": 2620.0
+      },
+      {
+        "id": "D6",
+        "label": "OFFICES/SECURITY OFFICE",
+        "x": 3720.0
+      },
+      {
+        "id": "D7",
+        "label": "READING/MAINTENANCE",
+        "x": 4720.0
+      },
+      {
+        "id": "D8",
+        "label": "PLATFORMS/GANTRY",
+        "x": 5720.0
+      }
+    ],
+    "floor_id": 0,
+    "format": "idaptik-ghost-lobby-v2",
+    "hide_spots": [
+      {
+        "id": "plant-crates",
+        "label": "Plant crates",
+        "radius": 58.0,
+        "room": "basement-plant",
+        "x": 170.0
+      },
+      {
+        "id": "public-planter",
+        "label": "Entrance planter",
+        "radius": 58.0,
+        "room": "embassy-entrance",
+        "x": 1150.0
+      },
+      {
+        "id": "van-shadow",
+        "label": "Van shadow",
+        "radius": 58.0,
+        "room": "street",
+        "x": 1920.0
+      },
+      {
+        "id": "warehouse-crates",
+        "label": "Warehouse crates",
+        "radius": 58.0,
+        "room": "warehouse-floor",
+        "x": 2300.0
+      },
+      {
+        "id": "archive-shelves",
+        "label": "Archive shelves",
+        "radius": 58.0,
+        "room": "archive-reading",
+        "x": 4570.0
+      },
+      {
+        "id": "platform-shadow",
+        "label": "Platform shadow",
+        "radius": 58.0,
+        "room": "platforms",
+        "x": 5570.0
+      }
+    ],
+    "lifts": [
+      {
+        "id": "embassy-lift",
+        "label": "Embassy lift",
+        "start": 1,
+        "stops": [
+          {
+            "storey": "embassy-basement",
+            "x": 170.0
+          },
+          {
+            "storey": "ground",
+            "x": 1570.0
+          },
+          {
+            "storey": "embassy-upper-1",
+            "x": 3570.0
+          },
+          {
+            "storey": "embassy-upper-2",
+            "x": 4570.0
+          }
+        ],
+        "travel_time": 3.9
+      },
+      {
+        "id": "warehouse-hoist",
+        "label": "Warehouse goods hoist",
+        "start": 0,
+        "stops": [
+          {
+            "storey": "ground",
+            "x": 2370.0
+          },
+          {
+            "storey": "warehouse-platforms",
+            "x": 5570.0
+          }
+        ],
+        "travel_time": 3.9
+      }
+    ],
+    "name": "The Embassy Papers \u2014 embassy + warehouse (Slice 2 package)",
+    "objectives": [
+      {
+        "id": "papers",
+        "kind": "Note",
+        "label": "Retrieve the archive papers from the basement vault (upstairs key information first)",
+        "room": "vault"
+      },
+      {
+        "id": "bonus",
+        "kind": "Misdirect",
+        "label": "Optional: take the warehouse bonus information, risking the papers if caught",
+        "room": "warehouse-den"
+      },
+      {
+        "id": "exit",
+        "kind": "Exit",
+        "label": "Escape to the street and the hacker van",
+        "room": "street"
+      }
+    ],
+    "player": {
+      "h": 54.0,
+      "spawn_x": 1072.0,
+      "spawn_y": 531.0,
+      "w": 28.0
+    },
+    "props": {
+      "chute": {
+        "x": 5870.0,
+        "y": 495.0
+      },
+      "note": {
+        "x": 470.0,
+        "y": 539.0
+      },
+      "usb": {
+        "x": 2820.0,
+        "y": 569.0
+      },
+      "vacuum": {
+        "x": 1520.0,
+        "y": 568.0
+      }
+    },
+    "rooms": [
+      {
+        "id": "basement-plant",
+        "lit": false,
+        "name": "BASEMENT PLANT / NO OBVIOUS VAULT ENTRANCE",
+        "ping_support_bonus": 0.1,
+        "sight_multiplier": 1.0,
+        "support": 0.6,
+        "w": 300.0,
+        "x": 20.0
+      },
+      {
+        "id": "vault",
+        "lit": false,
+        "name": "TWO-PHASE VAULT \u2014 ARCHIVE PAPERS",
+        "ping_support_bonus": 0.05,
+        "sight_multiplier": 1.1,
+        "support": 0.4,
+        "w": 300.0,
+        "x": 320.0
+      },
+      {
+        "id": "embassy-entrance",
+        "lit": false,
+        "name": "EMBASSY ENTRANCE / PUBLIC",
+        "ping_support_bonus": 0.12,
+        "sight_multiplier": 1.0,
+        "support": 0.85,
+        "w": 400.0,
+        "x": 1020.0
+      },
+      {
+        "id": "embassy-security",
+        "lit": false,
+        "name": "EMBASSY SECURITY / LIFT LOBBY",
+        "ping_support_bonus": 0.1,
+        "sight_multiplier": 1.1,
+        "support": 0.65,
+        "w": 300.0,
+        "x": 1420.0
+      },
+      {
+        "id": "street",
+        "lit": false,
+        "name": "STREET / HACKER VAN",
+        "ping_support_bonus": 0.12,
+        "sight_multiplier": 1.0,
+        "support": 0.9,
+        "w": 400.0,
+        "x": 1720.0
+      },
+      {
+        "id": "warehouse-floor",
+        "lit": false,
+        "name": "WAREHOUSE FLOOR",
+        "ping_support_bonus": 0.05,
+        "sight_multiplier": 1.0,
+        "support": 0.55,
+        "w": 500.0,
+        "x": 2120.0
+      },
+      {
+        "id": "warehouse-den",
+        "lit": false,
+        "name": "WAREHOUSE DEN \u2014 BONUS INFORMATION",
+        "ping_support_bonus": 0.05,
+        "sight_multiplier": 1.1,
+        "support": 0.45,
+        "w": 400.0,
+        "x": 2620.0
+      },
+      {
+        "id": "embassy-offices",
+        "lit": false,
+        "name": "EMBASSY OFFICES",
+        "ping_support_bonus": 0.1,
+        "sight_multiplier": 1.0,
+        "support": 0.6,
+        "w": 300.0,
+        "x": 3420.0
+      },
+      {
+        "id": "security-office",
+        "lit": true,
+        "name": "SECURITY OFFICE \u2014 VAULT KEY INFORMATION",
+        "ping_support_bonus": 0.05,
+        "sight_multiplier": 1.15,
+        "support": 0.4,
+        "w": 300.0,
+        "x": 3720.0
+      },
+      {
+        "id": "archive-reading",
+        "lit": false,
+        "name": "ARCHIVE READING ROOM",
+        "ping_support_bonus": 0.1,
+        "sight_multiplier": 1.0,
+        "support": 0.7,
+        "w": 300.0,
+        "x": 4420.0
+      },
+      {
+        "id": "maintenance",
+        "lit": false,
+        "name": "MAINTENANCE \u2014 BASEMENT ROUTE NOTE",
+        "ping_support_bonus": 0.1,
+        "sight_multiplier": 1.0,
+        "support": 0.55,
+        "w": 300.0,
+        "x": 4720.0
+      },
+      {
+        "id": "platforms",
+        "lit": false,
+        "name": "WAREHOUSE PLATFORMS / RAILS",
+        "ping_support_bonus": 0.1,
+        "sight_multiplier": 1.0,
+        "support": 0.5,
+        "w": 300.0,
+        "x": 5420.0
+      },
+      {
+        "id": "gantry",
+        "lit": false,
+        "name": "WAREHOUSE GANTRY",
+        "ping_support_bonus": 0.1,
+        "sight_multiplier": 1.0,
+        "support": 0.45,
+        "w": 300.0,
+        "x": 5720.0
+      }
+    ],
+    "scenario_id": "embassy-warehouse-001",
+    "scoring": {
+      "alert_k": 2.7,
+      "base": 700.0,
+      "boss": -140.0,
+      "cam_each": -65.0,
+      "chute": 110.0,
+      "fail_act": 28.0,
+      "fail_alert_k": 2.0,
+      "fail_base": 120.0,
+      "fail_note": 420.0,
+      "fail_usb": 180.0,
+      "grades": {
+        "a": 1450.0,
+        "b": 1050.0,
+        "c": 700.0,
+        "fail_c": 500.0,
+        "s": 1850.0
+      },
+      "iso_ok": 100.0,
+      "iso_snap": -90.0,
+      "iso_snap_frac": 0.55,
+      "misdir": 330.0,
+      "misdir_leak": -180.0,
+      "noboss": 150.0,
+      "nocam": 120.0,
+      "note": 650.0,
+      "note_lost": -260.0,
+      "note_none": -80.0,
+      "rescue": -80.0,
+      "time_base": 220.0,
+      "time_k": 1.7,
+      "usbtrace": -170.0
+    },
+    "spawn": {
+      "door_delay": [
+        0.22,
+        0.5
+      ],
+      "note_x": [
+        470.0,
+        60.0
+      ],
+      "operator_door_penalty": 0.45,
+      "snack_x": [
+        1220.0,
+        68.0
+      ],
+      "stale_pulse": [
+        2.5,
+        3.5
+      ],
+      "usb_x": [
+        2820.0,
+        112.0
+      ]
+    },
+    "storeys": [
+      {
+        "id": "embassy-basement",
+        "level": -1,
+        "name": "Embassy basement",
+        "span": [
+          20.0,
+          620.0
+        ]
+      },
+      {
+        "id": "ground",
+        "level": 0,
+        "name": "Ground \u2014 embassy, street, warehouse",
+        "span": [
+          1020.0,
+          3020.0
+        ]
+      },
+      {
+        "id": "embassy-upper-1",
+        "level": 1,
+        "name": "Embassy first floor",
+        "span": [
+          3420.0,
+          4020.0
+        ]
+      },
+      {
+        "id": "embassy-upper-2",
+        "level": 2,
+        "name": "Embassy second floor",
+        "span": [
+          4420.0,
+          5020.0
+        ]
+      },
+      {
+        "id": "warehouse-platforms",
+        "level": 1,
+        "name": "Warehouse platforms",
+        "span": [
+          5420.0,
+          6020.0
+        ]
+      }
+    ],
+    "tuning": {
+      "action": {
+        "call_alert": 12.0,
+        "lights_dur": 1.45,
+        "lights_dur_rm": 0.7,
+        "lights_stun": 1.05,
+        "route_duration": 3.2,
+        "throttle_badge": 8.0,
+        "throttle_cdbw": 1.2,
+        "throttle_fray": 4.2
+      },
+      "bandwidth": {
+        "alert_decay_crisis": 0.18,
+        "alert_decay_quiet": 0.45,
+        "lockdown": 100.0,
+        "regen_a": 0.55,
+        "regen_b": 0.75
+      },
+      "belief": {
+        "camera_player_int": 30.0,
+        "misdirect_threshold": 72.0,
+        "moving_vx": 65.0,
+        "note_carry": 13.0,
+        "note_decay": 0.25,
+        "note_near": 105.0,
+        "note_urg_move": 10.0,
+        "note_urg_sprint": 20.0,
+        "note_urg_still": 4.0,
+        "peel_interest": 36.0,
+        "pi_decay": 0.9,
+        "pi_seen": 4.0,
+        "pi_sprint": 12.0,
+        "prog_gate": 0.12,
+        "secure_note_seen": 72.0,
+        "take_usb_seen": 74.0,
+        "take_usb_unseen": 28.0,
+        "threshold": 48.0,
+        "usb_carry": 12.0,
+        "usb_decay": 0.2,
+        "usb_near": 112.0,
+        "usb_urg_move": 8.0,
+        "usb_urg_sprint": 17.0,
+        "usb_urg_still": 3.0
+      },
+      "camera": {
+        "alert": 14.0,
+        "decay_off": 2.2,
+        "decay_unseen": 1.4,
+        "lockout": 5.5,
+        "sweep_a": 25.0,
+        "sweep_w": 0.75
+      },
+      "fsm": {
+        "accel": 520.0,
+        "alert_boost_div": 260.0,
+        "assess_speed": 0.55,
+        "badge_open": 1.55,
+        "call_t": 1.9,
+        "clamp_hi": 1230.0,
+        "clamp_lo": 25.0,
+        "crisis_x": 26.0,
+        "enter_speed": 0.72,
+        "grab_dist": 31.0,
+        "guard_speed": 0.45,
+        "guard_t_note": 1.9,
+        "guard_t_usb": 1.7,
+        "invest_dist": 260.0,
+        "invest_noise": 0.45,
+        "invest_speed": 0.82,
+        "lights_boost_k": 0.035,
+        "patrol_hi": 355.0,
+        "patrol_lo": 130.0,
+        "patrol_pivot": 220.0,
+        "pursue_giveup_ago": 3.2,
+        "pursue_giveup_dist": 20.0,
+        "pursue_speed": 1.2,
+        "pursue_trigger": 115.0,
+        "secure_speed": 0.92,
+        "shock_t": 1.15,
+        "sight_alert": 1.12,
+        "sight_alert_hi": 65.0,
+        "sight_back": 0.34,
+        "sight_crouch": 0.62,
+        "sight_office": 1.15,
+        "snack_reach": 12.0,
+        "start_x": -90.0,
+        "vac_distract": 245.0
+      },
+      "geometry": {
+        "billy_h": 64.0,
+        "billy_w": 36.0,
+        "collision_radius": 30.0,
+        "floor": 585.0,
+        "player_h": 54.0,
+        "player_w": 28.0,
+        "room_offset": 14.0,
+        "world_width": 1260.0
+      },
+      "interaction": {
+        "chute_enter": 62.0,
+        "chute_hold": 1.55,
+        "chute_search_dist": 70.0,
+        "chute_search_off": 18.0,
+        "exit_prompt_x": 1215.0,
+        "exit_x": 1242.0,
+        "note_dist": 58.0,
+        "note_hold": 0.85,
+        "pickpocket_dist": 57.0,
+        "pickpocket_hold": 0.72,
+        "usb_dist": 50.0
+      },
+      "movement": {
+        "accel_brake": 1250.0,
+        "accel_drive": 980.0,
+        "clamp_hi": 1250.0,
+        "clamp_lo": 26.0,
+        "crouch_cam_vx": 80.0,
+        "crouch_speed": 0.46,
+        "gravity": 1080.0,
+        "hide_max_vx": 92.0,
+        "jump_vy": -430.0,
+        "land_vy": 190.0,
+        "moving_vx": 65.0,
+        "sprint_min_stam": 2.0,
+        "stam_drain": 24.0,
+        "stam_regen": 17.0,
+        "stam_regen_crouch": 11.0
+      },
+      "noise": {
+        "crouch": 0.08,
+        "decay": 1.1,
+        "jump": 0.7,
+        "land": 0.8,
+        "move_min_vx": 15.0,
+        "sprint_base": 0.68,
+        "sprint_k": 0.3,
+        "walk_k": 0.24
+      },
+      "rescue": {
+        "bw_cost": 20.0,
+        "bw_min": 20.0,
+        "displace": 58.0,
+        "grace": 1.8,
+        "stun": 1.6,
+        "support_min": 0.68
+      },
+      "support": {
+        "alert_pen": 0.0022,
+        "approach": 1.15,
+        "clamp_min": 0.05,
+        "flicker": 0.04,
+        "fray_frac": 0.5,
+        "hidden": 0.06,
+        "hop_pen": 0.07,
+        "iso_decay": 1.35,
+        "iso_decay_hidden": 2.2,
+        "iso_gate": 0.4,
+        "iso_pressure_div": 130.0,
+        "lowbw_pen": 0.12,
+        "lowbw_x": 18.0,
+        "ping_dur": 3.4,
+        "ping_exit": 0.12,
+        "ping_hall": 0.16,
+        "ping_laundry": 0.05,
+        "ping_office": 0.3
+      },
+      "usb": {
+        "bounce": -0.24,
+        "clamp_hi": 1235.0,
+        "clamp_lo": 35.0,
+        "drag": 0.985,
+        "floor": 574.0,
+        "friction": 0.72,
+        "grav": 780.0,
+        "held_off": 15.0,
+        "rest_vx": 14.0,
+        "rest_vy": 18.0,
+        "throw_alert": 5.0,
+        "throw_off": 34.0,
+        "throw_vx": 330.0,
+        "throw_vy": -170.0,
+        "wipe_alert": 27.0
+      },
+      "vacuum": {
+        "ctrl_gain": 0.18,
+        "ctrl_loss": 0.42,
+        "ctrl_min": 0.22,
+        "fall_off": 8.0,
+        "lag_warn": 0.72,
+        "lag_x": 795.0,
+        "move_min": 0.26,
+        "speed": 72.0,
+        "target": 958.0
+      }
+    },
+    "world": {
+      "floor": 585.0,
+      "room_offset": 14.0,
+      "width": 6020.0
+    },
+    "gates": [
+      {
+        "id": "vault-key",
+        "door": "D1",
+        "key_room": "security-office",
+        "key_x": 3860.0,
+        "hold_s": 2.0,
+        "label": "VAULT KEY INFORMATION"
+      }
+    ]
+  },
+  "scenario_id": "embassy-warehouse-001",
+  "seed": 334001,
+  "snapshot_tick": 2,
+  "taxonomy": {
+    "camera_device": "idaptik.camera",
+    "network_action": "idaptik.uplink.camera",
+    "non_security_actor": "idaptik.actor.civilian",
+    "objective": "idaptik.objective",
+    "physical_effect": "idaptik.camera.feed_looped",
+    "prop": "idaptik.prop",
+    "room": "idaptik.room",
+    "security_actor": "idaptik.actor.security",
+    "traversal": "idaptik.door"
+  }
+}

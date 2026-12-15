@@ -259,7 +259,7 @@ impl Route {
         let far_wall = def
             .rooms
             .iter()
-            .find(|r| r.id.as_str() == "exit")
+            .find(|r| Some(r.id.as_str()) == def.objectives.iter().find(|o| o.kind == idaptik_core::scenario::definition::ObjectiveKind::Exit).and_then(|o| o.room.as_ref().map(|x| x.as_str())).or(Some("exit")))
             .expect("an exit room")
             .right();
         let exit_x = far_wall - (c::WORLD_WIDTH - c::EXIT_X);

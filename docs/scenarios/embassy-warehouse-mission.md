@@ -1,10 +1,16 @@
 <!-- SPDX-License-Identifier: CC-BY-SA-4.0 -->
-# Embassy + warehouse mission (Slice 1 definition)
+# Embassy + warehouse mission
 
-Status: **mission definition, not yet a playable level.** This document and
-`fixtures/missions/embassy-warehouse.json` pin Jonathan's 15/12/2026 spec so
-implementation slices have a fixed target. Nothing here claims the level
-loads or plays today; the playable package is a later slice (see Sequencing).
+Status: **Slice 2 package as loadable content; not yet a proven
+playable level.** `fixtures/missions/embassy-warehouse.json` pins Jonathan's
+15/12/2026 spec, and `fixtures/missions/embassy-warehouse.idaptik-package.json`
+is the hand-authored two-building package on existing verbs (embassy
+basement vault, shared ground storey across embassy/street/warehouse,
+embassy first/second floors, warehouse platforms, one guard, a lift per
+building), loaded and replay-checked by
+`crates/idaptik-core/tests/embassy_warehouse_package.rs`. Not yet claimed:
+a proven completable/failable route with debrief, mechanical enforcement
+of the upstairs-key gate, or foam/jammer/clock mechanics (see Sequencing).
 
 ## Why this mission, why now
 
@@ -12,8 +18,9 @@ Joshua is fed up with the Billy test scenario and wants a level: buildings, a
 character running through them, a mission that can be completed. Jonathan's
 decision (15/12/2026): park procedural generation and new theory rungs
 (#286/#287) until Joshua has played a hand-authored two-building mission.
-Local split-screen first; no secure remote play dependency (#211 Phase B
-stays gated). Existing machinery is reused: Rust/Creusot core
+Single-player first with a flippable, generally competent AI complement
+(see #336); no Elixir two-player or secure remote play dependency
+(#211 Phase B stays gated) until Joshua enjoys the single-player mission. Existing machinery is reused: Rust/Creusot core
 (`crates/idaptik-core`), Bevy 0.20 frontend (`crates/idaptik-bevy`), Billy's
 belief/perception model, hacker camera/door/light/power actions, lifts,
 objectives/debrief. ("Perlite" has no match in this repo; the verified stack
@@ -111,19 +118,23 @@ and ADR-0016 (electrical infrastructure) in the meantime. Not invented here.
    blocker, #309/#312/#315.
 1. **This definition** (doc + machine-readable fixture) — no gameplay claim.
 2. Hand-authored two-building package on existing verbs (spans per floor,
-   street between, lift per building, single guard), local split-screen,
+   street between, lift per building, single guard), single-player first,
    completable/failable with debrief. Embassy basement vault + upstairs key.
+   Package: `fixtures/missions/embassy-warehouse.idaptik-package.json`;
+   run notes in `embassy-warehouse-slice2.md`.
 3. Second guard + radio/contact knowledge sharing (delayed, last-known
    position, witnessed tactics/items), deterministic replay/snapshot.
 4. Foam (one use) + jammer (60 s/cooldown/recoverable) items; hacker
    van exit/rescue; suspicion/blame attribution.
 5. Embassy 15-minute hard clock + progressive lockdown; warehouse traps/
    platforms; public NPCs; distinct ambience/dynamic sound per building.
-6. Networked package agreement (hash in hello) for loopback two-seat.
+6. Networked package agreement (hash in hello) for loopback two-seat,
+   only after single-player is fun.
 7. Procedural variants via UMS only after the hand-authored mission is fun.
 8. Joshua playtest receipt: completion/failure, stuck points, whether
    hacker actions mattered, guard communication legibility, tuning changes.
 
-Acceptance for the mission as a whole: Joshua plays infiltrator (Jonathan
-hacker) locally, completes or fails a real mission in 5–10 minutes, reaches
-a debrief, and says whether it feels like a level.
+Acceptance for the mission as a whole: Joshua plays single-player
+(infiltrator or hacker, AI complement in the other seat), completes or
+fails a real mission in 5–10 minutes, reaches a debrief, and says whether
+it feels like a level. Two-player follows only if he wants it.
