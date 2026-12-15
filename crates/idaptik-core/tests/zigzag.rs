@@ -464,11 +464,11 @@ fn run_with_fault(
     let mut last_phase = 0u8;
     let mut counters = std::collections::BTreeMap::new();
     for (i, aspect) in steps.iter().enumerate() {
-        if i == 6 {
-            if let Some(f) = fault {
-                inject(&mut r, f);
-                *counters.entry(f).or_insert(0) += 1;
-            }
+        if i == 6
+            && let Some(f) = fault
+        {
+            inject(&mut r, f);
+            *counters.entry(f).or_insert(0) += 1;
         }
         for tick in 0..30u64 {
             step_aspect(&mut r, *aspect, tick, false);
