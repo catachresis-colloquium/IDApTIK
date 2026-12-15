@@ -264,13 +264,14 @@ fn run_route_full(seed: u64, faults: bool) -> (String, Vec<(Aspect, Aspect)>, Ve
             }
         }
         if *aspect == Aspect::Persistence && !r.sim.is_ended() {
-            // Snapshot must restore into a sim that accepts ticks.
+            // The live run is replaced by its own snapshot, restored. The
+            // steps that follow run on the restored sim, so a restore that
+            // loses or alters anything shows up in the route, not only in
+            // a throwaway copy.
             let snap = r.sim.snapshot();
             let def = snap.definition.clone();
-            let mut restored = GhostLobbySim::restore(def, snap).expect("snapshot restores");
-            let mut held = Default::default();
-            let input = idaptik_core::scenario::fold(&[], &mut held);
-            let _ = restored.tick(&input);
+            r.sim = GhostLobbySim::restore(def, snap).expect("snapshot restores");
+            assert_invariants(&r, &mut last_phase);
         }
         if r.sim.is_ended() {
             break;
@@ -633,4 +634,27 @@ fn a_broken_invariant_names_its_owner() {
     };
     r.sim = restored;
     assert_eq!(broken_by(&observe(&r, 0)), [Aspect::Security]);
+}
+
+/// A paused run must stay paused through snapshot and restore: the
+/// snapshot carries the flag, the restored run honours it, and the clock
+/// does not move until the run is resumed.
+#[test]
+fn a_paused_run_stays_paused_through_snapshot_and_restore() {
+    let mut r = Runner::standard();
+    r.step(&[]);
+    r.step(&[Command::Pause { on: true }]);
+    assert!(r.sim.is_paused(), "the pause took effect");
+    let snap = r.sim.snapshot();
+    assert!(snap.paused, "the snapshot records the pause");
+    let def = snap.definition.clone();
+    r.sim = GhostLobbySim::restore(def, snap).expect("snapshot restores");
+    assert!(r.sim.is_paused(), "the restored run is still paused");
+    let before = r.sim.state().t;
+    r.step(&[]);
+    assert_eq!(
+        r.sim.state().t,
+        before,
+        "a paused run's clock does not move"
+    );
 }
