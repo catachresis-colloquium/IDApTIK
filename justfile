@@ -228,6 +228,13 @@ coordination-k9-test:
 machine-readable-migration-test:
     bash tests/machine_readable_migration_test.sh
 
+# Negative controls for the machine-readable gate (#296): malformed DEED/K9
+# fixtures the real pinned validators must reject, paired with the
+# unmutated layout passing. Needs node/git/network like the gate itself,
+# so it is not part of the offline fixture-tests lane.
+machine-readable-negative-control-test:
+    bash tests/machine_readable_negative_control_test.sh
+
 # Execute the K9 Must component's host-side physical-state probes.
 # Critical probes gate; a required tool missing fails, never skips.
 must-check:
@@ -330,6 +337,13 @@ fmt:
 
 fmt-check:
     cargo fmt --all -- --check
+
+# Negative controls for the fmt gate (#296): real rustfmt --check must
+# reject deliberately unformatted throwaway files while the paired
+# formatted file passes. Not in fixture-tests: needs the pinned rustfmt
+# component, and a missing binary hard-fails rather than skipping.
+fmt-test:
+    bash tests/fmt_negative_control_test.sh
 
 lint:
     cargo clippy --workspace --all-targets -- -D warnings
