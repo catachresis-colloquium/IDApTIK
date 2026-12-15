@@ -142,10 +142,11 @@ fn upstairs_key_then_papers_then_street_extraction_with_debrief() {
     // Garden path: ground -> upper-1, read vault key information.
     r.ride_the_lift();
     r.walk_to(3860.0, 10.0);
-    r.hold_interact_until(240, |sim| {
-        sim.state().gates.iter().any(|g| g.unlocked)
-    });
-    assert!(r.saw(|e| matches!(e, Event::GateUnlocked { .. })), "gate released upstairs");
+    r.hold_interact_until(240, |sim| sim.state().gates.iter().any(|g| g.unlocked));
+    assert!(
+        r.saw(|e| matches!(e, Event::GateUnlocked { .. })),
+        "gate released upstairs"
+    );
     // upper-1 -> upper-2 -> basement (lift wraps), through gated D1.
     r.ride_the_lift();
     r.ride_the_lift();
@@ -179,8 +180,14 @@ fn hacker_complement_pivots_and_respects_the_gate() {
 #[test]
 fn wiring_panel_is_derived_for_the_package() {
     let def = idaptik_core::scenario::signal::ghost_lobby_wiring::ready_to_play(mission());
-    assert!(def.consoles.iter().any(|c| c.id == "van-deck"
-        && c.caps.contains(&idaptik_core::scenario::definition::ConsoleCap::Wiring)));
+    assert!(def.consoles.iter().any(|c| {
+        c.id == "van-deck"
+            && c.caps
+                .contains(&idaptik_core::scenario::definition::ConsoleCap::Wiring)
+    }));
     let signal = def.signal.expect("derived signal network");
-    assert!(!signal.devices.is_empty(), "wiring devices derived, not authored");
+    assert!(
+        !signal.devices.is_empty(),
+        "wiring devices derived, not authored"
+    );
 }

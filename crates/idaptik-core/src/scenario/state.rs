@@ -635,7 +635,15 @@ impl RuntimeState {
                     trip: None,
                 })
                 .collect(),
-            gates: def.gates.iter().map(|g| GateState { id: g.id.clone(), unlocked: false, progress: 0.0 }).collect(),
+            gates: def
+                .gates
+                .iter()
+                .map(|g| GateState {
+                    id: g.id.clone(),
+                    unlocked: false,
+                    progress: 0.0,
+                })
+                .collect(),
         }
     }
 }

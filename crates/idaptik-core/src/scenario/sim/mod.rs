@@ -1024,7 +1024,7 @@ impl GhostLobbySim {
         }
         let from = self.state.phase;
         self.state.phase = Phase::Crisis;
-        self.state.billy.x = c::CRISIS_BILLY_X;
+        self.state.billy.x = self.def.tuning.fsm.crisis_x;
         self.state.billy.state_timer = 1.1;
         let boost = if reason == CrisisReason::Usb {
             14.0
@@ -1453,7 +1453,11 @@ impl GhostLobbySim {
             return;
         };
         self.state.billy.door_wait += dt;
-        let gated = self.state.doors.get(di).is_some_and(|d| self.def.gates.iter().any(|g| g.door == d.id && !self.state.gates.iter().any(|s| s.id == g.id && s.unlocked)));
+        let gated = self.state.doors.get(di).is_some_and(|d| {
+            self.def.gates.iter().any(|g| {
+                g.door == d.id && !self.state.gates.iter().any(|s| s.id == g.id && s.unlocked)
+            })
+        });
         if !gated && self.state.billy.door_wait >= self.preset.badge_delay {
             self.state.billy.door_wait = 0.0;
             let t = self.state.t;

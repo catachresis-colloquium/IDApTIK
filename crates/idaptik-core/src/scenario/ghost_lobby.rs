@@ -607,6 +607,7 @@ pub fn ghost_lobby() -> ScenarioDefinition {
         power: None,
         storeys: Vec::new(),
         lifts: Vec::new(),
+        gates: Vec::new(),
     }
 }
 

@@ -20,7 +20,10 @@ pub struct ComplementConfig {
 
 impl Default for ComplementConfig {
     fn default() -> Self {
-        Self { reaction_ticks: 45, door_cooldown_ticks: 90 }
+        Self {
+            reaction_ticks: 45,
+            door_cooldown_ticks: 90,
+        }
     }
 }
 
@@ -34,14 +37,21 @@ pub struct HackerComplement {
 
 impl HackerComplement {
     pub fn new(config: ComplementConfig) -> Self {
-        Self { config, pivoted: false, since_ask: u32::MAX, near_ticks: 0 }
+        Self {
+            config,
+            pivoted: false,
+            since_ask: u32::MAX,
+            near_ticks: 0,
+        }
     }
 
     pub fn commands(&mut self, def: &ScenarioDefinition, state: &RuntimeState) -> Vec<Command> {
         self.since_ask = self.since_ask.saturating_add(1);
         if !self.pivoted {
             self.pivoted = true;
-            return vec![Command::Pivot { target: PivotTarget::Bridge }];
+            return vec![Command::Pivot {
+                target: PivotTarget::Bridge,
+            }];
         }
         let cx = state.player.x + def.player.w / 2.0;
         let near_closed = state.doors.iter().any(|d| {
@@ -49,8 +59,7 @@ impl HackerComplement {
                 && d.open <= 0.0
                 && !d.unlocked
                 && !def.gates.iter().any(|g| {
-                    g.door == d.id
-                        && !state.gates.iter().any(|s| s.id == g.id && s.unlocked)
+                    g.door == d.id && !state.gates.iter().any(|s| s.id == g.id && s.unlocked)
                 })
         });
         if near_closed {
@@ -64,7 +73,9 @@ impl HackerComplement {
         {
             self.since_ask = 0;
             self.near_ticks = 0;
-            return vec![Command::Uplink { kind: ActionKind::Door }];
+            return vec![Command::Uplink {
+                kind: ActionKind::Door,
+            }];
         }
         Vec::new()
     }

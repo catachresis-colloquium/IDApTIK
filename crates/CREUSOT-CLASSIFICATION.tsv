@@ -72,6 +72,7 @@ L	crates/idaptik-core/src/scenario/building/audit.rs	building authoring reachabi
 L	crates/idaptik-core/src/scenario/building/sim.rs	building tick
 L	crates/idaptik-core/src/scenario/building/graph.rs	building adjacency
 L	crates/idaptik-core/src/scenario/building/network.rs	building network overlay
+L	crates/idaptik-core/src/scenario/complement.rs	single-player hacker-seat AI complement groundwork (#334); emits existing commands, observed by embassy package tests
 L	crates/idaptik-core/src/scenario/console.rs	consoles as equipment and the screen view a seat is shown; observed by tests/consoles.rs
 L	crates/idaptik-core/src/scenario/rooftop.rs	the played Ghost Lobby begun from the roof; the start state every run is graded from
 L	crates/idaptik-core/src/scenario/infra.rs	canonical infrastructure state and actor observation rules; gameplay consequences checked by tests
@@ -184,6 +185,7 @@ T	crates/idaptik-tui/src/main.rs	binary entry point
 T	crates/idaptik-net/src/bin/loopback_seat.rs	binary entry point
 T	crates/idaptik-net/src/bin/netplay.rs	binary entry point
 T	crates/idaptik-core/examples/package-runner.rs	UMS round-trip driver: loads a package, runs it, prints the result; observes the package boundary, defines nothing
+T	crates/idaptik-core/tests/embassy_warehouse_package.rs	test: embassy+warehouse package loader, layout and route (#334); observes the mission, defines nothing
 T	crates/idaptik-core/tests/acceptance_endings.rs	test
 T	crates/idaptik-core/tests/acceptance_misdirect_pickpocket.rs	test
 T	crates/idaptik-core/tests/actor_registry.rs	test

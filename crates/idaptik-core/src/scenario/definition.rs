@@ -1250,9 +1250,11 @@ impl ScenarioDefinition {
         let overlap = self.storeys.iter().enumerate().find_map(|(i, a)| {
             // Not `>`: a NaN span is bad too.
             let bad = a.span.1.partial_cmp(&a.span.0) != Some(std::cmp::Ordering::Greater)
-                || self.storeys.iter().enumerate().any(|(j, b)| {
-                    i != j && a.span.0 < b.span.1 && b.span.0 < a.span.1
-                });
+                || self
+                    .storeys
+                    .iter()
+                    .enumerate()
+                    .any(|(j, b)| i != j && a.span.0 < b.span.1 && b.span.0 < a.span.1);
             bad.then(|| a.id.clone())
         });
         let overlap = overlap.or_else(|| {
@@ -1354,16 +1356,30 @@ impl ScenarioDefinition {
     }
 
     fn validate_gates(&self, checks: &mut Vec<Check>) {
-        if self.gates.is_empty() { return; }
-        let bad = self.gates.iter().find(|g| {
-            !self.doors.iter().any(|d| d.id == g.door)
-                || !self.rooms.iter().any(|r| r.id == g.key_room && g.key_x >= r.x && g.key_x < r.right())
-                || g.hold_s.partial_cmp(&0.0) != Some(std::cmp::Ordering::Greater)
-        }).map(|g| g.id.clone());
-        check(checks, "gates", "gates.well_formed",
+        if self.gates.is_empty() {
+            return;
+        }
+        let bad = self
+            .gates
+            .iter()
+            .find(|g| {
+                !self.doors.iter().any(|d| d.id == g.door)
+                    || !self
+                        .rooms
+                        .iter()
+                        .any(|r| r.id == g.key_room && g.key_x >= r.x && g.key_x < r.right())
+                    || g.hold_s.partial_cmp(&0.0) != Some(std::cmp::Ordering::Greater)
+            })
+            .map(|g| g.id.clone());
+        check(
+            checks,
+            "gates",
+            "gates.well_formed",
             "Every gate locks a real door from key information in a real room",
-            bad.is_none(), format!("bad={bad:?}"),
-            bad.map(|gate| ValidationError::GateMalformed { gate }));
+            bad.is_none(),
+            format!("bad={bad:?}"),
+            bad.map(|gate| ValidationError::GateMalformed { gate }),
+        );
     }
 
     // Room-dependent checks (only run when `rooms` is non-empty).

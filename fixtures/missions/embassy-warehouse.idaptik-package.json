@@ -138,8 +138,8 @@
       "Operator": {
         "alert_gain": 1.2,
         "arrival": [
-          15.0,
-          21.0
+          45.0,
+          60.0
         ],
         "badge_delay": 1.02,
         "bandwidth_regen": 4.5,
@@ -158,8 +158,8 @@
       "Standard": {
         "alert_gain": 1.0,
         "arrival": [
-          19.0,
-          26.0
+          55.0,
+          75.0
         ],
         "badge_delay": 1.32,
         "bandwidth_regen": 6.1,
@@ -178,8 +178,8 @@
       "Story": {
         "alert_gain": 0.78,
         "arrival": [
-          24.0,
-          31.0
+          70.0,
+          90.0
         ],
         "badge_delay": 1.65,
         "bandwidth_regen": 8.0,
@@ -667,7 +667,7 @@
         "call_t": 1.9,
         "clamp_hi": 1230.0,
         "clamp_lo": 25.0,
-        "crisis_x": 26.0,
+        "crisis_x": 1040.0,
         "enter_speed": 0.72,
         "grab_dist": 31.0,
         "guard_speed": 0.45,
