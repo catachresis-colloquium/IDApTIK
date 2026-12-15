@@ -77,6 +77,7 @@ impl Plugin for FrontendRenderPlugin {
                     scene::sync_player,
                     scene::follow_camera.after(scene::sync_player),
                     scene::sync_billy,
+                    scene::sync_molter,
                     scene::sync_props,
                     cones::draw_cones,
                     art::animate_art,

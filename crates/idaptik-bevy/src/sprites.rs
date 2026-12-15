@@ -30,7 +30,14 @@ pub struct PaintedSprites {
     pub infiltrator_stand: Painted,
     pub infiltrator_crouch: Painted,
     pub guard_stand: Painted,
+    pub hacker_stand: Painted,
     pub hacker_sit: Painted,
+    /// Molter the mole (the companion the core calls Moletaire): idle, then
+    /// walk/dig/think cycles. Code-drawn 8-bit pixel maps, see [`molter_frame`].
+    pub molter_idle: Painted,
+    pub molter_walk: Vec<Painted>,
+    pub molter_dig: Vec<Painted>,
+    pub molter_think: Vec<Painted>,
     pub van: Painted,
     pub counter: Painted,
     pub fridge: Painted,
@@ -95,7 +102,18 @@ impl PaintedSprites {
             infiltrator_stand: png!("infiltrator_stand"),
             infiltrator_crouch: png!("infiltrator_crouch"),
             guard_stand: png!("guard_stand"),
+            hacker_stand: png!("hacker_stand"),
             hacker_sit: png!("hacker_sit"),
+            molter_idle: molter_painted(images, MolterFrame::Idle),
+            molter_walk: (0..4)
+                .map(|f| molter_painted(images, MolterFrame::Walk(f)))
+                .collect(),
+            molter_dig: (0..4)
+                .map(|f| molter_painted(images, MolterFrame::Dig(f)))
+                .collect(),
+            molter_think: (0..4)
+                .map(|f| molter_painted(images, MolterFrame::Think(f)))
+                .collect(),
             van: png!("van"),
             counter: png!("counter"),
             fridge: png!("fridge"),
@@ -133,10 +151,15 @@ impl PaintedSprites {
             (Actor::Guard, Pose::Walk(f)) => cycle(&self.guard_walk, f),
             (Actor::Hacker, Pose::Walk(f)) => cycle(&self.hacker_walk, f),
             (Actor::Hacker, Pose::Type(f)) => cycle(&self.hacker_type, f),
+            (Actor::Molter, Pose::Walk(f)) => cycle(&self.molter_walk, f),
+            (Actor::Molter, Pose::Dig(f)) => cycle(&self.molter_dig, f),
+            (Actor::Molter, Pose::Think(f)) => cycle(&self.molter_think, f),
             (Actor::Infiltrator, Pose::Crouch) => &self.infiltrator_crouch,
             (Actor::Infiltrator, _) => &self.infiltrator_stand,
             (Actor::Guard, _) => &self.guard_stand,
+            (Actor::Hacker, Pose::Stand) => &self.hacker_stand,
             (Actor::Hacker, _) => &self.hacker_sit,
+            (Actor::Molter, _) => &self.molter_idle,
         }
     }
 }
@@ -155,6 +178,147 @@ pub fn painted_bundle(p: &Painted, at: Vec2, z: f32, color: Color) -> impl Bundl
     )
 }
 
+
+//## Molter
+
+/// Molter's frames. Molter is a mole named after Voltaire — in the core he is
+/// the hosted companion Moletaire — and a futuristic familiar, not a robot
+/// vacuum (that is a separate prop) and not a pet skin. Jonathan's design
+/// note (15/12/2026, not yet canonical in repo lore): his internal governing
+/// logic is special, locked within a Herbert Simon frame of bounded
+/// rationality that limits a much larger potential and needs control; a
+/// long-scale series plan, almost complete cognition. The sprite says that
+/// quietly: a real mole (snout, whiskers, digging claws, cream belly) wearing
+/// a brass collar whose single teal light is the frame — bounded, lit, and
+/// his. Original code-drawn pixel map, eight colours, CC-BY-SA-4.0 like the
+/// rest of the game's content layer; no external asset.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MolterFrame {
+    Idle,
+    Walk(u8),
+    Dig(u8),
+    Think(u8),
+}
+
+/// Molter's idle pixel map, 28 x 18 art pixels (about 31 x 20 canvas units at
+/// [`SPRITE_PX`], against his 20 x 14 body: ears, snout and claws overhang).
+/// `.` transparent, `K` outline, `F`/`f` fur, `B` belly, `N` nose, `W`
+/// whisker, `E` eye, `G` brass collar, `T` frame-light, `C` claw.
+pub const MOLTER_IDLE: [&str; 18] = [
+    "............................",
+    "..........KKKK..............",
+    "........KKFFFFKK............",
+    ".......KFFFFFFFFK...........",
+    "..K...KFFfFFFFffFKKKK.......",
+    ".KFK.KFFFFFFFFFFFFFFFNNK....",
+    ".KFFKFFFFFFFFFFFFFFFFNNNK...",
+    "..KFFKFFFEFFFFFFFFFFNNWK....",
+    "...KFFFFFFFFFFFFFFFKKK......",
+    "....KFFGGGGTTGGFFK..........",
+    "...KFFFFFBBBBFFFFFK.........",
+    "..KFFFFFBBBBBBFFFFKCCC......",
+    "..KFFFFBBBBBBBBFFFKCCCC.....",
+    "...KFFBBBBBBBBBBFK.CCC......",
+    "....KFFBBBBBBBBFK...........",
+    ".....KKFFKKKKFFKK...........",
+    "....KCCCK..KCCCK............",
+    "............................",
+];
+
+fn molter_colour(c: char) -> Option<[u8; 4]> {
+    Some(match c {
+        'K' => [23, 18, 28, 255],
+        'F' => [74, 52, 40, 255],
+        'f' => [107, 74, 51, 255],
+        'B' => [217, 180, 140, 255],
+        'N' => [232, 140, 160, 255],
+        'W' => [242, 230, 208, 255],
+        'E' => [245, 240, 230, 255],
+        'G' => [201, 162, 39, 255],
+        'T' => [55, 224, 200, 255],
+        'C' => [242, 230, 208, 255],
+        _ => return None,
+    })
+}
+
+/// Molter's RGBA pixels for a frame: the idle map with a one-pixel bob and
+/// frame overlays (feet/claws walking, dirt flying digging, a raised paw and
+/// thought-dots thinking). Pure, so tests can pin palette and distinctness
+/// without a renderer.
+pub fn molter_frame(frame: MolterFrame) -> (usize, usize, Vec<u8>) {
+    let (w, h) = (28usize, 18usize);
+    let mut data = vec![0u8; w * h * 4];
+    let bob: i64 = match frame {
+        MolterFrame::Walk(f) | MolterFrame::Dig(f) => i64::from(f % 2),
+        MolterFrame::Think(f) => i64::from((f / 2) % 2),
+        MolterFrame::Idle => 0,
+    };
+    let mut set = |data: &mut Vec<u8>, x: i64, y: i64, rgba: [u8; 4]| {
+        if x >= 0 && y >= 0 && (x as usize) < w && (y as usize) < h {
+            let i = (y as usize * w + x as usize) * 4;
+            data[i..i + 4].copy_from_slice(&rgba);
+        }
+    };
+    for (y, row) in MOLTER_IDLE.iter().enumerate() {
+        for (x, c) in row.chars().enumerate() {
+            if let Some(rgba) = molter_colour(c) {
+                // Feet stay planted while the body bobs.
+                let dy = if y >= 15 { 0 } else { bob };
+                set(&mut data, x as i64, y as i64 + dy, rgba);
+            }
+        }
+    }
+    let claw = molter_colour('C').unwrap();
+    let dirt = molter_colour('f').unwrap();
+    let light = molter_colour('T').unwrap();
+    match frame {
+        MolterFrame::Walk(f) => {
+            // Alternate the planted claw pair.
+            let (a, b) = if f % 2 == 0 { (4, 11) } else { (6, 13) };
+            for x in a..a + 3 {
+                set(&mut data, x, 17, claw);
+            }
+            for x in b..b + 3 {
+                set(&mut data, x, 17, claw);
+            }
+        }
+        MolterFrame::Dig(f) => {
+            // Dirt arcs off the front claw, higher each frame, then falls.
+            let lift = [0i64, 2, 4, 2][usize::from(f % 4)];
+            for (dx, dy) in [(0, 0), (2, 1), (4, 0), (3, 2)] {
+                set(&mut data, 23 + dx, 14 - lift - dy, dirt);
+            }
+            for x in 22..26 {
+                set(&mut data, x, 16, claw);
+            }
+        }
+        MolterFrame::Think(f) => {
+            // Paw to chin; the frame-light pulses and thought-dots rise.
+            for (x, y) in [(19, 11), (20, 10), (20, 11)] {
+                set(&mut data, x, y, claw);
+            }
+            if f % 2 == 1 {
+                for x in 11..13 {
+                    set(&mut data, x, 9 + bob, light);
+                }
+            }
+            for i in 0..=i64::from(f % 4) {
+                set(&mut data, 24 + i, 3 - i, light);
+            }
+        }
+        MolterFrame::Idle => {}
+    }
+    (w, h, data)
+}
+
+fn molter_painted(images: &mut Assets<Image>, frame: MolterFrame) -> Painted {
+    let (w, h, data) = molter_frame(frame);
+    let mut canvas = crate::pixel::Canvas::new(w, h);
+    canvas.data = data;
+    // Nearest-neighbour at true size, like every painted sprite.
+    canvas.into_painted(images)
+}
+
 //## Person
 
 /// Whose figure a part belongs to, so each sync system touches only its own.
@@ -163,6 +327,8 @@ pub enum Actor {
     Infiltrator,
     Guard,
     Hacker,
+    /// Molter, the mole familiar (core companion name: Moletaire).
+    Molter,
 }
 
 /// A figure's pose.
@@ -179,6 +345,10 @@ pub enum Pose {
     Type(u8),
     /// In the air: 0 rising, 1 at the top, 2 falling.
     Jump(u8),
+    /// Molter digging/sabotaging: a frame.
+    Dig(u8),
+    /// Molter thinking/interacting: a frame.
+    Think(u8),
 }
 
 /// Frames in a walk or sneak cycle, and in a typing loop.
@@ -212,7 +382,14 @@ impl Pose {
             ]
             .concat(),
             Actor::Guard => [vec![Pose::Stand], walk(Pose::Walk)].concat(),
-            Actor::Hacker => [vec![Pose::Sit], typing(), walk(Pose::Walk)].concat(),
+            Actor::Hacker => [vec![Pose::Sit, Pose::Stand], typing(), walk(Pose::Walk)].concat(),
+            Actor::Molter => [
+                vec![Pose::Stand],
+                walk(Pose::Walk),
+                (0..4).map(Pose::Dig).collect(),
+                (0..4).map(Pose::Think).collect(),
+            ]
+            .concat(),
         }
     }
 }
@@ -372,6 +549,47 @@ mod gait_tests {
         let frames: std::collections::HashSet<u8> =
             (0..48).map(|k| type_frame(k as f32 / TYPE_FPS)).collect();
         assert_eq!(frames.len(), usize::from(TYPE_FRAMES));
+    }
+
+    #[test]
+    fn molter_frames_are_distinct_eight_bit_and_a_mole() {
+        let frames = [
+            MolterFrame::Idle,
+            MolterFrame::Walk(0),
+            MolterFrame::Walk(1),
+            MolterFrame::Dig(0),
+            MolterFrame::Dig(2),
+            MolterFrame::Think(0),
+            MolterFrame::Think(3),
+        ];
+        let mut seen = std::collections::HashSet::new();
+        for frame in frames {
+            let (w, h, data) = molter_frame(frame);
+            assert_eq!((w, h), (28, 18));
+            assert!(seen.insert(data.clone()), "{frame:?} duplicates a frame");
+            let colours: std::collections::HashSet<[u8; 4]> = data
+                .chunks_exact(4)
+                .map(|c| [c[0], c[1], c[2], c[3]])
+                .filter(|c| c[3] > 0)
+                .collect();
+            assert!(colours.len() <= 10, "{frame:?} palette {}", colours.len());
+            // Nose, claw and frame-light are present in every frame.
+            for want in ['N', 'C', 'T'] {
+                assert!(colours.contains(&molter_colour(want).unwrap()), "{frame:?} lacks {want}");
+            }
+        }
+        assert!(MOLTER_IDLE.iter().all(|row| row.chars().count() == 28));
+    }
+
+    #[test]
+    fn every_actor_has_poses_and_molter_is_not_the_vacuum() {
+        for actor in [Actor::Infiltrator, Actor::Guard, Actor::Hacker, Actor::Molter] {
+            assert!(!Pose::all_for(actor).is_empty());
+        }
+        let molter = Pose::all_for(Actor::Molter);
+        assert!(molter.contains(&Pose::Dig(0)));
+        assert!(molter.contains(&Pose::Think(0)));
+        assert!(Pose::all_for(Actor::Hacker).contains(&Pose::Stand));
     }
 
     #[test]
