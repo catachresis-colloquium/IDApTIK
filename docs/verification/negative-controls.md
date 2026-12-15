@@ -41,7 +41,7 @@ gap to close, not proof none exists.
 | bevy-frontend (tests + clippy) | none recorded | none-recorded |
 | Creusot ledgers | `scripts/creusot_ledger_check.sh --self-test`: positive controls plus mutants (unledgered `#[trusted]`, orphan row, deleted row, zero denominator, stripped contract, cfg-out impl forms, unclassified/orphan classification rows), run in CI before the gate itself (`.github/workflows/creusot-proof.yml`) | evidenced (fixture), receipt to link |
 | Creusot proof | Planted anti-stall mutant plus contrast mutants in `.github/workflows/creusot-proof.yml`: each must translate cleanly, then fail the proof (not the build) on the named contract; a mutant that proves, or fails for the wrong reason, fails the gate. The gate being red on main is separate and is not itself the control | evidenced (fixture), receipt to link |
-| Shared gate lock closure | none recorded | none-recorded |
+| Shared gate lock closure | Pinned standards regression corpus `scripts/tests/check-reusable-closure-test.sh` (metadatastician/standards `d3e4b485a2af90c92a8e18af0888cd19cb132cd9`) run in the `lock-closure` job before the checker itself (`.github/workflows/creusot-shared-canary.yml`, step "Closure checker controls and the reviewed caller graph"): paired shapes that must pass plus failures that must be caught (e.g. a depth-2 ref recorded nowhere, dropped closure) | evidenced (fixture), receipt to link |
 | Shared kernel proof / Creusot proofs (cargo creusot prove) | none recorded | none-recorded |
 | Shared kernel proof / Creusot theatre gate | none recorded — a theatre gate especially needs a control that proves it can catch theatre | none-recorded |
 | Shared kernel proof / Creusot verdict | none recorded | none-recorded |
@@ -83,6 +83,16 @@ committed negative control in PR #348 (`4340d07`,
 this denominator because it is not yet a reporting check run, and it joins
 the denominator when the maintainer workflow patch wires it into CI.
 
+Second correction, 15/12/2026 (watchdog, after PR #349 merged as
+`547987d`): the Shared gate lock closure row was also wrong. That job
+already runs the pinned standards closure-checker regression corpus
+before the checker, with paired pass/fail cases; it is corrected above
+from `none-recorded` to evidenced-fixture on evidence read on `main`
+and at the pinned standards revision that day. Recount over the same
+denominator: 29 gates = 8 evidenced-fixture, 4 claimed-unverified,
+11 none-recorded, 6 external. No gate was added or removed, and no
+dated run receipt is claimed here yet.
+
 ## Recording protocol
 
 For each gate, a control counts only with all of:
@@ -102,7 +112,7 @@ is a gate defect to fix at the cause — never edit the fixture to agree.
 
 ## Next steps in order
 
-1. Link run receipts for the 2 evidenced fixtures; verify the 2
+1. Link run receipts for the 8 evidenced fixtures; verify the 4
    claimed-unverified controls actually run in CI.
 2. Add controls for the security-shaped gates first. Gitleaks is now
    evidenced above; remaining: a malformed DEED/K9 fixture the
