@@ -1,0 +1,129 @@
+<!-- SPDX-License-Identifier: CC-BY-SA-4.0 -->
+# Embassy + warehouse mission (Slice 1 definition)
+
+Status: **mission definition, not yet a playable level.** This document and
+`fixtures/missions/embassy-warehouse.json` pin Jonathan's 15/12/2026 spec so
+implementation slices have a fixed target. Nothing here claims the level
+loads or plays today; the playable package is a later slice (see Sequencing).
+
+## Why this mission, why now
+
+Joshua is fed up with the Billy test scenario and wants a level: buildings, a
+character running through them, a mission that can be completed. Jonathan's
+decision (15/12/2026): park procedural generation and new theory rungs
+(#286/#287) until Joshua has played a hand-authored two-building mission.
+Local split-screen first; no secure remote play dependency (#211 Phase B
+stays gated). Existing machinery is reused: Rust/Creusot core
+(`crates/idaptik-core`), Bevy 0.20 frontend (`crates/idaptik-bevy`), Billy's
+belief/perception model, hacker camera/door/light/power actions, lifts,
+objectives/debrief. ("Perlite" has no match in this repo; the verified stack
+terms are Rust + Creusot + Bevy. If Perlite names something elsewhere, it is
+not in IDApTIK today.)
+
+## Story brief (shown on entry)
+
+A critical piece of archive information that could destabilise society has
+been captured and locked in the embassy safe, under high security. The pair
+are archive managers, not soldiers: retrieve the papers before they leak.
+No guns. The warehouse next door has been rented by the group plotting to
+take the same papers; they may move on the embassy during the mission.
+
+## The two buildings (must not feel like two office blocks)
+
+### Embassy — operational, public, formal
+- Three levels: basement, ground, two up (lift serves all). Public milling
+  in the front entrance; their panic/agitation when security reacts is a
+  hazard, not decoration.
+- The papers are in a **two-phase vault in the basement with no obvious
+  entrance**. The garden path: security layout draws the infiltrator up the
+  building; the key/information that reveals and opens the basement route
+  (e.g. a maintenance/security-upgrade note) is upstairs. Replay knowledge
+  alone must not trivialise it — the upstairs key step stays required.
+- Ambience/dynamic sound: formal, hushed, marble-and-paper; alarms are
+  institutional. Distinct from the warehouse in art, sound and guard drill.
+
+### Warehouse — mafia den, flat, booby-trapped
+- Flatter, wider; rails/platforms for jumping, hiding, tactical height.
+- Heavily booby-trapped (an embassy would not be). Criminals already on
+  alert for a bust: harder from the first second, but **no formal lockdown
+  clock** — no police/helicopter end-state.
+- Optional bonus objective: extra information. Taking it risks losing the
+  embassy papers if caught. Tension is the point; it is never required.
+
+## Roles — nobody completes it alone
+- **Infiltrator** enters from one side. Embodied; archive kit (below).
+- **Hacker** is embodied in a van on the other side (outside the warehouse).
+  Mostly on the hacking panel: information, lights, cameras, doors/windows,
+  security systems. Can leave the van and act on foot at lower skill —
+  including rescuing the infiltrator. Sitting in the van is discoverable if
+  suspicion rises. Ideal run: hacker never leaves the van; infiltrator
+  escapes to the van.
+- Either seat may be AI-autopiloted; one is the player character at start.
+- If the hacker is caught before doing what the mission needs from them, the
+  mission can become impossible — a sealed failure, stated as such, not a
+  soft-lock the player grinds against.
+
+## Guard information — asymmetric, communicated, never telepathic
+- A guard who sights the infiltrator and completes a radio call raises
+  alertness/awareness for **every** guard; they actively search. A guard
+  neutralised before radioing shares nothing.
+- Direct contact also shares: a guard whose radio is jammed/disabled will
+  go and inform others in person.
+- Guards share **tactics and items they have witnessed** (e.g. jumping
+  attack, room-filling foam) so later guards are ready for them. If the
+  witness is neutralised first, later guards know nothing of it.
+- Hacker effects (doors/lights/cameras moving on their own) can make guards
+  infer a second operator outside — or, if done cleverly, be blamed on the
+  warehouse group. Attribution is a designed state, not flavour text.
+
+## Items
+- **Foam filler — one use.** Normal archive emergency kit (stabilise a
+  threatened/burning archive), carried out of habit. Expanding hardening,
+  fireproof foam can stop a person or block a route — including blocking
+  the infiltrator's own escape. One charge for this mission.
+- **Radio jammer — 60 s on, cooldown, recoverable, cycles.** Brought
+  specially. Placed/activated: guards who try to radio discover the failure
+  after a delay (time for the infiltrator to act), then seek support in
+  person. She can recover it; left in place it cycles on again after
+  cooldown. Timing game, never a dead one-shot.
+
+## Clocks and endings
+- Embassy: target 5–10 minutes. **Once triggered, a hard 15-minute
+  countdown with no extension**: progressive security rise ending in total
+  lockdown (police, helicopters, sealed building) — escape impossible.
+  The clock exists so nobody spends an hour in an unwinnable state.
+- Warehouse: additional ~15 minutes available, target 5–10, no formal
+  lockdown end-state; danger is immediate alertness and traps.
+- Endings distinguish: papers extracted / caught with papers / caught
+  without / lockdown / hacker-caught-sealed / bonus taken or declined.
+
+## Relay-room mockup
+Jonathan recalled an HTML mockup ("relay room") of the embassy wiring.
+Searched 15/12/2026: no file by that name in this repo; the nearest artefact
+is `docs/design/idaptik-landing-page.html` (contains "Cold Relay" /
+"Borrowed Embassy" mission cards, not a wiring mockup). If the mockup lives
+elsewhere, drop it in `docs/design/` and this section should cite it; the
+wiring/signal-network design it sketched maps to ADR-0012 (signal network)
+and ADR-0016 (electrical infrastructure) in the meantime. Not invented here.
+
+## Sequencing (bounded slices, each PR-shaped)
+0. Maintainer workflow patch / main green (evidence possible) — existing
+   blocker, #309/#312/#315.
+1. **This definition** (doc + machine-readable fixture) — no gameplay claim.
+2. Hand-authored two-building package on existing verbs (spans per floor,
+   street between, lift per building, single guard), local split-screen,
+   completable/failable with debrief. Embassy basement vault + upstairs key.
+3. Second guard + radio/contact knowledge sharing (delayed, last-known
+   position, witnessed tactics/items), deterministic replay/snapshot.
+4. Foam (one use) + jammer (60 s/cooldown/recoverable) items; hacker
+   van exit/rescue; suspicion/blame attribution.
+5. Embassy 15-minute hard clock + progressive lockdown; warehouse traps/
+   platforms; public NPCs; distinct ambience/dynamic sound per building.
+6. Networked package agreement (hash in hello) for loopback two-seat.
+7. Procedural variants via UMS only after the hand-authored mission is fun.
+8. Joshua playtest receipt: completion/failure, stuck points, whether
+   hacker actions mattered, guard communication legibility, tuning changes.
+
+Acceptance for the mission as a whole: Joshua plays infiltrator (Jonathan
+hacker) locally, completes or fails a real mission in 5–10 minutes, reaches
+a debrief, and says whether it feels like a level.
