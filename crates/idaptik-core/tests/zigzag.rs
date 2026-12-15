@@ -18,7 +18,14 @@ mod common;
 use common::Runner;
 use idaptik_core::scenario::command::{Button, Command, PivotTarget};
 use idaptik_core::scenario::common::Phase;
+use idaptik_core::scenario::constants::{
+    ALERT_DECAY_QUIET, BW_REGEN_A, BW_REGEN_B, STANDARD_BANDWIDTH_REGEN,
+};
+use idaptik_core::scenario::event::Event;
+use idaptik_core::scenario::mathf::TICK_DT;
+use idaptik_core::scenario::signal::sim::Seat;
 use idaptik_core::scenario::{ActionKind, GhostLobbySim};
+use std::collections::BTreeSet;
 
 /// The aspects a zigzag route crosses.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -253,24 +260,28 @@ fn run_route_full(seed: u64, faults: bool) -> (String, Vec<(Aspect, Aspect)>, Ve
     let steps = route(seed, 24);
     let mut r = Runner::standard();
     let mut last_phase = 0u8;
+    let mut watch = MeterWatch::start(&r);
     let mut executed: Vec<Aspect> = Vec::new();
     for aspect in &steps {
         executed.push(*aspect);
         for tick in 0..30u64 {
             step_aspect(&mut r, *aspect, tick, faults);
             assert_invariants(&r, &mut last_phase);
+            watch.check(&r);
             if r.sim.is_ended() {
                 break;
             }
         }
         if *aspect == Aspect::Persistence && !r.sim.is_ended() {
-            // Snapshot must restore into a sim that accepts ticks.
+            // The live run is replaced by its own snapshot, restored. The
+            // steps that follow run on the restored sim, so a restore that
+            // loses or alters anything shows up in the route, not only in
+            // a throwaway copy.
             let snap = r.sim.snapshot();
             let def = snap.definition.clone();
-            let mut restored = GhostLobbySim::restore(def, snap).expect("snapshot restores");
-            let mut held = Default::default();
-            let input = idaptik_core::scenario::fold(&[], &mut held);
-            let _ = restored.tick(&input);
+            r.sim = GhostLobbySim::restore(def, snap).expect("snapshot restores");
+            assert_invariants(&r, &mut last_phase);
+            watch.check(&r);
         }
         if r.sim.is_ended() {
             break;
@@ -633,4 +644,616 @@ fn a_broken_invariant_names_its_owner() {
     };
     r.sim = restored;
     assert_eq!(broken_by(&observe(&r, 0)), [Aspect::Security]);
+}
+
+/// A paused run must stay paused through snapshot and restore: the
+/// snapshot carries the flag, the restored run honours it, and the clock
+/// does not move until the run is resumed.
+#[test]
+fn a_paused_run_stays_paused_through_snapshot_and_restore() {
+    let mut r = Runner::standard();
+    r.step(&[]);
+    r.step(&[Command::Pause { on: true }]);
+    assert!(r.sim.is_paused(), "the pause took effect");
+    let snap = r.sim.snapshot();
+    assert!(snap.paused, "the snapshot records the pause");
+    let def = snap.definition.clone();
+    r.sim = GhostLobbySim::restore(def, snap).expect("snapshot restores");
+    assert!(r.sim.is_paused(), "the restored run is still paused");
+    let before = r.sim.state().t;
+    r.step(&[]);
+    assert_eq!(
+        r.sim.state().t,
+        before,
+        "a paused run's clock does not move"
+    );
+}
+
+// --- Meter transitions ----------------------------------------------------
+// `alert` and `bandwidth` are clamped to 0..100 by the simulation on every
+// tick, so the range checks in `holds` cannot fail on a state the simulation
+// produced. What can fail is how far, and which way, one tick moves a meter.
+// Mirrors `Tick`, `TickFacts`, `classify`, `Trans` and `holdsT` in the Idris
+// model; `meter_transitions_match_the_idris_fixtures` checks the two agree.
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Tick {
+    Frozen,
+    Quiet,
+    Uplink,
+    Other,
+}
+
+#[derive(Debug, Clone, Copy)]
+struct TickFacts {
+    clock_moved: bool,
+    /// Events the tick emitted.
+    events: usize,
+    /// Accepted uplink actions among them.
+    uplinks: usize,
+    /// Other bandwidth-spending events among them.
+    other_spend: usize,
+    feed_open: bool,
+    alarm_sounding: bool,
+}
+
+fn classify(f: TickFacts) -> Tick {
+    if !f.clock_moved {
+        Tick::Frozen
+    } else if f.events == 0 && !f.feed_open && !f.alarm_sounding {
+        Tick::Quiet
+    } else if f.uplinks == 1 && f.events >= 1 && f.other_spend == 0 && !f.feed_open {
+        Tick::Uplink
+    } else {
+        Tick::Other
+    }
+}
+
+/// The meters before and after one tick.
+#[derive(Debug, Clone, Copy)]
+struct Trans {
+    tick: Tick,
+    bw_before: f64,
+    bw_after: f64,
+    alert_before: f64,
+    alert_after: f64,
+    max_before: f64,
+    max_after: f64,
+    /// Cost of the accepted uplink action; read only on an uplink tick.
+    cost: f64,
+    /// Most bandwidth one tick can restore.
+    regen_cap: f64,
+    /// Most alert one tick can shed.
+    decay_cap: f64,
+}
+
+/// Allowance for floating-point rounding.
+const EPS: f64 = 1.0e-9;
+
+fn bandwidth_moves(t: &Trans) -> bool {
+    let fall = t.bw_before - t.bw_after;
+    match t.tick {
+        Tick::Frozen => fall.abs() <= EPS,
+        Tick::Quiet => t.bw_after >= t.bw_before - EPS && -fall <= t.regen_cap + EPS,
+        Tick::Uplink => {
+            t.bw_before >= t.cost - EPS
+                && fall <= t.cost + EPS
+                && fall >= t.cost - t.regen_cap - EPS
+        }
+        Tick::Other => true,
+    }
+}
+
+/// The recorded maximum is taken early in a tick, so a rise later in the
+/// same tick (the crisis timer firing, for one) reaches it a tick late. It
+/// may therefore trail the alert, by no more than one tick of decay.
+fn alert_moves(t: &Trans) -> bool {
+    t.max_after >= t.max_before
+        && t.max_after >= t.alert_before - t.decay_cap - EPS
+        && match t.tick {
+            Tick::Frozen => (t.alert_after - t.alert_before).abs() <= EPS,
+            Tick::Quiet => {
+                t.alert_after <= t.alert_before + EPS
+                    && t.alert_before - t.alert_after <= t.decay_cap + EPS
+            }
+            Tick::Uplink | Tick::Other => true,
+        }
+}
+
+/// The transition invariant each aspect owns. Network owns how bandwidth
+/// moves and Security how alert moves; the others own none yet.
+fn holds_t(aspect: Aspect, t: &Trans) -> bool {
+    match aspect {
+        Aspect::Network => bandwidth_moves(t),
+        Aspect::Security => alert_moves(t),
+        _ => true,
+    }
+}
+
+fn broken_by_t(t: &Trans) -> Vec<Aspect> {
+    ASPECTS
+        .iter()
+        .copied()
+        .filter(|a| !holds_t(*a, t))
+        .collect()
+}
+
+/// Remembers the meters and the event log's length at the last check, and
+/// which alarms are sounding, so that each check sees one tick.
+struct MeterWatch {
+    clock: f64,
+    bandwidth: f64,
+    alert: f64,
+    max_alert: f64,
+    log_len: usize,
+    feed_open: bool,
+    sounding: BTreeSet<String>,
+}
+
+fn feed_open(r: &Runner) -> bool {
+    let feeds = &r.sim.state().feeds;
+    feeds.of(Seat::Hacker).is_some() || feeds.of(Seat::Infiltrator).is_some()
+}
+
+impl MeterWatch {
+    fn start(r: &Runner) -> Self {
+        let s = r.sim.state();
+        let mut w = MeterWatch {
+            clock: s.t,
+            bandwidth: s.bandwidth,
+            alert: s.alert,
+            max_alert: s.max_alert,
+            log_len: 0,
+            feed_open: feed_open(r),
+            sounding: BTreeSet::new(),
+        };
+        w.note_alarms(&r.log);
+        w.log_len = r.log.len();
+        w
+    }
+
+    fn note_alarms(&mut self, events: &[Event]) {
+        for e in events {
+            if let Event::AlarmChanged {
+                alarm, sounding, ..
+            } = e
+            {
+                if *sounding {
+                    self.sounding.insert(alarm.clone());
+                } else {
+                    self.sounding.remove(alarm);
+                }
+            }
+        }
+    }
+
+    /// The transition since the last call, and move on.
+    fn observe(&mut self, r: &Runner) -> Trans {
+        let s = r.sim.state();
+        let events = &r.log[self.log_len..];
+        let mut uplinks = 0;
+        let mut other_spend = 0;
+        let mut cost = 0.0;
+        for e in events {
+            match e {
+                Event::UplinkAction { kind } => {
+                    uplinks += 1;
+                    cost = r
+                        .sim
+                        .definition()
+                        .actions
+                        .get(kind)
+                        .map(|spec| spec.cost)
+                        .unwrap_or(0.0);
+                }
+                Event::NetHackAction { .. }
+                | Event::RescueUsed
+                | Event::Signal { .. }
+                | Event::Power { .. }
+                | Event::Mole { .. }
+                | Event::FeedOpened { .. } => other_spend += 1,
+                _ => {}
+            }
+        }
+        let was_sounding = !self.sounding.is_empty();
+        let feed_now = feed_open(r);
+        let facts = TickFacts {
+            clock_moved: s.t != self.clock,
+            events: events.len(),
+            uplinks,
+            other_spend,
+            feed_open: self.feed_open || feed_now,
+            alarm_sounding: was_sounding,
+        };
+        let t = Trans {
+            tick: classify(facts),
+            bw_before: self.bandwidth,
+            bw_after: s.bandwidth,
+            alert_before: self.alert,
+            alert_after: s.alert,
+            max_before: self.max_alert,
+            max_after: s.max_alert,
+            cost,
+            regen_cap: STANDARD_BANDWIDTH_REGEN * (BW_REGEN_A + BW_REGEN_B) * TICK_DT,
+            decay_cap: ALERT_DECAY_QUIET * TICK_DT,
+        };
+        let events = events.to_vec();
+        self.note_alarms(&events);
+        self.clock = s.t;
+        self.bandwidth = s.bandwidth;
+        self.alert = s.alert;
+        self.max_alert = s.max_alert;
+        self.log_len = r.log.len();
+        self.feed_open = feed_now;
+        t
+    }
+
+    /// Every aspect's transition invariant must hold across every tick. A
+    /// failure names the aspect that owns the broken invariant.
+    fn check(&mut self, r: &Runner) {
+        let t = self.observe(r);
+        let broken = broken_by_t(&t);
+        assert!(
+            broken.is_empty(),
+            "invariant broken, owned by {broken:?}: {t:?}"
+        );
+    }
+}
+
+fn quiet_trans() -> Trans {
+    Trans {
+        tick: Tick::Quiet,
+        bw_before: 50.0,
+        bw_after: 50.125,
+        alert_before: 10.0,
+        alert_after: 9.9921875,
+        max_before: 12.0,
+        max_after: 12.0,
+        cost: 0.0,
+        regen_cap: 0.125,
+        decay_cap: 0.0078125,
+    }
+}
+
+#[test]
+fn meter_transitions_match_the_idris_fixtures() {
+    let quiet = quiet_trans();
+    let frozen = Trans {
+        tick: Tick::Frozen,
+        bw_after: 50.0,
+        alert_after: 10.0,
+        ..quiet
+    };
+    let uplink = Trans {
+        tick: Tick::Uplink,
+        bw_after: 42.0,
+        alert_after: 12.5,
+        max_after: 12.5,
+        cost: 8.0,
+        ..quiet
+    };
+    let net: &[Aspect] = &[Aspect::Network];
+    let sec: &[Aspect] = &[Aspect::Security];
+    #[rustfmt::skip]
+    let fixtures: [(&str, Trans, &[Aspect]); 16] = [
+        ("quietHolds", quiet, &[]),
+        ("frozenHolds", frozen, &[]),
+        ("uplinkHolds", uplink, &[]),
+        ("drainIsNetwork", Trans { bw_after: 49.5, ..quiet }, net),
+        ("surgeIsNetwork", Trans { bw_after: 51.0, ..quiet }, net),
+        ("riseIsSecurity", Trans { alert_after: 10.5, ..quiet }, sec),
+        ("plungeIsSecurity", Trans { alert_after: 9.0, ..quiet }, sec),
+        ("frozenBandwidthIsNetwork", Trans { bw_after: 50.125, ..frozen }, net),
+        ("frozenAlertIsSecurity", Trans { alert_after: 9.9921875, ..frozen }, sec),
+        ("unaffordableIsNetwork", Trans { bw_before: 4.0, bw_after: 0.0, ..uplink }, net),
+        ("doubleChargeIsNetwork", Trans { bw_after: 34.0, ..uplink }, net),
+        ("freeActionIsNetwork", Trans { bw_after: 50.0, ..uplink }, net),
+        ("maxFellIsSecurity", Trans { max_after: 11.0, ..quiet }, sec),
+        ("lateRiseHolds", Trans { max_after: 12.0, ..uplink }, &[]),
+        ("maxLagsTooFarIsSecurity", Trans { alert_before: 13.0, alert_after: 13.5, ..uplink }, sec),
+        (
+            "otherIsUnchecked",
+            Trans { tick: Tick::Other, bw_after: 0.0, alert_after: 90.0, max_after: 90.0, ..quiet },
+            &[],
+        ),
+    ];
+    for (name, t, owners) in fixtures {
+        assert_eq!(broken_by_t(&t), owners, "fixture {name}");
+    }
+
+    let facts = |clock_moved, events, uplinks, other_spend, feed_open, alarm_sounding| TickFacts {
+        clock_moved,
+        events,
+        uplinks,
+        other_spend,
+        feed_open,
+        alarm_sounding,
+    };
+    let classes = [
+        (
+            "pausedIsFrozen",
+            facts(false, 1, 0, 0, false, false),
+            Tick::Frozen,
+        ),
+        (
+            "silentIsQuiet",
+            facts(true, 0, 0, 0, false, false),
+            Tick::Quiet,
+        ),
+        (
+            "alarmIsNotQuiet",
+            facts(true, 0, 0, 0, false, true),
+            Tick::Other,
+        ),
+        (
+            "feedIsNotQuiet",
+            facts(true, 0, 0, 0, true, false),
+            Tick::Other,
+        ),
+        (
+            "oneUplinkIsUplink",
+            facts(true, 3, 1, 0, false, false),
+            Tick::Uplink,
+        ),
+        (
+            "uplinkWithOtherSpendIsOther",
+            facts(true, 3, 1, 1, false, false),
+            Tick::Other,
+        ),
+        (
+            "chatterIsOther",
+            facts(true, 2, 0, 0, false, false),
+            Tick::Other,
+        ),
+    ];
+    for (name, f, want) in classes {
+        assert_eq!(classify(f), want, "fixture {name}");
+    }
+}
+
+/// The transition check must be able to fail on a real run, and must name
+/// the owner: bandwidth taken away through the snapshot seam, with no tick
+/// in between, is charged to Network.
+#[test]
+fn a_broken_meter_transition_names_its_owner() {
+    let mut r = Runner::standard();
+    r.step(&[]);
+    let mut watch = MeterWatch::start(&r);
+    let mut snap = r.sim.snapshot();
+    snap.state.bandwidth -= 10.0;
+    let def = snap.definition.clone();
+    let Ok(restored) = GhostLobbySim::restore(def, snap) else {
+        panic!("the snapshot seam refused the edit: this control no longer reaches the invariant");
+    };
+    r.sim = restored;
+    let t = watch.observe(&r);
+    assert_eq!(t.tick, Tick::Frozen);
+    assert_eq!(broken_by_t(&t), [Aspect::Network]);
+}
+
+/// An uplink the run cannot afford is denied, and the meters move as a
+/// tick with no accepted action allows. The run is put below the camera
+/// cost through the snapshot seam, after a pivot gives the uplink a route.
+/// This is the only check here that reaches the bandwidth gate.
+#[test]
+fn an_uplink_the_run_cannot_afford_is_denied() {
+    let mut r = Runner::standard();
+    r.step(&[Command::Pivot {
+        target: PivotTarget::Bridge,
+    }]);
+    let mut snap = r.sim.snapshot();
+    snap.state.bandwidth = 5.0;
+    let def = snap.definition.clone();
+    r.sim = GhostLobbySim::restore(def, snap).expect("snapshot restores");
+    let mut watch = MeterWatch::start(&r);
+    let before = r.log.len();
+    r.step(&[Command::Uplink {
+        kind: ActionKind::Camera,
+    }]);
+    let tick = &r.log[before..];
+    assert!(
+        tick.iter().any(|e| matches!(e, Event::UplinkDenied { .. })),
+        "the uplink was denied: {tick:?}"
+    );
+    assert!(
+        !tick.iter().any(|e| matches!(e, Event::UplinkAction { .. })),
+        "no uplink was accepted: {tick:?}"
+    );
+    watch.check(&r);
+}
+
+// --- Tick-sized actions and trace classes --------------------------------
+// The routes above move in whole 30-tick steps, so two aspects' actions
+// never overlap in time: a snapshot is never taken while the run is paused.
+// Here an action is one tick (or one snapshot), and every sequence of
+// TRACE_DEPTH actions is explored, so such overlaps are reached.
+//
+// Two actions are independent when their declared footprints are disjoint;
+// one sequence per class of sequences equal up to swapping adjacent
+// independent actions is explored. The footprints declared here are read
+// AND write sets, which is what makes that reduction sound. With them
+// every pair is dependent (see `declared_footprints_leave_no_pair_independent`),
+// so nothing is skipped: the declaration is recorded so that a later, finer
+// one has something to be checked against.
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Act {
+    Pause,
+    Resume,
+    Snap,
+    Camera,
+    Pivot,
+    Move,
+    Crisis,
+}
+
+const ACTS: [Act; 7] = [
+    Act::Pause,
+    Act::Resume,
+    Act::Snap,
+    Act::Camera,
+    Act::Pivot,
+    Act::Move,
+    Act::Crisis,
+];
+
+const TRACE_DEPTH: usize = 4;
+
+/// The whole state: the footprint of an action that reads all of it.
+const WHOLE_STATE: &str = "*";
+
+/// Declared footprint of an action: the top-level state fields it may read
+/// or write. Every ticking action reads and writes the clock; a snapshot
+/// reads everything.
+fn footprint(a: Act) -> &'static [&'static str] {
+    match a {
+        Act::Pause | Act::Resume => &["paused", "t"],
+        Act::Snap => &[WHOLE_STATE],
+        Act::Camera => &["t", "actions", "alert", "bandwidth", "stats"],
+        Act::Pivot => &["t", "agents", "stats"],
+        Act::Move => &["t", "player", "billy"],
+        Act::Crisis => &["t", "phase", "alert", "billy"],
+    }
+}
+
+fn independent(a: Act, b: Act) -> bool {
+    let (fa, fb) = (footprint(a), footprint(b));
+    if fa.contains(&WHOLE_STATE) || fb.contains(&WHOLE_STATE) {
+        return false;
+    }
+    !fa.iter().any(|f| fb.contains(f))
+}
+
+/// Whether a sequence is the one explored for its class: the least in
+/// dictionary order. It is not least exactly when some later action is
+/// smaller than an earlier one and independent of everything between.
+fn is_class_representative(seq: &[Act]) -> bool {
+    for i in 0..seq.len() {
+        for j in (i + 1)..seq.len() {
+            if seq[j] < seq[i] && seq[i..j].iter().all(|x| independent(*x, seq[j])) {
+                return false;
+            }
+        }
+    }
+    true
+}
+
+/// Apply one action, then check every aspect-owned invariant. While the
+/// harness has paused the run and not resumed it, the clock must not move:
+/// that invariant is owned by Ui.
+fn apply_act(
+    r: &mut Runner,
+    last_phase: &mut u8,
+    paused: &mut bool,
+    watch: &mut MeterWatch,
+    a: Act,
+) {
+    let before = r.sim.state().t;
+    match a {
+        Act::Pause => {
+            r.step(&[Command::Pause { on: true }]);
+            *paused = true;
+        }
+        Act::Resume => {
+            r.step(&[Command::Pause { on: false }]);
+            *paused = false;
+        }
+        Act::Snap => {
+            let snap = r.sim.snapshot();
+            let def = snap.definition.clone();
+            r.sim = GhostLobbySim::restore(def, snap).expect("snapshot restores");
+        }
+        Act::Camera => r.step(&[Command::Uplink {
+            kind: ActionKind::Camera,
+        }]),
+        Act::Pivot => r.step(&[Command::Pivot {
+            target: PivotTarget::Bridge,
+        }]),
+        Act::Move => r.step(&[Command::SetButton {
+            button: Button::Right,
+            down: true,
+        }]),
+        Act::Crisis => r.step(&[Command::ForceCrisis]),
+    }
+    assert_invariants(r, last_phase);
+    watch.check(r);
+    if *paused {
+        assert_eq!(
+            r.sim.state().t,
+            before,
+            "invariant broken, owned by [Ui]: the clock moved while the run was paused"
+        );
+    }
+}
+
+fn run_acts(seq: &[Act]) -> Runner {
+    let mut r = Runner::standard();
+    let (mut last_phase, mut paused) = (0u8, false);
+    let mut watch = MeterWatch::start(&r);
+    for a in seq {
+        apply_act(&mut r, &mut last_phase, &mut paused, &mut watch, *a);
+    }
+    r
+}
+
+/// Every sequence of TRACE_DEPTH actions, in dictionary order.
+fn all_act_sequences() -> Vec<Vec<Act>> {
+    let mut seqs: Vec<Vec<Act>> = vec![Vec::new()];
+    for _ in 0..TRACE_DEPTH {
+        seqs = seqs
+            .into_iter()
+            .flat_map(|s| {
+                ACTS.iter().map(move |a| {
+                    let mut t = s.clone();
+                    t.push(*a);
+                    t
+                })
+            })
+            .collect();
+    }
+    seqs
+}
+
+#[test]
+fn declared_footprints_leave_no_pair_independent() {
+    // Recorded as a finding, and as a guard: a finer declaration that makes
+    // some pair independent must come with a check that the pair commutes.
+    let independent_pairs = ACTS
+        .iter()
+        .flat_map(|a| ACTS.iter().map(move |b| (*a, *b)))
+        .filter(|(a, b)| a < b && independent(*a, *b))
+        .count();
+    assert_eq!(independent_pairs, 0);
+}
+
+#[test]
+fn invariants_hold_on_every_trace_class_to_the_depth_explored() {
+    let all = all_act_sequences();
+    assert_eq!(all.len(), ACTS.len().pow(TRACE_DEPTH as u32));
+    let mut explored = 0;
+    let mut snapshot_while_paused = 0;
+    for seq in all.iter().filter(|s| is_class_representative(s)) {
+        // apply_act panics, naming the owner, if an invariant breaks.
+        let _ = run_acts(seq);
+        explored += 1;
+        let mut paused = false;
+        for a in seq {
+            match a {
+                Act::Pause => paused = true,
+                Act::Resume => paused = false,
+                Act::Snap if paused => {
+                    snapshot_while_paused += 1;
+                    break;
+                }
+                _ => {}
+            }
+        }
+    }
+    // With every pair dependent, each sequence is its own class.
+    assert_eq!(explored, all.len());
+    // The overlap whole-step routes cannot produce is reached here.
+    assert!(
+        snapshot_while_paused > 0,
+        "no explored sequence snapshots a paused run"
+    );
 }
