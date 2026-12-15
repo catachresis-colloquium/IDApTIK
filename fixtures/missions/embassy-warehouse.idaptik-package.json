@@ -326,7 +326,7 @@
         "travel_time": 3.9
       }
     ],
-    "name": "The Embassy Papers — embassy + warehouse (Slice 2 package)",
+    "name": "The Embassy Papers \u2014 embassy + warehouse (Slice 2 package)",
     "objectives": [
       {
         "id": "papers",
@@ -385,7 +385,7 @@
       {
         "id": "vault",
         "lit": false,
-        "name": "TWO-PHASE VAULT — ARCHIVE PAPERS",
+        "name": "TWO-PHASE VAULT \u2014 ARCHIVE PAPERS",
         "ping_support_bonus": 0.05,
         "sight_multiplier": 1.1,
         "support": 0.4,
@@ -435,7 +435,7 @@
       {
         "id": "warehouse-den",
         "lit": false,
-        "name": "WAREHOUSE DEN — BONUS INFORMATION",
+        "name": "WAREHOUSE DEN \u2014 BONUS INFORMATION",
         "ping_support_bonus": 0.05,
         "sight_multiplier": 1.1,
         "support": 0.45,
@@ -455,7 +455,7 @@
       {
         "id": "security-office",
         "lit": true,
-        "name": "SECURITY OFFICE — VAULT KEY INFORMATION",
+        "name": "SECURITY OFFICE \u2014 VAULT KEY INFORMATION",
         "ping_support_bonus": 0.05,
         "sight_multiplier": 1.15,
         "support": 0.4,
@@ -475,7 +475,7 @@
       {
         "id": "maintenance",
         "lit": false,
-        "name": "MAINTENANCE — BASEMENT ROUTE NOTE",
+        "name": "MAINTENANCE \u2014 BASEMENT ROUTE NOTE",
         "ping_support_bonus": 0.1,
         "sight_multiplier": 1.0,
         "support": 0.55,
@@ -573,7 +573,7 @@
       {
         "id": "ground",
         "level": 0,
-        "name": "Ground — embassy, street, warehouse",
+        "name": "Ground \u2014 embassy, street, warehouse",
         "span": [
           1020.0,
           3020.0
@@ -806,7 +806,17 @@
       "floor": 585.0,
       "room_offset": 14.0,
       "width": 6020.0
-    }
+    },
+    "gates": [
+      {
+        "id": "vault-key",
+        "door": "D1",
+        "key_room": "security-office",
+        "key_x": 3860.0,
+        "hold_s": 2.0,
+        "label": "VAULT KEY INFORMATION"
+      }
+    ]
   },
   "scenario_id": "embassy-warehouse-001",
   "seed": 334001,

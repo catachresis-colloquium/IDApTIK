@@ -139,6 +139,19 @@ pub struct ObjectiveDef {
     pub room: Option<RoomId>,
 }
 
+/// A mechanical gate: `door` cannot be held open (by hacker or guard badge)
+/// until the infiltrator has held interact at the key information in
+/// `key_room`. The garden-path lock of #334: upstairs first, vault after.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct GateDef {
+    pub id: String,
+    pub door: DoorId,
+    pub key_room: RoomId,
+    pub key_x: f64,
+    pub hold_s: f64,
+    pub label: String,
+}
+
 /// What a console can show. A screen is a view over the network session of
 /// whoever is using it, filtered by what the equipment can do.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
@@ -259,6 +272,9 @@ pub struct ScenarioDefinition {
     /// (see [`crate::scenario::sim`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mole: Option<MoleHostDef>,
+    /// Mechanical upstairs-key gates. Empty on the canonical floor.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub gates: Vec<GateDef>,
 }
 
 /// A Moletaire companion hosted on this floor: where it starts, whether it
@@ -472,6 +488,11 @@ pub enum ValidationError {
     ConsoleOffFloor {
         console: String,
     },
+    /// A gate names a missing door/room, a key outside its room, or a
+    /// non-positive hold.
+    GateMalformed {
+        gate: String,
+    },
     /// A water zone names a room the floor does not have.
     InfraZoneRoomMissing {
         zone: String,
@@ -640,6 +661,7 @@ impl ScenarioDefinition {
         if rooms_present {
             self.validate_rooms(&mut checks);
             self.validate_storeys(&mut checks);
+            self.validate_gates(&mut checks);
         }
 
         // --- doors: unique ids (boundary check needs rooms; done above) ----
@@ -1329,6 +1351,19 @@ impl ScenarioDefinition {
             format!("bad={bad_lift:?}"),
             bad_lift.map(|lift| ValidationError::LiftMalformed { lift }),
         );
+    }
+
+    fn validate_gates(&self, checks: &mut Vec<Check>) {
+        if self.gates.is_empty() { return; }
+        let bad = self.gates.iter().find(|g| {
+            !self.doors.iter().any(|d| d.id == g.door)
+                || !self.rooms.iter().any(|r| r.id == g.key_room && g.key_x >= r.x && g.key_x < r.right())
+                || g.hold_s.partial_cmp(&0.0) != Some(std::cmp::Ordering::Greater)
+        }).map(|g| g.id.clone());
+        check(checks, "gates", "gates.well_formed",
+            "Every gate locks a real door from key information in a real room",
+            bad.is_none(), format!("bad={bad:?}"),
+            bad.map(|gate| ValidationError::GateMalformed { gate }));
     }
 
     // Room-dependent checks (only run when `rooms` is non-empty).

@@ -260,12 +260,33 @@ impl GhostLobbySim {
         let room = room.as_deref();
         let mut active = at_lift;
 
+        // Mechanical gate key: hold interact at the upstairs key information.
+        if !active {
+            for (gi, gate) in self.def.gates.clone().iter().enumerate() {
+                if self.state.gates.get(gi).is_some_and(|g| !g.unlocked)
+                    && room == Some(gate.key_room.as_str())
+                    && dist(cx, gate.key_x) < 40.0
+                {
+                    active = true;
+                    if interact_held {
+                        self.state.gates[gi].progress += dt;
+                        if self.state.gates[gi].progress >= gate.hold_s {
+                            self.state.gates[gi].unlocked = true;
+                            self.events.push(Event::GateUnlocked { gate: gate.id.clone() });
+                        }
+                    } else {
+                        self.state.gates[gi].progress = (self.state.gates[gi].progress - 1.5 * dt).max(0.0);
+                    }
+                }
+            }
+        }
+
         // note peel
         if !active
             && !self.state.note.held
             && !self.state.note.billy_has
             && dist(cx, self.state.note.x) < c::NOTE_DIST
-            && room == Some("kitchen")
+            && room == self.objective_room(crate::scenario::definition::ObjectiveKind::Note, "kitchen")
         {
             active = true;
             if interact_held {
@@ -296,7 +317,7 @@ impl GhostLobbySim {
             && !self.state.usb.held
             && !self.state.usb.billy_has
             && dist(cx, self.state.usb.x) < c::USB_DIST
-            && room == Some("office")
+            && room == self.objective_room(crate::scenario::definition::ObjectiveKind::Misdirect, "office")
         {
             active = true;
             if interact_pressed {
@@ -396,7 +417,7 @@ impl GhostLobbySim {
 
         // service-exit extraction (x > EXIT_PROMPT_X shows the prompt; x >= EXIT_X extracts)
         let (exit_prompt_x, exit_x) = self.exit_line();
-        if room == Some("exit")
+        if room == self.objective_room(crate::scenario::definition::ObjectiveKind::Exit, "exit")
             && self.state.player.x > exit_prompt_x
             && self.state.player.x >= exit_x
         {

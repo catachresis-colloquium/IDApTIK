@@ -1453,7 +1453,8 @@ impl GhostLobbySim {
             return;
         };
         self.state.billy.door_wait += dt;
-        if self.state.billy.door_wait >= self.preset.badge_delay {
+        let gated = self.state.doors.get(di).is_some_and(|d| self.def.gates.iter().any(|g| g.door == d.id && !self.state.gates.iter().any(|s| s.id == g.id && s.unlocked)));
+        if !gated && self.state.billy.door_wait >= self.preset.badge_delay {
             self.state.billy.door_wait = 0.0;
             let t = self.state.t;
             if let Some(d) = self.state.doors.get_mut(di) {

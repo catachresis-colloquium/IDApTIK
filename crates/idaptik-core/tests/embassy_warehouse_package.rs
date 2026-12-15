@@ -128,3 +128,59 @@ fn each_building_has_its_own_lift_and_the_objectives_are_placed() {
     assert_eq!(room_of("bonus").as_deref(), Some("warehouse-den"));
     assert_eq!(room_of("exit").as_deref(), Some("street"));
 }
+
+mod route;
+use idaptik_core::scenario::common::ExtractMethod;
+use idaptik_core::scenario::complement::{ComplementConfig, HackerComplement};
+use idaptik_core::scenario::event::Event;
+use route::Route;
+
+#[test]
+fn upstairs_key_then_papers_then_street_extraction_with_debrief() {
+    let mut r = Route::new(mission());
+    r.hacker_on_the_bridge();
+    // Garden path: ground -> upper-1, read vault key information.
+    r.ride_the_lift();
+    r.walk_to(3860.0, 10.0);
+    r.hold_interact_until(240, |sim| {
+        sim.state().gates.iter().any(|g| g.unlocked)
+    });
+    assert!(r.saw(|e| matches!(e, Event::GateUnlocked { .. })), "gate released upstairs");
+    // upper-1 -> upper-2 -> basement (lift wraps), through gated D1.
+    r.ride_the_lift();
+    r.ride_the_lift();
+    r.take_the_note();
+    assert!(r.sim.state().player.has_note, "papers taken from vault");
+    // basement -> ground, escape east to street/van extraction line.
+    r.ride_the_lift();
+    r.leave_by_the_service_exit();
+    r.assert_got_out(ExtractMethod::ServiceExit);
+}
+
+#[test]
+fn hacker_complement_pivots_and_respects_the_gate() {
+    let def = mission();
+    let sim = idaptik_core::scenario::GhostLobbySim::new(
+        def.clone(),
+        idaptik_core::scenario::command::RunConfig::standard(),
+        7,
+    )
+    .expect("valid");
+    let mut c = HackerComplement::new(ComplementConfig {
+        reaction_ticks: 1,
+        door_cooldown_ticks: 1,
+    });
+    let first = c.commands(&def, sim.state());
+    assert_eq!(first.len(), 1, "pivots once first");
+    // Player spawns far from D1; no door ask is fabricated.
+    assert!(c.commands(&def, sim.state()).is_empty());
+}
+
+#[test]
+fn wiring_panel_is_derived_for_the_package() {
+    let def = idaptik_core::scenario::signal::ghost_lobby_wiring::ready_to_play(mission());
+    assert!(def.consoles.iter().any(|c| c.id == "van-deck"
+        && c.caps.contains(&idaptik_core::scenario::definition::ConsoleCap::Wiring)));
+    let signal = def.signal.expect("derived signal network");
+    assert!(!signal.devices.is_empty(), "wiring devices derived, not authored");
+}
