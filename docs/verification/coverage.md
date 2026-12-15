@@ -68,3 +68,38 @@ sh scripts/coverage_floor_check.sh coverage-summary.json docs/verification/cover
 
 It becomes a required check only after it has run green on main with a
 recorded floor, mirroring the #315 rule for `proven / verdict`.
+
+## Coverage denominator (recorded 2026-12-15)
+
+Recorded against main `012c8ab` so the eventual baseline percentage
+has a stated denominator before any number exists. This section
+records scope only: still no baseline, no floor file and no coverage
+percentage claimed.
+
+- **In scope: 11 workspace members** (root `Cargo.toml` `members`),
+  measured by the `--workspace` command above:
+  `idaptik-kernel`, `idaptik-brand`, `idaptik-proof-ledger`,
+  `idaptik-core`, `idaptik-ffi`, `idaptik-tui`, `idaptik-net`,
+  `idaptik-evil-weevil`, `idaptik-persist`, `idaptik-bevy`,
+  `idaptik-weevil`.
+- **Categories:** lines, functions and regions, counts covered/total
+  per member and for the workspace total. File-level counts come
+  from the baseline summary itself; they are not estimated here.
+- **No workspace member is pre-excluded.** If a baseline run omits a
+  member (for example a frontend that cannot build in the collection
+  environment), the receipt names the member, gives the reason, and
+  restates the denominator as N of 11 — the omitted member is never
+  silently dropped from the fraction.
+- **Outside this denominator, named rather than hidden:**
+  `fuzz/` (separate cargo-fuzz crate outside the root workspace,
+  #309 — its targets are evidence under fuzz, not coverage);
+  `vendor/bevy_winit` (patched third-party crate, `[patch.crates-io]`
+  in root `Cargo.toml`); and all non-Rust surfaces (Idris 2 models,
+  Zig adapter, Elixir/Burble side, docs and fixtures), which
+  `cargo llvm-cov` does not measure and which carry their own
+  evidence lanes under #296.
+- **Denominator drift:** adding or removing a workspace member
+  changes the denominator. The baseline receipt records the member
+  list it measured; a later floor comparison against a different
+  member list must restate both denominators before claiming the
+  floor still holds.
