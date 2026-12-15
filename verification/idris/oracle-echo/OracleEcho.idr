@@ -87,3 +87,58 @@ data ActorMayAct : OracleState -> ActorState -> Type where
 public export
 noActWhenDegraded : ActorMayAct Degraded Acting -> Void
 noActWhenDegraded ActWhenLive impossible
+
+-- Rung 2 (#287): actor mini-model lifecycle transitions, mirroring
+-- OracleStep. Anything not listed is impossible by construction,
+-- e.g. Dormant -> Acting (must listen first) or Suspicious -> Acting
+-- (must reconcile to Listening first).
+
+public export
+data ActorEvent
+  = Wake
+  | Act
+  | Done
+  | Conflict
+  | Reconcile
+  | StandDown
+  | GoOffline
+
+public export
+data ActorStep : ActorState -> ActorEvent -> ActorState -> Type where
+  WakeStep        : ActorStep Dormant Wake Listening
+  ActStep         : ActorStep Listening Act Acting
+  DoneStep        : ActorStep Acting Done Listening
+  ConflictListen  : ActorStep Listening Conflict Suspicious
+  ConflictActing  : ActorStep Acting Conflict Suspicious
+  ReconcileStep   : ActorStep Suspicious Reconcile Listening
+  StandDownListen : ActorStep Listening StandDown Dormant
+  StandDownSusp   : ActorStep Suspicious StandDown Dormant
+  OfflineStep     : (s : ActorState) -> ActorStep s GoOffline Offline
+
+||| Invariant: Acting is entered only from Listening.
+public export
+actingOnlyFromListening : ActorStep s e Acting -> s = Listening
+actingOnlyFromListening ActStep = Refl
+
+||| Invariant: Suspicious is entered only from Listening or Acting.
+public export
+suspiciousOnlyFromEngaged :
+  ActorStep s e Suspicious -> Either (s = Listening) (s = Acting)
+suspiciousOnlyFromEngaged ConflictListen = Left Refl
+suspiciousOnlyFromEngaged ConflictActing = Right Refl
+
+||| Invariant: Offline is terminal except for the reflexive
+||| GoOffline self-loop; no event leaves Offline for another state.
+public export
+offlineTerminal : ActorStep Offline e s -> s = Offline
+offlineTerminal (OfflineStep Offline) = Refl
+
+||| Invariant: Listening is re-entered from Acting, Suspicious or
+||| Dormant only; never directly from Offline.
+public export
+listeningEntry :
+  ActorStep s e Listening ->
+  Either (s = Dormant) (Either (s = Acting) (s = Suspicious))
+listeningEntry WakeStep = Left Refl
+listeningEntry DoneStep = Right (Left Refl)
+listeningEntry ReconcileStep = Right (Right Refl)
