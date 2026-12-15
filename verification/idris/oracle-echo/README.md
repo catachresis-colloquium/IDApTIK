@@ -1,4 +1,4 @@
-# Oracle echo state model (IDApTIK #287, rungs 1–2)
+# Oracle echo state model (IDApTIK #287, rungs 1–3)
 
 Idris 2 lifecycle model for the Oracle reservoir (echo state network,
 generic AI layer) with actor mini-models alongside.
@@ -9,8 +9,17 @@ docs are the neighbouring design material. Rung 1 fixes Oracle states,
 permitted transitions and invariants. Rung 2 adds the actor mini-model
 lifecycle (`ActorStep`): Acting only from Listening, Suspicious only
 from Listening/Acting, Offline terminal, Listening re-entry only from
-Dormant/Acting/Suspicious. Conformance mechanism (trace tests against
-an implementation) is a later rung, once an implementation exists.
+Dormant/Acting/Suspicious. Rung 3 adds traces (`OracleTrace`,
+`ActorTrace`): a chain of permitted steps, with append, terminal-state
+trace invariants (`stoppedTraceTerminal`, `offlineTraceTerminal`) and
+one example lifecycle fixture each.
+
+Conformance mechanism, chosen at rung 3: shared trace fixtures. A
+recorded implementation run conforms exactly when its event sequence
+can be exhibited as an `OracleTrace`/`ActorTrace` value; an impossible
+sequence has no such value. The fixture parser/runner that checks
+recorded traces against these types is a later rung, once an
+implementation exists to record traces from.
 
 Not yet typechecked: the authoring environment has no Idris 2, and no
 CI workflow typechecks this model yet (workflow files need the

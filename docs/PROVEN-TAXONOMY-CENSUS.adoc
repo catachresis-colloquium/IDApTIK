@@ -59,3 +59,48 @@ manifest + census; the caller workflow needs workflow permission
   existing CI/CodeQL in main ruleset once caller lands, confirm secret
   scanning + push protection on, keep Dependabot security updates on,
   consider squash-only merges. No admin bypass.
+== Denominator update 2026-12-15 (#296 waypoint)
+
+Verified 2026-12-15 against main `128a1df`. This section records
+denominators only; it ticks no #296 box by itself. A box is ticked in
+#296 only with its receipt linked there.
+
+* Sub-issues: 5/8 closed (#310, #311, #313, #314, #316); 3/8 open
+  (#309 fuzz campaign, #312 coverage workflow + baseline, #315 proven
+  umbrella caller + required verdict). Parent #296 stays open.
+* Taxonomy denominator: 18 categories in `.proven.toml`; 7 enforced
+  (unit, build, smoke, property, proof-regression, regression,
+  contract), 11 planned with dates (p2p, e2e, execution-runtime,
+  reflexive, lifecycle, mutation, chaos, compatibility, type-safe,
+  drift, fuzz). No category moved to enforced in this update: the
+  slices below landed configuration, harnesses or receipts, not yet
+  the recorded runs their acceptance requires.
+* Landed since the 2026-12-14 census, evidence in
+  `docs/verification/` (15 files at this commit): criterion benches
+  with a recorded local baseline and regression threshold
+  (`benchmarks.md`, #311); cargo-mutants scope + survivor triage
+  policy, baseline run still owed (`mutation.md`, #310);
+  fail-closed coverage floor check + baseline protocol, no baseline
+  and no workflow yet (`coverage.md`, #312); cargo-fuzz targets for
+  package loader + envelope decode, recorded campaign still owed
+  (#309); compatibility matrix receipt
+  (`compatibility-matrix-receipt.md`, #314); accessibility /
+  usability / privacy aspect declarations
+  (`aspect-declarations.md`, #316); zigzag aspect inventory +
+  receipt format (`zigzag-receipt.adoc`).
+* Coverage denominator: NOT recorded yet. No coverage run has been
+  recorded, so files/modules/categories in scope and exclusions
+  cannot be stated from evidence; the #312 baseline protocol in
+  `coverage.md` produces it. No percentage is claimed.
+* Alert denominator: NOT recorded yet. Open alerts by tool/severity,
+  stale vs real, were not enumerated in this waypoint; do not infer
+  zero from absence here.
+* Open pull requests at this waypoint: 3 (#330 weevil contract
+  receipt, #331 Oracle echo rung 3, #332 protocol contract rung 2),
+  each with JoshuaJewell review requested. Game-Server-Admin and
+  metadatastician/burble: 0 open pull requests each.
+* Blocking gate unchanged: workflow files under
+  `.github/workflows/*` cannot be written by the Muse GitHub App
+  (403). A maintainer-applied workflow patch gates the #309 recorded
+  campaign wiring, #312 coverage collection and #315 proven caller.
+  Until those run, no gate is claimed that does not run.

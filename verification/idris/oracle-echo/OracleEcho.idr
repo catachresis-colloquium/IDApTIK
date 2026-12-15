@@ -142,3 +142,94 @@ listeningEntry :
 listeningEntry WakeStep = Left Refl
 listeningEntry DoneStep = Right (Left Refl)
 listeningEntry ReconcileStep = Right (Right Refl)
+
+-- Rung 3 (#287): traces. A trace is a chain of permitted steps, so
+-- a recorded implementation run conforms to this model exactly when
+-- its event sequence can be exhibited as an OracleTrace/ActorTrace
+-- value; an impossible sequence (e.g. Uninitialised -> Live, or any
+-- event leaving Stopped/Offline for another state) has no such
+-- value. This fixes the conformance mechanism as shared trace
+-- fixtures checked against these types; the fixture parser/runner
+-- is a later rung, once an implementation exists to record traces
+-- from. No conformance claim is made here.
+
+public export
+data OracleTrace : OracleState -> OracleState -> Type where
+  OracleDone : OracleTrace s s
+  OracleCons : OracleStep s e t -> OracleTrace t u -> OracleTrace s u
+
+public export
+oracleSingle : OracleStep s e t -> OracleTrace s t
+oracleSingle step = OracleCons step OracleDone
+
+public export
+oracleTraceAppend :
+  OracleTrace s t -> OracleTrace t u -> OracleTrace s u
+oracleTraceAppend OracleDone ys = ys
+oracleTraceAppend (OracleCons step rest) ys =
+  OracleCons step (oracleTraceAppend rest ys)
+
+||| Invariant: no trace leaves Stopped for another state.
+public export
+stoppedTraceTerminal : OracleTrace Stopped s -> s = Stopped
+stoppedTraceTerminal OracleDone = Refl
+stoppedTraceTerminal (OracleCons step rest) with (stoppedTerminal step)
+  stoppedTraceTerminal (OracleCons step rest) | Refl =
+    stoppedTraceTerminal rest
+
+||| Example fixture: seed, washout, live, drift, recover through
+||| washout again, pause, resume through washout, stop. Note every
+||| entry to Live is preceded by Warming, as liveOnlyViaWarming
+||| requires.
+public export
+exampleOracleLifecycle : OracleTrace Uninitialised Stopped
+exampleOracleLifecycle =
+  OracleCons SeedStep
+  (OracleCons SeededStep
+  (OracleCons WarmedStep
+  (OracleCons DriftStep
+  (OracleCons RecoverStep
+  (OracleCons WarmedStep
+  (OracleCons PauseLive
+  (OracleCons ResumeStep
+  (OracleCons WarmedStep
+  (OracleCons (StopStep Live) OracleDone)))))))))
+
+public export
+data ActorTrace : ActorState -> ActorState -> Type where
+  ActorDone : ActorTrace s s
+  ActorCons : ActorStep s e t -> ActorTrace t u -> ActorTrace s u
+
+public export
+actorSingle : ActorStep s e t -> ActorTrace s t
+actorSingle step = ActorCons step ActorDone
+
+public export
+actorTraceAppend :
+  ActorTrace s t -> ActorTrace t u -> ActorTrace s u
+actorTraceAppend ActorDone ys = ys
+actorTraceAppend (ActorCons step rest) ys =
+  ActorCons step (actorTraceAppend rest ys)
+
+||| Invariant: no trace leaves Offline for another state.
+public export
+offlineTraceTerminal : ActorTrace Offline s -> s = Offline
+offlineTraceTerminal ActorDone = Refl
+offlineTraceTerminal (ActorCons step rest) with (offlineTerminal step)
+  offlineTraceTerminal (ActorCons step rest) | Refl =
+    offlineTraceTerminal rest
+
+||| Example fixture: wake, act, conflict while acting, reconcile to
+||| Listening (never straight back to Acting), act again, stand
+||| down, go offline.
+public export
+exampleActorLifecycle : ActorTrace Dormant Offline
+exampleActorLifecycle =
+  ActorCons WakeStep
+  (ActorCons ActStep
+  (ActorCons ConflictActing
+  (ActorCons ReconcileStep
+  (ActorCons ActStep
+  (ActorCons DoneStep
+  (ActorCons StandDownListen
+  (ActorCons (OfflineStep Dormant) ActorDone)))))))
