@@ -148,6 +148,12 @@ pub fn apply_effects(
                 else {
                     continue;
                 };
+                // Mechanical gate: a locked gate's door cannot be held by
+                // any hacker route until the upstairs key is read.
+                if def.gates.iter().any(|g| g.door == def_door.id
+                    && !state.gates.iter().any(|s| s.id == g.id && s.unlocked)) {
+                    continue;
+                }
                 let Some(door) = state.doors.iter_mut().find(|d| d.id == def_door.id) else {
                     continue;
                 };

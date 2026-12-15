@@ -1,0 +1,112 @@
+# Negative controls for gates (#296)
+
+Refs #296, section 1: "Negative controls for every gate (a deliberately
+failing fixture proves the gate can go red)."
+
+A gate that has never been seen to fail on a known-bad input is not evidence;
+it may be passing because it stopped looking. This file is the inventory that
+maps each gate to its negative control, or records honestly that none is yet
+evidenced. It does not tick the #296 box: the box ticks only when every gate
+in the denominator below has a recorded control with a receipt.
+
+## Denominator
+
+The denominator is the set of check runs reporting on a pull request against
+`main`, enumerated dated, never from memory. First enumeration:
+15/12/2026, PR #343 head `c502bc9` against main `012c8ab` — 29 check runs:
+21 success, 6 failure, 2 neutral. The 6 failures are the known main-red set
+(Creusot proof, Shared kernel proof / Creusot proofs, Shared kernel proof /
+Creusot verdict, abi-model, fixtures-and-must, test-ghost); a red gate is not
+itself a negative control, because nobody chose that input to be bad.
+
+Re-enumerate when checks are added, renamed, or removed; a renamed gate is a
+new denominator entry until its control is re-evidenced under the new name.
+External app checks (CodeQL, SonarCloud, GitGuardian, Mergify) are listed for
+completeness but their controls belong to the app, not this repo; mark them
+`external`, do not claim them.
+
+## Inventory at 15/12/2026
+
+Status meanings: `evidenced` = control exists in repo and is named below;
+`claimed-unverified` = a document asserts a control but no run receipt is
+linked here yet; `none-recorded` = no control found in this pass — that is a
+gap to close, not proof none exists.
+
+| Gate (check run name) | Negative control | Status |
+|---|---|---|
+| config-scenario-check (Nickel negative fixtures + round-trip) | Negative fixtures named in the check itself; `negative fixtures` also referenced in `.github/workflows/ci.yml` | evidenced (fixture), receipt to link |
+| runtime-smoke (real TUI boots, paints, quits) | Stub apps that each break one of the four checks and must be rejected with the matching verdict (`justfile` smoke recipe; `crates/idaptik-tui/tests/runtime_smoke.rs`) | evidenced (fixture), receipt to link |
+| weevil-adapter (kernel at pinned rev + idaptik-weevil tests/clippy/fmt) | `firing_*` tests: one exact edit per case (widened field, reorder, signedness, dropped field, missing struct, array member, wrong/missing define), check must fail for that reason (`docs/dev-notes/weevil-integration.md`) | claimed-unverified |
+| abi-model (Idris2 gate) | Smoke comparator negative control first: a wrong renderer must be rejected (`crates/idaptik-ffi/abi/smoke/Main.idr`) — covers the comparator, not the whole gate | claimed-unverified, partial |
+| bevy-frontend (tests + clippy) | none recorded | none-recorded |
+| Creusot ledgers | `scripts/creusot_ledger_check.sh --self-test`: positive controls plus mutants (unledgered `#[trusted]`, orphan row, deleted row, zero denominator, stripped contract, cfg-out impl forms, unclassified/orphan classification rows), run in CI before the gate itself (`.github/workflows/creusot-proof.yml`) | evidenced (fixture), receipt to link |
+| Creusot proof | Planted anti-stall mutant plus contrast mutants in `.github/workflows/creusot-proof.yml`: each must translate cleanly, then fail the proof (not the build) on the named contract; a mutant that proves, or fails for the wrong reason, fails the gate. The gate being red on main is separate and is not itself the control | evidenced (fixture), receipt to link |
+| Shared gate lock closure | none recorded | none-recorded |
+| Shared kernel proof / Creusot proofs (cargo creusot prove) | none recorded | none-recorded |
+| Shared kernel proof / Creusot theatre gate | none recorded — a theatre gate especially needs a control that proves it can catch theatre | none-recorded |
+| Shared kernel proof / Creusot verdict | none recorded | none-recorded |
+| Shared kernel proof / Detect Creusot obligations | none recorded | none-recorded |
+| actions.lock is in sync with the workflow YAML | `scripts/check-lock-sync.sh --self-test` clean and firing fixtures, run by the `lock-sync-check` recipe in `fixture-tests` before the check itself | evidenced (fixture), receipt to link |
+| analyze (actions, none) | none recorded | none-recorded |
+| analyze (rust, none) | none recorded | none-recorded |
+| fixtures-and-must (shell suites + Mustfile probes) | `tests/must_check_test.sh` offline fixtures run the real Must dispatcher in a minimal repository; no control yet proves the whole gate lane goes red when a suite or probe fails | claimed-unverified, partial |
+| fmt (rustfmt --check) | none recorded | none-recorded |
+| machine-readable (DEED, K9, Nickel, coordination) | `tests/machine_readable_migration_test.sh` offline structural checks and `tests/coordination_k9_check_test.sh` offline mutation tests for the coordination guard; no malformed DEED/K9 fixture yet proves `scripts/machine_readable_check.sh` itself rejects bad input | claimed-unverified, partial |
+| scan / gitleaks | `tests/secret_scan_self_test.sh` (`just secret-gate-test`, in `fixture-tests`): planted fake value (never a real secret), cache and history mutations must each change the verdict; runs offline against `tests/fixtures/fake-gitleaks.sh` or a real scanner | evidenced (fixture), receipt to link |
+| session-loopback (Burble relay + two-seat determinism gate) | none recorded | none-recorded |
+| supply-chain (cargo-deny) | none recorded | none-recorded |
+| test-ghost (core/tui/ffi + clippy + fmt) | none recorded | none-recorded |
+| vendor-parity (bevy_winit patch gate) | `tests/vendor_winit_check_test.sh` (`just vendor-winit-test`, in `fixture-tests`): clean fixture passes, firing fixtures fail for the intended reason, offline against a staged published crate and sparse-index JSONL | evidenced (fixture), receipt to link |
+| CodeQL | app-owned | external |
+| SonarCloud Code Analysis | app-owned | external |
+| GitGuardian Security Checks | app-owned | external |
+| Mergify Merge Protections | app-owned | external |
+| Mergify Merge Queue | app-owned | external |
+| Summary | app-owned | external |
+
+Count at first enumeration: 29 gates = 2 evidenced-fixture, 2
+claimed-unverified, 19 none-recorded, 6 external. No percentage without this
+denominator; recount on every update.
+
+Correction, 15/12/2026 (watchdog, after PR #346 merged as `985d208`): the
+first pass missed controls already in the repo. Seven rows above are
+corrected from `none-recorded` on evidence read on `main` that day — five to
+evidenced-fixture (Creusot ledgers, Creusot proof, actions.lock sync,
+scan/gitleaks, vendor-parity) and two to claimed-unverified partial
+(fixtures-and-must, machine-readable). Recount over the same denominator:
+29 gates = 7 evidenced-fixture, 4 claimed-unverified, 12 none-recorded,
+6 external. No gate was added or removed, and no receipt is claimed here:
+linking dated run receipts for the evidenced fixtures is still step 1 below.
+The coverage floor gate (`scripts/coverage_floor_check.sh`) gained a
+committed negative control in PR #348 (`4340d07`,
+`tests/coverage_floor_check_test.sh`, 9 cases) the same day; it is not in
+this denominator because it is not yet a reporting check run, and it joins
+the denominator when the maintainer workflow patch wires it into CI.
+
+## Recording protocol
+
+For each gate, a control counts only with all of:
+
+1. The deliberately bad input, committed as a fixture or generated by a named
+   test — never a real secret, never a weakened production check.
+2. The expected failure: which gate goes red, and the reason it must give.
+   Failing for the wrong reason is a failed control.
+3. A dated receipt: commit SHA, CI run or local command, tool versions.
+4. The paired positive: the same gate green on the unmutated input in the
+   same run, so red/green is attributable to the mutation alone.
+
+Controls must not be wired so the deliberately bad fixture reddens `main`:
+run them as tests asserting rejection, or in a lane whose expected outcome is
+the failure. If a control starts passing (gate accepts the bad input), that
+is a gate defect to fix at the cause — never edit the fixture to agree.
+
+## Next steps in order
+
+1. Link run receipts for the 2 evidenced fixtures; verify the 2
+   claimed-unverified controls actually run in CI.
+2. Add controls for the security-shaped gates first. Gitleaks is now
+   evidenced above; remaining: a malformed DEED/K9 fixture the
+   machine-readable gate itself must reject, and a supply-chain
+   banned-crate fixture.
+3. Then the proof gates (theatre gate first), then the rest, one bounded
+   slice per PR, updating the count above each time.
