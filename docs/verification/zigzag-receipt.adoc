@@ -91,3 +91,26 @@ round-trip in the harness runs on a throwaway copy.
   live run, but a route is a sequence of whole steps: the UI step pauses
   and resumes inside itself, so a snapshot is never taken while the run is
   paused. An interaction that needs two actions at once stays out of reach.
+
+== Tick-sized actions and trace classes
+
+A second exploration in the same file moves one tick at a time. Seven
+actions (pause, resume, snapshot-and-restore, camera uplink, pivot, move,
+force crisis) are combined into every sequence of four: 2401 sequences,
+exhaustive, not sampled. The aspect-owned invariants are checked after
+every action, with one more owned by UI: while the harness has paused the
+run, the clock must not move.
+
+Each action declares a footprint, the state fields it may read or write.
+Two actions with disjoint footprints are independent, and one sequence per
+class of sequences equal up to swapping independent neighbours would be
+explored. With read-and-write footprints no pair is independent here:
+every ticking action touches the clock and a snapshot reads the whole
+state. So all 2401 are run, and
+`declared_footprints_leave_no_pair_independent` records that.
+
+A finer declaration is not safe to adopt on the evidence of a healthy
+run. A snapshot changes nothing on healthy code and commutes with every
+other action there, yet a snapshot that drops the paused flag does not
+commute with pause. The measurement is in zigzag-testing,
+`docs/experiments/E3-trace-classes.adoc`.

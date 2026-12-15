@@ -658,3 +658,191 @@ fn a_paused_run_stays_paused_through_snapshot_and_restore() {
         "a paused run's clock does not move"
     );
 }
+
+// --- Tick-sized actions and trace classes --------------------------------
+// The routes above move in whole 30-tick steps, so two aspects' actions
+// never overlap in time: a snapshot is never taken while the run is paused.
+// Here an action is one tick (or one snapshot), and every sequence of
+// TRACE_DEPTH actions is explored, so such overlaps are reached.
+//
+// Two actions are independent when their declared footprints are disjoint;
+// one sequence per class of sequences equal up to swapping adjacent
+// independent actions is explored. The footprints declared here are read
+// AND write sets, which is what makes that reduction sound. With them
+// every pair is dependent (see `declared_footprints_leave_no_pair_independent`),
+// so nothing is skipped: the declaration is recorded so that a later, finer
+// one has something to be checked against.
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Act {
+    Pause,
+    Resume,
+    Snap,
+    Camera,
+    Pivot,
+    Move,
+    Crisis,
+}
+
+const ACTS: [Act; 7] = [
+    Act::Pause,
+    Act::Resume,
+    Act::Snap,
+    Act::Camera,
+    Act::Pivot,
+    Act::Move,
+    Act::Crisis,
+];
+
+const TRACE_DEPTH: usize = 4;
+
+/// The whole state: the footprint of an action that reads all of it.
+const WHOLE_STATE: &str = "*";
+
+/// Declared footprint of an action: the top-level state fields it may read
+/// or write. Every ticking action reads and writes the clock; a snapshot
+/// reads everything.
+fn footprint(a: Act) -> &'static [&'static str] {
+    match a {
+        Act::Pause | Act::Resume => &["paused", "t"],
+        Act::Snap => &[WHOLE_STATE],
+        Act::Camera => &["t", "actions", "alert", "bandwidth", "stats"],
+        Act::Pivot => &["t", "agents", "stats"],
+        Act::Move => &["t", "player", "billy"],
+        Act::Crisis => &["t", "phase", "alert", "billy"],
+    }
+}
+
+fn independent(a: Act, b: Act) -> bool {
+    let (fa, fb) = (footprint(a), footprint(b));
+    if fa.contains(&WHOLE_STATE) || fb.contains(&WHOLE_STATE) {
+        return false;
+    }
+    !fa.iter().any(|f| fb.contains(f))
+}
+
+/// Whether a sequence is the one explored for its class: the least in
+/// dictionary order. It is not least exactly when some later action is
+/// smaller than an earlier one and independent of everything between.
+fn is_class_representative(seq: &[Act]) -> bool {
+    for i in 0..seq.len() {
+        for j in (i + 1)..seq.len() {
+            if seq[j] < seq[i] && seq[i..j].iter().all(|x| independent(*x, seq[j])) {
+                return false;
+            }
+        }
+    }
+    true
+}
+
+/// Apply one action, then check every aspect-owned invariant. While the
+/// harness has paused the run and not resumed it, the clock must not move:
+/// that invariant is owned by Ui.
+fn apply_act(r: &mut Runner, last_phase: &mut u8, paused: &mut bool, a: Act) {
+    let before = r.sim.state().t;
+    match a {
+        Act::Pause => {
+            r.step(&[Command::Pause { on: true }]);
+            *paused = true;
+        }
+        Act::Resume => {
+            r.step(&[Command::Pause { on: false }]);
+            *paused = false;
+        }
+        Act::Snap => {
+            let snap = r.sim.snapshot();
+            let def = snap.definition.clone();
+            r.sim = GhostLobbySim::restore(def, snap).expect("snapshot restores");
+        }
+        Act::Camera => r.step(&[Command::Uplink {
+            kind: ActionKind::Camera,
+        }]),
+        Act::Pivot => r.step(&[Command::Pivot {
+            target: PivotTarget::Bridge,
+        }]),
+        Act::Move => r.step(&[Command::SetButton {
+            button: Button::Right,
+            down: true,
+        }]),
+        Act::Crisis => r.step(&[Command::ForceCrisis]),
+    }
+    assert_invariants(r, last_phase);
+    if *paused {
+        assert_eq!(
+            r.sim.state().t,
+            before,
+            "invariant broken, owned by [Ui]: the clock moved while the run was paused"
+        );
+    }
+}
+
+fn run_acts(seq: &[Act]) -> Runner {
+    let mut r = Runner::standard();
+    let (mut last_phase, mut paused) = (0u8, false);
+    for a in seq {
+        apply_act(&mut r, &mut last_phase, &mut paused, *a);
+    }
+    r
+}
+
+/// Every sequence of TRACE_DEPTH actions, in dictionary order.
+fn all_act_sequences() -> Vec<Vec<Act>> {
+    let mut seqs: Vec<Vec<Act>> = vec![Vec::new()];
+    for _ in 0..TRACE_DEPTH {
+        seqs = seqs
+            .into_iter()
+            .flat_map(|s| {
+                ACTS.iter().map(move |a| {
+                    let mut t = s.clone();
+                    t.push(*a);
+                    t
+                })
+            })
+            .collect();
+    }
+    seqs
+}
+
+#[test]
+fn declared_footprints_leave_no_pair_independent() {
+    // Recorded as a finding, and as a guard: a finer declaration that makes
+    // some pair independent must come with a check that the pair commutes.
+    let independent_pairs = ACTS
+        .iter()
+        .flat_map(|a| ACTS.iter().map(move |b| (*a, *b)))
+        .filter(|(a, b)| a < b && independent(*a, *b))
+        .count();
+    assert_eq!(independent_pairs, 0);
+}
+
+#[test]
+fn invariants_hold_on_every_trace_class_to_the_depth_explored() {
+    let all = all_act_sequences();
+    assert_eq!(all.len(), ACTS.len().pow(TRACE_DEPTH as u32));
+    let mut explored = 0;
+    let mut snapshot_while_paused = 0;
+    for seq in all.iter().filter(|s| is_class_representative(s)) {
+        // apply_act panics, naming the owner, if an invariant breaks.
+        let _ = run_acts(seq);
+        explored += 1;
+        let mut paused = false;
+        for a in seq {
+            match a {
+                Act::Pause => paused = true,
+                Act::Resume => paused = false,
+                Act::Snap if paused => {
+                    snapshot_while_paused += 1;
+                    break;
+                }
+                _ => {}
+            }
+        }
+    }
+    // With every pair dependent, each sequence is its own class.
+    assert_eq!(explored, all.len());
+    // The overlap whole-step routes cannot produce is reached here.
+    assert!(
+        snapshot_while_paused > 0,
+        "no explored sequence snapshots a paused run"
+    );
+}
