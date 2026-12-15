@@ -408,6 +408,17 @@ pub struct RuntimeState {
     /// Each lift's car (only on a floor with lifts).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub lifts: Vec<LiftState>,
+    /// Mechanical gate state, in definition order. Empty without gates.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub gates: Vec<GateState>,
+}
+
+/// One mechanical gate's runtime state.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct GateState {
+    pub id: String,
+    pub unlocked: bool,
+    pub progress: f64,
 }
 
 /// A lift's car: standing at a stop, or on its way to one.
@@ -624,6 +635,7 @@ impl RuntimeState {
                     trip: None,
                 })
                 .collect(),
+            gates: def.gates.iter().map(|g| GateState { id: g.id.clone(), unlocked: false, progress: 0.0 }).collect(),
         }
     }
 }
