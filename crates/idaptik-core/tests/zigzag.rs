@@ -70,27 +70,86 @@ fn phase_rank(p: Phase) -> u8 {
     }
 }
 
-/// Invariants that must hold after every tick, whatever aspect drove it.
-fn assert_invariants(r: &Runner, last_phase: &mut u8) {
-    let s = r.sim.state();
-    assert!((0.0..=100.0).contains(&s.bandwidth), "bandwidth in bounds");
-    assert!((0.0..=100.0).contains(&s.alert), "alert in bounds");
-    assert!(
-        s.support >= 0.0 && s.support <= 1.0 + 1e-9,
-        "support in bounds"
-    );
-    assert!(s.isolation >= 0.0, "isolation non-negative");
-    assert!(
-        s.player.x.is_finite() && s.billy.x.is_finite(),
-        "positions finite"
-    );
-    assert!(s.t.is_finite() && s.t >= 0.0, "clock finite");
-    let rank = phase_rank(s.phase);
-    assert!(rank >= *last_phase, "phase never goes backwards");
-    *last_phase = rank;
-    if s.ended {
-        assert_eq!(s.phase, Phase::Result, "ended is terminal Result");
+/// What the invariants read after one tick. Mirrors `Obs` in
+/// `verification/idris/zigzag-aspects/ZigzagAspects.idr`, which is where
+/// the ownership of each invariant is stated.
+#[derive(Debug, Clone, Copy)]
+struct Obs {
+    alert: f64,
+    bandwidth: f64,
+    support: f64,
+    isolation: f64,
+    player_x: f64,
+    billy_x: f64,
+    clock: f64,
+    phase: Phase,
+    /// Highest phase rank seen earlier on this route.
+    prev_rank: u8,
+    ended: bool,
+    /// Snapshot, restore, snapshot again reproduced the same state.
+    round_trips: bool,
+}
+
+fn within(lo: f64, hi: f64, x: f64) -> bool {
+    lo <= x && x <= hi
+}
+
+/// The invariant each aspect owns. Mirrors `holds` in the Idris model;
+/// `owned_invariants_match_the_idris_fixtures` checks the two agree on
+/// the shared fixtures.
+fn holds(aspect: Aspect, o: &Obs) -> bool {
+    match aspect {
+        Aspect::Security => within(0.0, 100.0, o.alert),
+        Aspect::Network => within(0.0, 100.0, o.bandwidth),
+        Aspect::Sim => {
+            o.player_x.is_finite() && o.billy_x.is_finite() && o.clock.is_finite() && o.clock >= 0.0
+        }
+        Aspect::Ai => {
+            within(0.0, 1.000000001, o.support)
+                && o.isolation >= 0.0
+                && phase_rank(o.phase) >= o.prev_rank
+        }
+        Aspect::Persistence => o.round_trips,
+        Aspect::Ui => !o.ended || o.phase == Phase::Result,
     }
+}
+
+/// The aspects whose invariant an observation breaks, in order.
+fn broken_by(o: &Obs) -> Vec<Aspect> {
+    ASPECTS.iter().copied().filter(|a| !holds(*a, o)).collect()
+}
+
+fn observe(r: &Runner, prev_rank: u8) -> Obs {
+    let s = r.sim.state();
+    let snap = r.sim.snapshot();
+    let round_trips = GhostLobbySim::restore(snap.definition.clone(), snap.clone())
+        .map(|restored| restored.snapshot() == snap)
+        .unwrap_or(false);
+    Obs {
+        alert: s.alert,
+        bandwidth: s.bandwidth,
+        support: s.support,
+        isolation: s.isolation,
+        player_x: s.player.x,
+        billy_x: s.billy.x,
+        clock: s.t,
+        phase: s.phase,
+        prev_rank,
+        ended: s.ended,
+        round_trips,
+    }
+}
+
+/// Every aspect's invariant must hold after every tick, whatever aspect
+/// drove it. A failure names the aspect that owns the broken invariant.
+fn assert_invariants(r: &Runner, last_phase: &mut u8) {
+    let o = observe(r, *last_phase);
+    let broken = broken_by(&o);
+    assert!(
+        broken.is_empty(),
+        "invariant broken, owned by {broken:?}: {o:?}"
+    );
+    *last_phase = phase_rank(o.phase);
 }
 
 /// One aspect step: 30 ticks of that aspect's pressure through the
@@ -465,4 +524,113 @@ fn clock_and_io_faults_diverge_from_the_unfaulted_twin() {
         !r2.sim.lift_powered(0),
         "lift power fault gates the car (#289)"
     );
+}
+
+// --- Aspect-owned invariants ---------------------------------------------
+// The same rows as the fixtures in
+// verification/idris/zigzag-aspects/ZigzagAspects.idr: one sound
+// observation, then one per aspect that breaks that aspect's invariant and
+// no other. The two tables are kept in step by hand until a shared fixture
+// runner exists.
+
+fn sound_obs() -> Obs {
+    Obs {
+        alert: 10.0,
+        bandwidth: 50.0,
+        support: 0.5,
+        isolation: 0.0,
+        player_x: 100.0,
+        billy_x: 200.0,
+        clock: 3.5,
+        phase: Phase::Crisis,
+        prev_rank: 1,
+        ended: false,
+        round_trips: true,
+    }
+}
+
+#[test]
+fn owned_invariants_match_the_idris_fixtures() {
+    let sound = sound_obs();
+    let fixtures: [(&str, Obs, &[Aspect]); 8] = [
+        ("sound", sound, &[]),
+        (
+            "badAlert",
+            Obs {
+                alert: 150.0,
+                ..sound
+            },
+            &[Aspect::Security],
+        ),
+        (
+            "badBandwidth",
+            Obs {
+                bandwidth: -1.0,
+                ..sound
+            },
+            &[Aspect::Network],
+        ),
+        (
+            "badPosition",
+            Obs {
+                player_x: f64::NAN,
+                ..sound
+            },
+            &[Aspect::Sim],
+        ),
+        (
+            "badSupport",
+            Obs {
+                support: 2.0,
+                ..sound
+            },
+            &[Aspect::Ai],
+        ),
+        (
+            "phaseWentBack",
+            Obs {
+                phase: Phase::Quiet,
+                prev_rank: 1,
+                ..sound
+            },
+            &[Aspect::Ai],
+        ),
+        (
+            "badRoundTrip",
+            Obs {
+                round_trips: false,
+                ..sound
+            },
+            &[Aspect::Persistence],
+        ),
+        (
+            "endedEarly",
+            Obs {
+                ended: true,
+                ..sound
+            },
+            &[Aspect::Ui],
+        ),
+    ];
+    for (name, obs, owners) in fixtures {
+        assert_eq!(broken_by(&obs), owners, "fixture {name}");
+    }
+}
+
+/// The per-tick check must be able to fail, and must name the owner: a
+/// state tampered through the snapshot seam is charged to Security.
+#[test]
+fn a_broken_invariant_names_its_owner() {
+    let mut r = Runner::standard();
+    r.step(&[]);
+    let mut snap = r.sim.snapshot();
+    snap.state.alert = 150.0;
+    let def = snap.definition.clone();
+    let Ok(restored) = GhostLobbySim::restore(def, snap) else {
+        panic!(
+            "the snapshot seam refused the tampered alert: this control no longer reaches the invariant"
+        );
+    };
+    r.sim = restored;
+    assert_eq!(broken_by(&observe(&r, 0)), [Aspect::Security]);
 }

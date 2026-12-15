@@ -1,0 +1,45 @@
+# Zigzag aspect-owned invariants
+
+Status: design-stage, proposed for review. This states in Idris 2 which
+aspect owns which invariant in the zigzag harness, before the Rust harness
+is claimed to conform. It does not prove conformance.
+
+Grounded in `crates/idaptik-core/tests/zigzag.rs`. Before this model the
+harness asserted one set of global range checks after every tick, so a
+failure did not say whose invariant broke.
+
+Model (`ZigzagAspects.idr`):
+
+- `Obs`: the values the invariants read after a tick, and nothing else.
+- `holds : Aspect -> Obs -> Bool`: the invariant each aspect owns.
+- `brokenBy : Obs -> List Aspect`: the owners of whatever an observation
+  breaks.
+
+| Aspect | Invariant it owns |
+|---|---|
+| Security | alert within 0..100 |
+| Network | bandwidth within 0..100 |
+| Sim | player and Billy positions finite; clock finite and not negative |
+| AI | support within 0..1; isolation not negative; phase never goes back |
+| Persistence | snapshot, restore, snapshot again reproduces the state |
+| UI | a run that has ended is in the Result phase |
+
+Every row but Persistence is one of the harness's former global checks,
+shared out. The Persistence row is new: the harness now round-trips the
+live state on every tick.
+
+The assignment is a proposal. The measured basis for it is in
+zigzag-testing, `docs/experiments/E2-mined-footprints.adoc`; where that
+measurement did not decide an owner, the choice here is a judgement and is
+open to correction.
+
+Conformance mechanism: shared fixtures, as for the Oracle echo model. The
+model carries eight observations, one sound and one per broken invariant,
+each with a `Refl` proof of who owns the breakage. The Rust test
+`owned_invariants_match_the_idris_fixtures` carries the same eight rows.
+The two tables are kept in step by hand; a runner that reads one fixture
+file from both sides is a later rung.
+
+Checked locally with Idris 2 0.8.0: the package builds with `--total`, the
+escape scan reports no escapes, and a deliberately wrong owner in one
+fixture is rejected by the type checker.

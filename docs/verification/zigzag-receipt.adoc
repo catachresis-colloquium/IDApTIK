@@ -19,8 +19,13 @@ subsystem at a time. They run in the existing `test-ghost` CI job via
 |UI |Pause/resume; `lift_hint()` surface call
 |===
 
-Invariants after every tick: meters in bounds, positions/clock finite,
-phase monotonic (Quiet -> Crisis -> Result), ended is terminal.
+Invariants after every tick: each aspect owns one, and a failure names
+its owner. Ownership is stated in Idris 2
+(`verification/idris/zigzag-aspects/`) and mirrored by the harness:
+meters in bounds (Security, Network), positions/clock finite (Sim),
+support, isolation and phase monotonic Quiet -> Crisis -> Result (AI),
+snapshot round-trip of the live state (Persistence), ended is terminal
+(UI).
 Pair coverage: all 15 unordered aspect pairs co-occur, among the steps
 that actually ran, across the fixed seed set; asserted. A planned step
 the run never reached does not count (`coverage_counts_only_steps_that_ran`
@@ -72,9 +77,10 @@ round-trip in the harness runs on a throwaway copy.
 
 == Proposed, not implemented
 
-. *Aspect-owned invariants.* Today one set of global range checks runs
-  after every tick. Give each aspect an invariant it owns, so a failure
-  names the aspect.
+. *Stronger aspect-owned invariants.* The owned invariants are the former
+  global range checks shared out, plus a snapshot round-trip. They are
+  still weak: give each aspect an invariant that says something about
+  its own behaviour.
 . *Declared footprints.* For each aspect, the state fields its invariant
   reads; for each command, the fields it may change. The mined sets in the
   measurement above are a starting point, not a declaration.
