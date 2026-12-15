@@ -148,6 +148,9 @@ pub struct PlayerMarker;
 /// Marker: Billy's body quad.
 #[derive(Component)]
 pub struct BillyMarker;
+/// Marker: Molter's body quad (the mole familiar; not the robot vacuum).
+#[derive(Component)]
+pub struct MolterMarker;
 /// Marker: a door slab, by definition index.
 #[derive(Component)]
 pub struct DoorMarker(pub usize);
@@ -373,6 +376,25 @@ pub fn setup_scene(mut commands: Commands, sim: Res<SimState>, mut images: ResMu
                 &painted,
                 sprites::Actor::Guard,
                 &sprites::Pose::all_for(sprites::Actor::Guard),
+            );
+        });
+
+    // Molter: hidden until a floor hosts the companion (state.mole), then
+    // sync_molter places and poses him from canonical state.
+    commands
+        .spawn((
+            GhostLobbySceneMarker,
+            MolterMarker,
+            Sprite::from_color(Color::NONE, Vec2::new(20.0, 14.0)),
+            Transform::from_translation(Vec3::new(0.0, 0.0, Z_ACTOR)),
+            Visibility::Hidden,
+        ))
+        .with_children(|parent| {
+            sprites::spawn_person(
+                parent,
+                &painted,
+                sprites::Actor::Molter,
+                &sprites::Pose::all_for(sprites::Actor::Molter),
             );
         });
 
@@ -736,6 +758,82 @@ pub fn sync_billy(
             root.translation.x = shift;
             root.translation.y = -def.billy.h as f32 * 0.5;
             root.scale = Vec3::new(facing * scale, scale, 1.0);
+        }
+    }
+}
+
+
+/// Molter: placed from the canonical hosted-companion state, hidden on floors
+/// that host no mole. Depth draws him below the floor line and fades him;
+/// pose follows his state (digging, thinking, walking). Render only: no
+/// companion truth is decided here.
+pub fn sync_molter(
+    sim: Res<SimState>,
+    map: Res<SceneMap>,
+    mut body: Query<(&mut Transform, &mut Visibility), With<MolterMarker>>,
+    mut roots: Query<
+        (&sprites::Actor, &mut Transform),
+        (With<sprites::FigureRoot>, Without<MolterMarker>),
+    >,
+    mut poses: Query<(&sprites::Actor, &sprites::Pose, &mut Visibility), Without<MolterMarker>>,
+    mut parts: Query<(&sprites::Actor, &sprites::FigurePart, &mut Sprite), Without<MolterMarker>>,
+    time: Res<Time>,
+) {
+    use idaptik_core::companion::{Facing, MoleState};
+    let Ok((mut tf, mut vis)) = body.single_mut() else {
+        return;
+    };
+    let Some(mole) = sim.sim.state().mole.as_ref().map(|host| &host.state) else {
+        *vis = Visibility::Hidden;
+        return;
+    };
+    if !mole.alive {
+        *vis = Visibility::Hidden;
+        return;
+    }
+    *vis = Visibility::Inherited;
+    let def = sim.sim.definition();
+    // y is the ground anchor; depth sinks him below it (visual offset only).
+    let sink = mole.depth.clamp(0.0, 1.0) * 60.0;
+    let centre = map.at(mole.x, def.world.floor - 7.0 + sink);
+    tf.translation.x = centre.x;
+    tf.translation.y = centre.y;
+    let facing = match mole.facing {
+        Facing::Left => -1.0,
+        Facing::Right => 1.0,
+    };
+    for (actor, mut root) in &mut roots {
+        if *actor == sprites::Actor::Molter {
+            root.translation.y = -7.0;
+            root.scale = Vec3::new(facing, 1.0, 1.0);
+        }
+    }
+    let t = time.elapsed_secs();
+    let frame = ((t * 6.0) as u8) % 4;
+    let want = match mole.state {
+        MoleState::DiggingTrap | MoleState::SabotagingCable => sprites::Pose::Dig(frame),
+        MoleState::MovingUnderground | MoleState::MovingAboveGround | MoleState::Gliding => {
+            sprites::Pose::Walk(((mole.x.abs() / 8.0) as u8) % 4)
+        }
+        MoleState::Idle | MoleState::CarryingItem | MoleState::Distracted => {
+            sprites::Pose::Think(frame)
+        }
+        MoleState::Crushed | MoleState::CaughtByDog | MoleState::Dead => sprites::Pose::Stand,
+    };
+    for (actor, pose, mut v) in &mut poses {
+        if *actor == sprites::Actor::Molter {
+            *v = if *pose == want {
+                Visibility::Inherited
+            } else {
+                Visibility::Hidden
+            };
+        }
+    }
+    // Underground reads as a fade through the floor, not a disappearance.
+    let fade = 1.0 - 0.55 * mole.depth.clamp(0.0, 1.0) as f32;
+    for (actor, part, mut sprite) in &mut parts {
+        if *actor == sprites::Actor::Molter {
+            sprite.color = part.0.with_alpha(part.0.alpha() * fade);
         }
     }
 }
