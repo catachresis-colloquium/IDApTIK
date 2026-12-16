@@ -11,6 +11,9 @@
 #           read    a rule reads it to classify a tick; nothing constrains it
 #           none    nothing reads it
 # Columns: kind <TAB> name <TAB> strength <TAB> owner <TAB> note
+# On a tick where the clock stands still (a paused tick, or a snapshot-and-restore step) the
+# frozen-frame rule requires the whole state to be unchanged. That covers every state field
+# on those ticks, whatever its row says, and is not repeated in the rows.
 # Checked by `the_ownership_inventory_is_complete`: a field or event kind with no row,
 # or a row for something that no longer exists, fails the test.
 snapshot	paused	exact	Ui	pause rule; also: the clock does not move while paused
@@ -29,8 +32,8 @@ state	phase	exact	Ai	phase rule; also never goes back
 state	ended	range	Ui	ended implies the Result phase
 state	support	range	Ai	within 0..1
 state	isolation	range	Ai	not negative
-state	player	range	Sim	x finite; nothing else
-state	billy	range	Sim	x finite; nothing else
+state	player	bounded	Sim	ground rule; closed-door rule; x finite. Horizontal speed and everything else unchecked
+state	billy	bounded	Ai	mode chain (exact for the mode); heading; closed-door rule; x finite. His decisions and timers unchecked
 state	t	range	Sim	finite and not negative; does not move while paused (Ui)
 state	agents	none	-	
 state	camera_detection	none	-	
@@ -41,7 +44,7 @@ state	camera_seen_count	none	-
 state	chute	none	-	
 state	crisis_at	none	-	
 state	dead_nodes	none	-	
-state	doors	none	-	
+state	doors	read	-	the closed-door rule reads each door's plane and whether it is closed
 state	lights_flicker	none	-	
 state	lights_uses	none	-	
 state	net_hack_cd	none	-	
@@ -81,7 +84,7 @@ event	FeedOpened	read	-	counted as other spending
 event	RunStarted	none	-	
 event	SeedAnnounced	none	-	
 event	HackerInputPaused	none	-	
-event	FieldAgentCrossedDoor	none	-	
+event	FieldAgentCrossedDoor	read	-	exempts the player from the closed-door rule for the tick
 event	PivotOpened	none	-	
 event	PivotDenied	none	-	
 event	PivotClosed	none	-	
@@ -111,9 +114,9 @@ event	CameraFlag	none	-
 event	SupportFraying	none	-	
 event	PowerLost	none	-	
 event	PickpocketSucceeded	none	-	
-event	BillyStateChanged	none	-	
+event	BillyStateChanged	exact	Ai	mode chain: the tick's links run from his mode before to his mode after
 event	BillyBeliefFormed	none	-	
-event	BillyBadgedDoor	none	-	
+event	BillyBadgedDoor	read	-	exempts the guard from the closed-door rule for the tick
 event	BossCalled	none	-	
 event	ObjectivesUpdated	none	-	
 event	Extracted	none	-	
