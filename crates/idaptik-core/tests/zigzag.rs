@@ -1237,6 +1237,10 @@ fn meter_and_cooldown_rules_hold_on_a_long_run() {
         denied >= 1,
         "the run denied an uplink for cooldown: {denied}"
     );
+    assert!(
+        r.saw(|e| matches!(e, Event::CrisisBegan { .. })),
+        "the run reached the crisis"
+    );
 }
 
 // --- Tick-sized actions and trace classes --------------------------------
