@@ -192,7 +192,7 @@ Stated in `verification/idris/zigzag-aspects` (`CdTrans`,
 `cooldowns_match_the_idris_fixtures`. `a_broken_cooldown_names_its_owner`
 shows the check can fail on a real run.
 
-`meter_and_cooldown_rules_hold_on_a_long_run` is a reach test for the
+`every_rule_holds_on_a_long_run` is a reach test for the
 rules themselves: a pivot, then a camera uplink asked for on every tick
 until the run ends. It must reach accepted uplinks, denials for cooldown
 and the crisis, and no meter or cooldown rule may fail on the way. The
@@ -203,3 +203,97 @@ turned out to be wrong.
 The net-hack cooldown is a fifth timer of the same shape and is not
 covered: nothing in the harness issues a net hack. The measurement is in
 zigzag-testing, `docs/experiments/E3-cooldowns.adoc`.
+
+== What a command may do
+
+Two exact rules relate a command, or an event, to the change in state
+across the tick that carried it. Every tick is covered.
+
+Pause, owned by UI:: After a tick, or a snapshot-and-restore, the run is
+  paused exactly when the last pause command issued in it said so; with
+  no pause command, exactly when it was paused before.
+Phase, owned by AI:: The phase-change events a tick emits form a chain
+  from the phase before the tick to the phase after it, every link
+  strictly forward (quiet, crisis, result). The number of crisis-began
+  events equals the number of links that enter crisis. A tick with no
+  phase-change event leaves the phase as it was.
+
+Stated in `verification/idris/zigzag-aspects` (`pauseObeys`,
+`phaseObeys`) with 18 fixtures, mirrored in the harness by
+`command_rules_match_the_idris_fixtures`.
+`a_pause_nobody_asked_for_names_its_owner` shows the check can fail on a
+real run.
+
+These rules restate what the code does: the last pause command wins, and
+the phase only moves forward with an event for each move. They catch a
+departure from that behaviour. They do not say the behaviour is the right
+design.
+
+`every_rule_holds_on_a_long_run` now also checks the state invariants on
+every tick and runs to the end of the run, so it covers a run finishing.
+The measurement is in zigzag-testing,
+`docs/experiments/E3-command-rules.adoc`.
+
+== What the harness does not check
+
+`docs/verification/zigzag-ownership.tsv` lists every field of a snapshot
+and every kind of event, with the aspect that owns an invariant over it,
+if any, and how strong that invariant is.
+
+[cols="1,3,1,1",options="header"]
+|===
+| Strength | Meaning | Fields (of 55) | Event kinds (of 69)
+| exact | a rule fixes the value from the value before and the tick's commands or events | 3 | 3
+| bounded | a rule limits how it may move on some ticks | 5 | 0
+| range | only a range, finiteness or one-state relation is checked | 4 | 0
+| read | a rule reads it to classify a tick; nothing constrains it | 2 | 10
+| none | nothing reads it | 41 | 56
+|===
+
+So 41 of 55 fields and 56 of 69 event kinds have no owned invariant. A
+fault that changes only those is not noticed by any rule here. The
+in-memory snapshot round-trip covers every field, but only against a
+fault in save or restore.
+
+The counts are of top-level fields. A row marked exact or bounded may
+still cover only part of a field: the cooldown rule reads each action's
+timer and not its `max`; the rows for `player` and `billy` cover the
+few things the body rules name and leave the rest of each struct unchecked.
+
+`the_ownership_inventory_is_complete` reads the field and variant names
+from the source and fails if one has no row or a row names something that
+no longer exists. `an_incomplete_inventory_is_reported` shows that check
+can fail. Neither test checks that a row's strength is _true_; the
+strengths were assigned by reading the harness.
+
+== Bodies, and a frozen clock
+
+Six rules on what one tick may do to the player's body and the guard's,
+and on a tick in which the clock stands still.
+
+[cols="2,1,4",options="header"]
+|===
+| Rule | Owner | Must hold
+| Frozen frame | UI when paused, Persistence at a snapshot step | If the clock did not move, nothing in the state changed.
+| A paused run stays still | UI | Paused before the tick, paused after it and no resume issued: the clock did not move. Checked on every tick of every run.
+| Ground | Sim | With the player on the floor before and after: the feet are never below the floor line; if grounded, the feet are on it and the vertical speed is zero.
+| Closed doors | Sim for the player, AI for the guard | A door closed before and after the tick is not crossed. Not applied in a lift or on the rope, on a tick that reports the body crossing or badging a door, or to the guard on the tick crisis begins.
+| Guard mode | AI | His state-change events in a tick chain from his mode before to his mode after, and none goes from a mode to itself.
+| Guard heading | AI | If his speed grew in the tick, he is moving the way he faces. Not applied in a lift.
+|===
+
+Stated in `verification/idris/zigzag-aspects` (`BodyTrans`,
+`brokenByBody`) with 17 fixtures, mirrored in the harness by
+`body_rules_match_the_idris_fixtures`. `a_sunken_player_names_its_owner`
+shows the check can fail on a real run.
+
+`every_rule_holds_on_a_long_walk` is a second reach test, one that
+moves: right held, a jump every 40 ticks, an interact every 55, until
+the run ends. The player must leave the ground and the guard must change
+mode, and no rule of any kind may fail.
+
+The frozen-frame rule is the only one here that covers every field. It
+applies only while the clock stands still. The rest say what a body may
+not do in one tick. None says what the guard should decide, where he
+should walk, or what he should see. The measurement is in
+zigzag-testing, `docs/experiments/E3-body-rules.adoc`.
