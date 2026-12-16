@@ -395,16 +395,15 @@ supply-chain-test:
 creusot-verdict-test:
     bash tests/creusot_verdict_negative_control_test.sh
 
-# Negative controls for the test-ghost / bevy-frontend test legs
-# (#296): the declared cargo-test denominator (eight test-ghost
-# packages, idaptik-bevy), clippy -D warnings, fmt line, exit-code
-# propagation and no continue-on-error / || true must each hold,
-# with a firing mutant for every expectation. Offline bash + awk,
-# so it is part of the fixture-tests lane; the fixtures-and-must CI
-# job enumerates its steps in the workflow file, so a CI step for
-# this suite still needs the maintainer workflow patch.
-test-legs-test:
-    bash tests/test_legs_negative_control_test.sh
+# Negative controls for the shared Creusot prove gate (#296): the real
+# pinned check.sh (SHA parsed from creusot-shared-canary.yml) must refuse
+# a prover that proves the planted false contract, one that cannot prove
+# the planted true contract, zero proved-file denominators, and
+# scope-narrowing PROVE_ARGS, while the paired positive passes. Needs
+# git, jq + network to fetch the pinned gate, so it is not part of the
+# offline fixture-tests lane.
+creusot-prove-test:
+    bash tests/creusot_prove_negative_control_test.sh
 
 # --- Vendored bevy_winit patch (issue #105) -------------------------------------
 
