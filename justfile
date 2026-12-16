@@ -353,6 +353,15 @@ fmt-check:
 fmt-test:
     bash tests/fmt_negative_control_test.sh
 
+# Negative controls for the shared Creusot theatre gate (#296): the real
+# pinned gate script (SHA parsed from creusot-shared-canary.yml) must
+# reject a claim with no obligations (T1) and a hollow creusot-std
+# dependency under enforce_hollow (T2), while paired positives pass.
+# Needs git + network to fetch the pinned gate, so it is not part of the
+# offline fixture-tests lane.
+creusot-theatre-test:
+    bash tests/creusot_theatre_negative_control_test.sh
+
 lint:
     cargo clippy --workspace --all-targets -- -D warnings
 
@@ -367,6 +376,15 @@ supply-chain:
 # Needs cargo-deny, so it is not part of the offline fixture-tests lane.
 supply-chain-test:
     bash tests/supply_chain_banned_crate_test.sh
+
+# Negative controls for the shared Creusot verdict gate (#296): the real
+# pinned verdict.sh (SHA parsed from creusot-shared-canary.yml) must refuse
+# every single-mutation observation set with its named class, while the
+# consistent success is Verified and the consistent failure is
+# PolicyStepFailed. Needs git + network to fetch the pinned gate, so it is
+# not part of the offline fixture-tests lane.
+creusot-verdict-test:
+    bash tests/creusot_verdict_negative_control_test.sh
 
 # --- Vendored bevy_winit patch (issue #105) -------------------------------------
 
