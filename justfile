@@ -319,6 +319,14 @@ smoke:
 loopback-check SCRIPT="fixtures/session_relay/capture_script.json" LIVE="fixtures/session_relay/live_script.json":
     bash scripts/loopback_check.sh {{SCRIPT}} {{LIVE}}
 
+# Negative controls for the session-loopback gate's fail-closed preflight
+# (#296): missing mix/cargo/scripts/burble and an already-answering relay
+# port must each be refused by name before any build or relay start, while
+# a satisfied preflight proceeds to the build stage. Not in fixture-tests:
+# needs python3/curl for the throwaway listener, hard-failing if absent.
+session-loopback-test:
+    bash tests/session_loopback_negative_control_test.sh
+
 # Verify the authenticated production host, including peer and host loss.
 private-session-check:
     @source scripts/lib/private-session-check.bash && private_session_check admission-v1 && private_session_check 0.8
