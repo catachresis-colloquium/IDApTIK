@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# The second fault author's own list, unedited: id, file, function, what the change does wrong.
+C01	crates/idaptik-core/src/scenario/sim/mod.rs	tick	The paused branch no longer returns early, so the frame's update still runs and the game advances while paused
+C02	crates/idaptik-core/src/scenario/sim/mod.rs	begin_crisis	Entering crisis puts the guard straight into Assess instead of Entering, skipping his walk-in and shock
+C03	crates/idaptik-core/src/scenario/sim/mod.rs	perform_action_on	A successful uplink action no longer deducts its bandwidth cost
+C04	crates/idaptik-core/src/scenario/sim/mod.rs	perform_action_on	The no-route denial throttle slot is never stamped, so every unrouted press emits UplinkDenied instead of one per throttle window
+C05	crates/idaptik-core/src/scenario/floor_graph.rs	pivot_host	The Bridge pivot target resolves to the ISP ops host instead of the building bridge
+C06	crates/idaptik-core/src/scenario/sim/mod.rs	constrain_by_doors	A door is passable only if it is both held open and unlocked (&& for ||), so a held-open door still blocks
+C07	crates/idaptik-core/src/scenario/sim/mod.rs	can_billy_see_player	Front and rear sight multipliers are swapped: the guard sees at reduced range ahead and full range behind
+C08	crates/idaptik-core/src/scenario/sim/mod.rs	move_billy_toward	The blocked-door latch tests == instead of !=, so the door that blocked the guard is never recorded and he never badges through
+C09	crates/idaptik-core/src/scenario/sim/mod.rs	restore	Restore keeps the fresh run's pending events, so a restored run re-emits RunStarted and SeedAnnounced
+C10	crates/idaptik-core/src/scenario/sim/mod.rs	restore	Restore takes the agents' network sessions from the fresh run instead of the snapshot, losing pivots and trace progress
+C11	crates/idaptik-core/src/scenario/sim/systems.rs	system_timers	The lights-out timer is recomputed from the camera lockout timer instead of from itself, so lights-out ends at once unless a lockout is running
+C12	crates/idaptik-core/src/scenario/sim/systems.rs	system_timers	max_alert is overwritten with the current alert each tick instead of keeping the running maximum
+C13	crates/idaptik-core/src/scenario/sim/systems.rs	system_player	Landing sets the player's top to the ground line without subtracting the body height, so the player rests one body-height too low
+C14	crates/idaptik-core/src/scenario/sim/systems.rs	system_player	Movement noise is normalised by the walking speed instead of the sprint speed, so walking is louder than it should be
+C15	crates/idaptik-core/src/scenario/agents.rs	apply_effects	Killing the lights no longer increments lights_uses (the stat still counts), so the third-use escalation never triggers
+C16	crates/idaptik-core/src/scenario/sim/systems.rs	system_vacuum	The running vacuum moves in the negative x direction, away from the chute
+C17	crates/idaptik-core/src/scenario/sim/systems.rs	system_cameras	A camera detection no longer starts the camera lockout, so cameras can flag again immediately
+C18	crates/idaptik-core/src/scenario/sim/systems.rs	system_support	The low-bandwidth support penalty applies when bandwidth is above the threshold instead of below it
+C19	crates/idaptik-core/src/scenario/sim/systems.rs	system_billy	The guard's arrival test is > SNACK_REACH instead of <, so he goes into shock while still far from the snack and not on reaching it
+C20	crates/idaptik-core/src/scenario/sim/systems.rs	system_objectives	The exit objective is reported Available in the quiet phase and Locked in crisis (wrong phase tested)

@@ -1,0 +1,14 @@
+SPDX-License-Identifier: AGPL-3.0-or-later
+Deliberate fault B09 for a testing experiment. Do not apply to a branch that ships. See README.md.
+
+--- a/crates/idaptik-core/src/scenario/agents.rs
++++ b/crates/idaptik-core/src/scenario/agents.rs
+@@ -174,7 +174,7 @@
+                 let Some(slot) = state.camera_looped.get_mut(index) else {
+                     continue;
+                 };
+-                *slot = c::CAM_LOOP_DUR;
++                *slot = c::PING_DUR;
+                 // Sitting inside the camera is intel as well as cover.
+                 state.camera_ping = c::PING_DUR;
+                 let laundry_view =

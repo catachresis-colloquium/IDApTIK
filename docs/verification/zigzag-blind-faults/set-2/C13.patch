@@ -1,0 +1,14 @@
+SPDX-License-Identifier: AGPL-3.0-or-later
+Deliberate fault C13 for a testing experiment. Do not apply to a branch that ships. See ../README.md.
+
+--- a/crates/idaptik-core/src/scenario/sim/systems.rs
++++ b/crates/idaptik-core/src/scenario/sim/systems.rs
+@@ -159,7 +159,7 @@
+             if !self.state.player.grounded && self.state.player.vy > c::LAND_VY {
+                 self.state.player.noise = self.state.player.noise.max(c::NOISE_LAND);
+             }
+-            self.state.player.y = ground - h;
++            self.state.player.y = ground;
+             self.state.player.vy = 0.0;
+             self.state.player.grounded = true;
+         }

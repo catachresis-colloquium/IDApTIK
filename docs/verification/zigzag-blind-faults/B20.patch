@@ -1,0 +1,14 @@
+SPDX-License-Identifier: AGPL-3.0-or-later
+Deliberate fault B20 for a testing experiment. Do not apply to a branch that ships. See README.md.
+
+--- a/crates/idaptik-core/src/scenario/state.rs
++++ b/crates/idaptik-core/src/scenario/state.rs
+@@ -180,7 +180,7 @@
+ /// One uplink action's cooldown state.
+ #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+ pub struct ActionState {
+-    pub cd: f64,
++    #[serde(skip)] pub cd: f64,
+     pub max: f64,
+ }
+ 

@@ -1,0 +1,14 @@
+SPDX-License-Identifier: AGPL-3.0-or-later
+Deliberate fault B08 for a testing experiment. Do not apply to a branch that ships. See README.md.
+
+--- a/crates/idaptik-core/src/scenario/agents.rs
++++ b/crates/idaptik-core/src/scenario/agents.rs
+@@ -108,7 +108,7 @@
+ /// caller adds those only when a hacker chose to flick the switch.
+ fn darken(state: &mut RuntimeState, cfg: RunConfig) {
+     state.lights_flicker = lights_duration(cfg);
+-    state.billy.stun = state.billy.stun.max(c::LIGHTS_STUN);
++    state.billy.stun = state.billy.stun.min(c::LIGHTS_STUN);
+ }
+ 
+ /// Kill a node's power: it joins the dead nodes, and if it is a room's lights the

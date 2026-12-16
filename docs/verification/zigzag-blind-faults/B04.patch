@@ -1,0 +1,14 @@
+SPDX-License-Identifier: AGPL-3.0-or-later
+Deliberate fault B04 for a testing experiment. Do not apply to a branch that ships. See README.md.
+
+--- a/crates/idaptik-core/src/scenario/sim/mod.rs
++++ b/crates/idaptik-core/src/scenario/sim/mod.rs
+@@ -826,7 +826,7 @@
+         // POST — timer crisis (billy first moves NEXT tick) then lockdown.
+         if self.state.phase == Phase::Quiet {
+             self.state.quiet_remaining = (self.state.crisis_at - self.state.t).max(0.0);
+-            if self.state.quiet_remaining <= 0.0 {
++            if self.state.quiet_remaining < 0.0 {
+                 self.begin_crisis(CrisisReason::Timer);
+             }
+         }

@@ -1,0 +1,14 @@
+SPDX-License-Identifier: AGPL-3.0-or-later
+Deliberate fault C19 for a testing experiment. Do not apply to a branch that ships. See ../README.md.
+
+--- a/crates/idaptik-core/src/scenario/sim/systems.rs
++++ b/crates/idaptik-core/src/scenario/sim/systems.rs
+@@ -958,7 +958,7 @@
+                     snack,
+                     self.preset.billy_speed * self.actor.stats.enter_speed,
+                 );
+-                if dist(self.state.billy.x, snack) < c::SNACK_REACH {
++                if dist(self.state.billy.x, snack) > c::SNACK_REACH {
+                     self.set_billy_mode(BillyMode::Shock);
+                     self.state.billy.state_timer = self.actor.stats.shock_t;
+                     self.state.billy.vx = 0.0;

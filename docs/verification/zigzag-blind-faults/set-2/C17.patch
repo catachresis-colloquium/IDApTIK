@@ -1,0 +1,13 @@
+SPDX-License-Identifier: AGPL-3.0-or-later
+Deliberate fault C17 for a testing experiment. Do not apply to a branch that ships. See ../README.md.
+
+--- a/crates/idaptik-core/src/scenario/sim/systems.rs
++++ b/crates/idaptik-core/src/scenario/sim/systems.rs
+@@ -743,7 +743,6 @@
+             self.state.camera_detection += dt;
+             if self.state.camera_detection >= self.preset.camera_lock {
+                 self.state.camera_detection = 0.0;
+-                self.state.camera_lockout = c::CAM_LOCKOUT;
+                 self.state.camera_seen_count += 1;
+                 self.state.stats.camera_detections += 1;
+                 self.state.alert = clamp(

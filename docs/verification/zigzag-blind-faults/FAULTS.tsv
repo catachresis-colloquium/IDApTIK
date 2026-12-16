@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# The fault author's own list, unedited: id, file, function, what the change does wrong.
+B01	crates/idaptik-core/src/scenario/sim/mod.rs	tick	Pause and resume events are swapped: pausing emits Resumed and resuming emits Paused
+B02	crates/idaptik-core/src/scenario/sim/mod.rs	update	The tick counter is no longer incremented each frame (game time still advances)
+B03	crates/idaptik-core/src/scenario/sim/mod.rs	begin_crisis	Crisis alert boost uses min instead of max, so entering crisis caps alert at the boost instead of raising it to it
+B04	crates/idaptik-core/src/scenario/sim/mod.rs	update	Timer crisis test is < 0 on a value clamped at 0, so the quiet phase never ends by the arrival timer
+B05	crates/idaptik-core/src/scenario/sim/mod.rs	perform_action_on	Cooldown gate compares cd < 0 instead of cd > 0, so an uplink action on cooldown is never denied
+B06	crates/idaptik-core/src/scenario/sim/mod.rs	perform_action_on	A successful uplink sets its cooldown from the action's bandwidth cost instead of its cooldown
+B07	crates/idaptik-core/src/scenario/agents.rs	apply_effects	A routed door's pending countdown is set from route_duration instead of the rolled route_delay
+B08	crates/idaptik-core/src/scenario/agents.rs	darken	Lights-out stun uses min instead of max, so the guard is not stunned when the lights go
+B09	crates/idaptik-core/src/scenario/agents.rs	apply_effects	A looped camera is looped for the ping duration (PING_DUR) instead of the loop duration (CAM_LOOP_DUR)
+B10	crates/idaptik-core/src/scenario/agents.rs	apply_effects	Running the vacuum no longer emits the VacuumRouted event
+B11	crates/idaptik-core/src/scenario/sim/systems.rs	system_support	The pivot hop penalty is added to the support target instead of subtracted
+B12	crates/idaptik-core/src/scenario/sim/systems.rs	system_timers	Alert decay rates are swapped between the quiet phase and the crisis phase
+B13	crates/idaptik-core/src/scenario/sim/systems.rs	system_timers	DoorHoldActive reports the door's route delay as its duration instead of the hold duration
+B14	crates/idaptik-core/src/scenario/sim/systems.rs	system_player	A jump no longer clears the grounded flag, so the player counts as grounded while airborne
+B15	crates/idaptik-core/src/scenario/sim/mod.rs	constrain_by_doors	A body blocked moving right at a closed door is placed 3px past the door plane instead of 3px short of it
+B16	crates/idaptik-core/src/scenario/sim/mod.rs	move_billy_toward	The guard's facing is set opposite to his direction of travel
+B17	crates/idaptik-core/src/scenario/sim/mod.rs	set_billy_mode	BillyStateChanged reads 'from' after the mode was updated, so from equals to
+B18	crates/idaptik-core/src/scenario/sim/mod.rs	restore	Restore takes the tick counter from the fresh run (0) instead of from the snapshot
+B19	crates/idaptik-core/src/scenario/sim/mod.rs	snapshot	Snapshot always records paused as false instead of the run's paused flag
+B20	crates/idaptik-core/src/scenario/state.rs	ActionState (struct field)	Action cooldown remaining (cd) is marked serde(skip), so it is not saved and deserialises as 0

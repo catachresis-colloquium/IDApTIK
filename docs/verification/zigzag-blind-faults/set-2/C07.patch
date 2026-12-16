@@ -1,0 +1,14 @@
+SPDX-License-Identifier: AGPL-3.0-or-later
+Deliberate fault C07 for a testing experiment. Do not apply to a branch that ships. See ../README.md.
+
+--- a/crates/idaptik-core/src/scenario/sim/mod.rs
++++ b/crates/idaptik-core/src/scenario/sim/mod.rs
+@@ -995,7 +995,7 @@
+         let a = &self.actor.stats;
+         let dx = (p.x + self.def.player.w / 2.0) - (b.x + self.def.billy.w / 2.0);
+         let in_front = sign_or(dx, b.facing) == b.facing;
+-        let mut range = self.preset.billy_sight * if in_front { 1.0 } else { a.sight_back };
++        let mut range = self.preset.billy_sight * if in_front { a.sight_back } else { 1.0 };
+         if p.crouching {
+             range *= a.sight_crouch;
+         }

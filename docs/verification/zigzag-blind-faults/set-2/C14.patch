@@ -1,0 +1,14 @@
+SPDX-License-Identifier: AGPL-3.0-or-later
+Deliberate fault C14 for a testing experiment. Do not apply to a branch that ships. See ../README.md.
+
+--- a/crates/idaptik-core/src/scenario/sim/systems.rs
++++ b/crates/idaptik-core/src/scenario/sim/systems.rs
+@@ -194,7 +194,7 @@
+         }
+ 
+         // noise (all contributions max()'d, then a single decay)
+-        let movement_noise = self.state.player.vx.abs() / self.preset.sprint;
++        let movement_noise = self.state.player.vx.abs() / self.preset.player_speed;
+         if self.state.player.sprinting {
+             self.state.player.noise = self
+                 .state
