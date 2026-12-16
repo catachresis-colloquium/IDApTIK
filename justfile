@@ -386,6 +386,15 @@ supply-chain-test:
 creusot-verdict-test:
     bash tests/creusot_verdict_negative_control_test.sh
 
+# Negative controls for the CodeQL analyze matrix denominator (#296):
+# dropping/duplicating a matrix leg, fail-fast, a changed build-mode,
+# hardcoded init inputs or a shared SARIF category must each be refused
+# by name, while the real workflow passes. Guards the declared
+# denominator only; it does not run CodeQL. Offline (bash + awk), but
+# not yet CI-wired: that waits on the maintainer workflow patch.
+codeql-matrix-test:
+    bash tests/codeql_matrix_negative_control_test.sh
+
 # --- Vendored bevy_winit patch (issue #105) -------------------------------------
 
 # Gate the temporary bevy_winit feature patch: the vendored copy must match
