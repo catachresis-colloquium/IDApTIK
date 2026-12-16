@@ -635,3 +635,189 @@ backwardsIsAi = Refl
 export
 bothBrokenNamesBoth : brokenByCommand (MkPauseTrans True Nothing False) (MkPhaseTrans Quiet [] 0 Crisis) = [Ai, Ui]
 bothBrokenNamesBoth = Refl
+
+-- Bodies, and a frozen clock -------------------------------------------------
+-- Rules on what one tick may do to the player's body and the guard's, and
+-- on a tick in which the clock stands still. Each is a law of the
+-- simulation's tick, stated on the state before and after it.
+
+||| The guard's modes.
+public export
+data Mode = Offsite | Entering | Shock | Assess | Investigate | Secure
+          | Guard | CallBoss | Pursue
+
+public export
+modeCode : Mode -> Nat
+modeCode Offsite     = 0
+modeCode Entering    = 1
+modeCode Shock       = 2
+modeCode Assess      = 3
+modeCode Investigate = 4
+modeCode Secure      = 5
+modeCode Guard       = 6
+modeCode CallBoss    = 7
+modeCode Pursue      = 8
+
+||| One tick, as the body rules read it.
+public export
+record BodyTrans where
+  constructor MkBodyTrans
+  clockMoved     : Bool
+  ||| The whole state is the same after the tick as before.
+  stateSame      : Bool
+  ||| Paused before the tick, paused after it, and no resume was issued.
+  staysPaused    : Bool
+  ||| The tick was a snapshot-and-restore step.
+  snapStep       : Bool
+  ||| The player is on the floor before and after.
+  onFloor        : Bool
+  ||| Player's feet after the tick, and the floor line (y grows downward).
+  feet           : Double
+  floorLine      : Double
+  grounded       : Bool
+  vy             : Double
+  ||| The player's centre changed sides of a door closed before and after.
+  playerCrossed  : Bool
+  ||| The same for the guard.
+  guardCrossed   : Bool
+  ||| The guard's state-change events, as (from, to), in order.
+  modeLinks      : List (Mode, Mode)
+  modeBefore     : Mode
+  modeAfter      : Mode
+  ||| The guard's speed before and after, his velocity after, his facing after.
+  speedBefore    : Double
+  speedAfter     : Double
+  vxAfter        : Double
+  facing         : Double
+  ||| The guard is in a lift.
+  riding         : Bool
+
+||| Nothing changes while the clock stands still.
+public export
+frozenFrame : BodyTrans -> Bool
+frozenFrame t = t.clockMoved || t.stateSame
+
+||| A run that stays paused does not advance.
+public export
+pausedStill : BodyTrans -> Bool
+pausedStill t = not (t.staysPaused && t.clockMoved)
+
+||| Feet never below the floor line; grounded means on it and not falling.
+public export
+groundHolds : BodyTrans -> Bool
+groundHolds t =
+  not t.onFloor
+  || (t.feet <= t.floorLine + eps
+      && (not t.grounded
+          || (abs (t.feet - t.floorLine) <= eps && abs t.vy <= eps)))
+
+public export
+modeChainEnd : Mode -> List (Mode, Mode) -> Maybe Mode
+modeChainEnd start [] = Just start
+modeChainEnd start ((from, to) :: rest) =
+  if modeCode from == modeCode start && modeCode to /= modeCode from
+     then modeChainEnd to rest
+     else Nothing
+
+||| The guard's state-change events chain from his mode before to his mode
+||| after, and none goes from a mode to itself.
+public export
+modeObeys : BodyTrans -> Bool
+modeObeys t = case modeChainEnd t.modeBefore t.modeLinks of
+  Just end => modeCode end == modeCode t.modeAfter
+  Nothing  => False
+
+||| If the guard's speed grew, he is moving the way he faces.
+public export
+headingHolds : BodyTrans -> Bool
+headingHolds t =
+  t.riding
+  || t.speedAfter <= t.speedBefore + eps
+  || t.vxAfter * t.facing > 0.0
+
+||| Owners, in the harness's order of aspects: Sim owns the player's body,
+||| Ai the guard's, Persistence a snapshot step that changed something, Ui a
+||| paused tick that did. A proposal, as the other assignments are.
+public export
+brokenByBody : BodyTrans -> List Aspect
+brokenByBody t =
+  (if groundHolds t && not t.playerCrossed then [] else [Sim])
+  ++ (if modeObeys t && headingHolds t && not t.guardCrossed then [] else [Ai])
+  ++ (if frozenFrame t || not t.snapStep then [] else [Persistence])
+  ++ (if pausedStill t && (frozenFrame t || t.snapStep) then [] else [Ui])
+
+-- Fixtures. The Rust harness carries the same rows
+-- (`body_rules_match_the_idris_fixtures`).
+
+public export
+walking : BodyTrans
+walking = MkBodyTrans True False False False True 100.0 100.0 True 0.0
+                      False False [] Guard Guard 1.0 1.5 1.5 1.0 False
+
+export
+walkingHolds : brokenByBody ZigzagAspects.walking = []
+walkingHolds = Refl
+
+export
+midJumpHolds : brokenByBody ({ feet := 80.0, grounded := False, vy := -3.0 } ZigzagAspects.walking) = []
+midJumpHolds = Refl
+
+export
+modeChangeHolds : brokenByBody ({ modeLinks := [(Guard, Assess), (Assess, Pursue)], modeAfter := Pursue } ZigzagAspects.walking) = []
+modeChangeHolds = Refl
+
+export
+slowingHolds : brokenByBody ({ speedAfter := 0.5, vxAfter := -0.5 } ZigzagAspects.walking) = []
+slowingHolds = Refl
+
+export
+pausedTickHolds : brokenByBody ({ clockMoved := False, stateSame := True, staysPaused := True } ZigzagAspects.walking) = []
+pausedTickHolds = Refl
+
+export
+offFloorIsUnchecked : brokenByBody ({ onFloor := False, feet := 500.0 } ZigzagAspects.walking) = []
+offFloorIsUnchecked = Refl
+
+export
+sunkIsSim : brokenByBody ({ feet := 120.0 } ZigzagAspects.walking) = [Sim]
+sunkIsSim = Refl
+
+export
+groundedInAirIsSim : brokenByBody ({ feet := 80.0, vy := -3.0 } ZigzagAspects.walking) = [Sim]
+groundedInAirIsSim = Refl
+
+export
+playerThroughDoorIsSim : brokenByBody ({ playerCrossed := True } ZigzagAspects.walking) = [Sim]
+playerThroughDoorIsSim = Refl
+
+export
+guardThroughDoorIsAi : brokenByBody ({ guardCrossed := True } ZigzagAspects.walking) = [Ai]
+guardThroughDoorIsAi = Refl
+
+export
+modeToItselfIsAi : brokenByBody ({ modeLinks := [(Guard, Guard)] } ZigzagAspects.walking) = [Ai]
+modeToItselfIsAi = Refl
+
+export
+silentModeChangeIsAi : brokenByBody ({ modeAfter := Pursue } ZigzagAspects.walking) = [Ai]
+silentModeChangeIsAi = Refl
+
+export
+backwardsIsAiToo : brokenByBody ({ facing := -1.0 } ZigzagAspects.walking) = [Ai]
+backwardsIsAiToo = Refl
+
+export
+ridingIsUnchecked : brokenByBody ({ facing := -1.0, riding := True } ZigzagAspects.walking) = []
+ridingIsUnchecked = Refl
+
+export
+pausedButMovedIsUi : brokenByBody ({ staysPaused := True } ZigzagAspects.walking) = [Ui]
+pausedButMovedIsUi = Refl
+
+export
+frozenButChangedIsUi : brokenByBody ({ clockMoved := False } ZigzagAspects.walking) = [Ui]
+frozenButChangedIsUi = Refl
+
+export
+snapChangedIsPersistence : brokenByBody ({ clockMoved := False, snapStep := True } ZigzagAspects.walking) = [Persistence]
+snapChangedIsPersistence = Refl
