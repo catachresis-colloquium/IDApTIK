@@ -345,6 +345,15 @@ fmt-check:
 fmt-test:
     bash tests/fmt_negative_control_test.sh
 
+# Negative controls for the shared Creusot theatre gate (#296): the real
+# pinned gate script (SHA parsed from creusot-shared-canary.yml) must
+# reject a claim with no obligations (T1) and a hollow creusot-std
+# dependency under enforce_hollow (T2), while paired positives pass.
+# Needs git + network to fetch the pinned gate, so it is not part of the
+# offline fixture-tests lane.
+creusot-theatre-test:
+    bash tests/creusot_theatre_negative_control_test.sh
+
 lint:
     cargo clippy --workspace --all-targets -- -D warnings
 
