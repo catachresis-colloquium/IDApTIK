@@ -420,6 +420,15 @@ config-check:
     @command -v nickel >/dev/null 2>&1 || { echo "nickel is not installed: run 'just setup'" >&2; exit 1; }
     nickel export config/default.ncl >/dev/null && nickel export config/grounded_slice.ncl >/dev/null && nickel export config/ghost_lobby_floor.ncl >/dev/null && just config-scenario-check && just brand-check && just proof-ledger-check && echo "config: ok (schema applied)"
 
+# Negative controls for the clippy leg of test-ghost/bevy-frontend (#296):
+# real cargo clippy --all-targets -- -D warnings must reject throwaway
+# crates carrying known lint violations (and a plain rustc warning, proving
+# -D warnings is wired) while the paired clean crate passes. Not in
+# fixture-tests: needs the pinned clippy component, and a missing
+# component hard-fails rather than skipping.
+clippy-test:
+    bash tests/clippy_negative_control_test.sh
+
 # Check the Nickel-authored scenario against scenario-schema.ncl: the good
 # fixture must export and round-trip through the Rust validator unchanged, and
 # every bad fixture must be rejected by the contract (mirroring the Rust
