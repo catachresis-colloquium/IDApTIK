@@ -53,7 +53,7 @@ gap to close, not proof none exists.
 | fmt (rustfmt --check) | `tests/fmt_negative_control_test.sh` (`just fmt-test`, merged PR #355 `aad0e6e`): misindented/misspaced throwaway files must be rejected by real `rustfmt --check`, paired formatted file passes, missing rustfmt hard-fails; not in offline `fixture-tests`, not yet CI-wired | claimed-unverified — harness simulated only at merge, first real rustfmt receipt owed |
 | machine-readable (DEED, K9, Nickel, coordination) | `tests/machine_readable_negative_control_test.sh` (`just machine-readable-negative-control-test`, merged PR #354 `7f88d74`): real pinned DEED linter/K9 validator through `scripts/machine_readable_check.sh` on a throwaway layout — paired positive passes, trailing-form deed, schema-less deed and envelope-less Must K9 (K9-S012) rejected with named diagnostics, mutation guards; plus earlier offline structural/coordination suites. Not yet CI-wired | evidenced (fixture), partial — local receipt 15/12/2026: 18 checks, 0 failures, pinned and fully unstubbed; CI receipt to link |
 | scan / gitleaks | `tests/secret_scan_self_test.sh` (`just secret-gate-test`, in `fixture-tests`): planted fake value (never a real secret), cache and history mutations must each change the verdict; runs offline against `tests/fixtures/fake-gitleaks.sh` or a real scanner | evidenced (fixture), receipt to link |
-| session-loopback (Burble relay + two-seat determinism gate) | none recorded | none-recorded |
+| session-loopback (Burble relay + two-seat determinism gate) | `tests/session_loopback_negative_control_test.sh` (`just session-loopback-test`, merged PR #366 `ba22667`): real `scripts/loopback_check.sh` must refuse missing mix/cargo/capture/live/burble by name before any build/relay start (logging stubs assert non-invocation), refuse already-answering relay port 4002 as unverified, paired positive proceeds to build stage; preflight + unverified-relay refusal only, determinism/digest/PeerLost/resync legs still need a real burble+cargo receipt; not yet CI-wired | evidenced (fixture), partial — local receipt 16/12/2026: 7 checks, 0 failures vs real gate script, always-pass mutant caught (7 failures, exit 1, local only); CI receipt to link |
 | supply-chain (cargo-deny) | `tests/supply_chain_banned_crate_test.sh` (`just supply-chain-test`, merged PR #353 `dccfedf`): throwaway crates carrying ttf-parser/ab_glyph/ab_glyph_rasterizer must be rejected as banned by real cargo-deny under a run-time copy of `deny.toml`, paired clean crate passes; missing cargo-deny hard-fails; not in offline `fixture-tests`, not yet CI-wired | claimed-unverified — harness simulated only at merge, first real cargo-deny receipt owed |
 | test-ghost (core/tui/ffi + clippy + fmt) | none recorded | none-recorded |
 | vendor-parity (bevy_winit patch gate) | `tests/vendor_winit_check_test.sh` (`just vendor-winit-test`, in `fixture-tests`): clean fixture passes, firing fixtures fail for the intended reason, offline against a staged published crate and sparse-index JSONL | evidenced (fixture), receipt to link |
@@ -102,15 +102,16 @@ exists yet, and neither suite is CI-wired (maintainer workflow patch).
 Recount over the same denominator: 29 gates = 9 evidenced-fixture,
 5 claimed-unverified, 9 none-recorded, 6 external. No gate added or removed.
 
-Fourth update, 16/12/2026 (watchdog, after PRs #361-#363 merged; main
-`9ed07b9`): the Creusot theatre and verdict suites landed. Both rows move
+Fourth update, 16/12/2026 (watchdog, after PRs #361-#363 and #366 merged;
+main `ba22667`): the Creusot theatre, verdict and session-loopback suites
+landed. All three rows move
 none-recorded to evidenced-fixture (partial) on their dated local
 unstubbed receipts; neither suite is CI-wired yet (maintainer workflow
 patch), and their scope limits are stated in the rows. Recount over the
-same denominator: 29 gates = 11 evidenced-fixture, 5 claimed-unverified,
-7 none-recorded, 6 external. No gate added or removed. Detect, clippy
-and session-loopback suites are in open PRs #364-#366 at this update;
-their rows stay none-recorded until merged with receipts.
+same denominator: 29 gates = 12 evidenced-fixture, 5 claimed-unverified,
+6 none-recorded, 6 external. No gate added or removed. Detect and clippy
+suites are in open PRs #364-#365 at this update; their rows stay
+none-recorded until merged with receipts.
 
 ## Recording protocol
 
@@ -131,7 +132,7 @@ is a gate defect to fix at the cause — never edit the fixture to agree.
 
 ## Next steps in order
 
-1. Link run receipts for the 11 evidenced fixtures; verify the 5
+1. Link run receipts for the 12 evidenced fixtures; verify the 5
    claimed-unverified controls actually run in CI. First real receipts
    owed: rustfmt (fmt) and cargo-deny (supply-chain); CI wiring of all
    three new suites waits on the maintainer workflow patch.
