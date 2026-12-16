@@ -38,24 +38,24 @@ gap to close, not proof none exists.
 | runtime-smoke (real TUI boots, paints, quits) | Stub apps that each break one of the four checks and must be rejected with the matching verdict (`justfile` smoke recipe; `crates/idaptik-tui/tests/runtime_smoke.rs`) | evidenced (fixture), receipt to link |
 | weevil-adapter (kernel at pinned rev + idaptik-weevil tests/clippy/fmt) | `firing_*` tests: one exact edit per case (widened field, reorder, signedness, dropped field, missing struct, array member, wrong/missing define), check must fail for that reason (`docs/dev-notes/weevil-integration.md`) | claimed-unverified |
 | abi-model (Idris2 gate) | Smoke comparator negative control first: a wrong renderer must be rejected (`crates/idaptik-ffi/abi/smoke/Main.idr`) — covers the comparator, not the whole gate | claimed-unverified, partial |
-| bevy-frontend (tests + clippy) | none recorded | none-recorded |
+| bevy-frontend (tests + clippy) | `tests/test_legs_negative_control_test.sh` (`just test-legs-test`, merged PR #370 `6e229bc`): structural fail-closed checker over `ci.yml` + justfile for the bevy test/clippy legs (exact check names, `-D warnings`, exit propagation, no `continue-on-error`/`|| true`), 11 mutants refused by name; plus `tests/clippy_negative_control_test.sh` (`just clippy-test`, merged PR #365 `e76d4e4`) for the clippy leg itself — harness simulated only, first real clippy receipt owed; declared denominator/wiring only, no cargo run | evidenced (fixture), partial — local receipt 16/12/2026: 12 checks, 0 failures, always-pass mutant caught (11 failures, exit 1, local only); clippy leg claimed-unverified (simulated); CI receipt to link |
 | Creusot ledgers | `scripts/creusot_ledger_check.sh --self-test`: positive controls plus mutants (unledgered `#[trusted]`, orphan row, deleted row, zero denominator, stripped contract, cfg-out impl forms, unclassified/orphan classification rows), run in CI before the gate itself (`.github/workflows/creusot-proof.yml`) | evidenced (fixture), receipt to link |
 | Creusot proof | Planted anti-stall mutant plus contrast mutants in `.github/workflows/creusot-proof.yml`: each must translate cleanly, then fail the proof (not the build) on the named contract; a mutant that proves, or fails for the wrong reason, fails the gate. The gate being red on main is separate and is not itself the control | evidenced (fixture), receipt to link |
 | Shared gate lock closure | Pinned standards regression corpus `scripts/tests/check-reusable-closure-test.sh` (metadatastician/standards `d3e4b485a2af90c92a8e18af0888cd19cb132cd9`) run in the `lock-closure` job before the checker itself (`.github/workflows/creusot-shared-canary.yml`, step "Closure checker controls and the reviewed caller graph"): paired shapes that must pass plus failures that must be caught (e.g. a depth-2 ref recorded nowhere, dropped closure) | evidenced (fixture), receipt to link |
-| Shared kernel proof / Creusot proofs (cargo creusot prove) | none recorded | none-recorded |
+| Shared kernel proof / Creusot proofs (cargo creusot prove) | `tests/creusot_prove_negative_control_test.sh` (`just creusot-prove-test`, merged PR #371 `edf68e3`): fetches real `check.sh` at canary-pinned SHA `47616cb5`, prove phase over throwaway caller trees with stub cargo — bad provers, zero denominator, missing cargo-creusot, scope-narrowing `PROVE_ARGS`, no obligations and missing/malformed `why3find.json` refused status 2, caller failure status 1, paired positives pass; gate refusal logic covered, real Creusot/kernel proof not covered; not yet CI-wired | evidenced (fixture), partial — local unstubbed receipt 16/12/2026: 14 checks, 0 failures, always-pass mutant caught (12 failures, exit 1, local only); CI receipt to link |
 | Shared kernel proof / Creusot theatre gate | `tests/creusot_theatre_negative_control_test.sh` (`just creusot-theatre-test`, merged PR #362 `e6f75df`): fetches the real gate at the SHA parsed from the canary workflow — T1 claim with no obligations rejected status 1 annotated `README.md:3`, T2 hollow warning by default / status 1 under `enforce_hollow`, paired positives silent/roadmap/backed-claim; no `.rs` trees, so contract-bound T2/T3 trusted counting is not covered; not yet CI-wired | evidenced (fixture), partial — local unstubbed receipt 16/12/2026: 15 checks, 0 failures, always-pass mutant caught (8 failures, exit 1, local only); CI receipt to link |
 | Shared kernel proof / Creusot verdict | `tests/creusot_verdict_negative_control_test.sh` (`just creusot-verdict-test`, merged PR #363 `9ed07b9`): fetches real `verdict.sh` at canary-pinned SHA `47616cb5` — paired Verified/PolicyStepFailed positives, NotApplicable scope honesty, 9 single-mutation refusals with named classes; reduction covered, workflow wiring of real job results not covered; not yet CI-wired | evidenced (fixture), partial — local unstubbed receipt 16/12/2026: 14 checks, 0 failures, always-Verified mutant caught (13 failures, exit 1, local only); CI receipt to link |
-| Shared kernel proof / Detect Creusot obligations | none recorded | none-recorded |
+| Shared kernel proof / Detect Creusot obligations | `tests/creusot_detect_negative_control_test.sh` (`just creusot-detect-test`, merged PR #364 `16251b4`): fetches real `check.sh` at canary-pinned SHA `47616cb5`, detect phase over throwaway trees — silent, unbacked claim, roadmap not a claim, inline/table-header/dev/target spellings select, 5 lookalikes select nothing, missing tree status 2; no `.rs` trees, contract/trusted counting not covered; not yet CI-wired | evidenced (fixture), partial — local unstubbed receipt 16/12/2026: 27 checks, 0 failures, always-silent mutant caught (9 failures, exit 1, local only); CI receipt to link |
 | actions.lock is in sync with the workflow YAML | `scripts/check-lock-sync.sh --self-test` clean and firing fixtures, run by the `lock-sync-check` recipe in `fixture-tests` before the check itself | evidenced (fixture), receipt to link |
-| analyze (actions, none) | none recorded | none-recorded |
-| analyze (rust, none) | none recorded | none-recorded |
-| fixtures-and-must (shell suites + Mustfile probes) | `tests/must_check_test.sh` offline fixtures run the real Must dispatcher in a minimal repository; no control yet proves the whole gate lane goes red when a suite or probe fails | claimed-unverified, partial |
+| analyze (actions, none) | `tests/codeql_matrix_negative_control_test.sh` (`just codeql-matrix-test`, merged PR #369 `5f8e7dc`): fail-closed structural checker requiring exactly the actions+rust legs (build-mode none), fail-fast false, matrix-sourced init inputs, per-language SARIF category; 9 mutants refused by name; declared denominator only — no CodeQL run, query-level receipt still owed | evidenced (fixture), partial — local receipt 16/12/2026: 10 checks, 0 failures, always-pass mutant caught (9 failures, exit 1, local only); CI receipt to link |
+| analyze (rust, none) | Same `tests/codeql_matrix_negative_control_test.sh` as the actions leg above (merged PR #369 `5f8e7dc`): the checker refuses a dropped, renamed or re-moded rust leg by name; declared denominator only — no CodeQL run, query-level receipt still owed | evidenced (fixture), partial — same local receipt 16/12/2026: 10 checks, 0 failures; CI receipt to link |
+| fixtures-and-must (shell suites + Mustfile probes) | `tests/must_check_test.sh` offline fixtures run the real Must dispatcher in a minimal repository, plus `tests/fixtures_must_negative_control_test.sh` (`just fixtures-must-test`, merged PR #372 `513fdcd`): fail-closed structural checker requiring exactly the 23 declared gate commands of the fixtures-and-must job, each once, exact check name, no `continue-on-error`/`||`/`set +e`; 10 mutants refused by name; declared denominator/wiring only — lane suites not executed by this control, planted-failure CI receipt still owed | evidenced (fixture), partial — local receipt 16/12/2026: 11 checks, 0 failures, always-pass mutant caught (10 failures, exit 1, local only); CI receipt to link |
 | fmt (rustfmt --check) | `tests/fmt_negative_control_test.sh` (`just fmt-test`, merged PR #355 `aad0e6e`): misindented/misspaced throwaway files must be rejected by real `rustfmt --check`, paired formatted file passes, missing rustfmt hard-fails; not in offline `fixture-tests`, not yet CI-wired | claimed-unverified — harness simulated only at merge, first real rustfmt receipt owed |
 | machine-readable (DEED, K9, Nickel, coordination) | `tests/machine_readable_negative_control_test.sh` (`just machine-readable-negative-control-test`, merged PR #354 `7f88d74`): real pinned DEED linter/K9 validator through `scripts/machine_readable_check.sh` on a throwaway layout — paired positive passes, trailing-form deed, schema-less deed and envelope-less Must K9 (K9-S012) rejected with named diagnostics, mutation guards; plus earlier offline structural/coordination suites. Not yet CI-wired | evidenced (fixture), partial — local receipt 15/12/2026: 18 checks, 0 failures, pinned and fully unstubbed; CI receipt to link |
 | scan / gitleaks | `tests/secret_scan_self_test.sh` (`just secret-gate-test`, in `fixture-tests`): planted fake value (never a real secret), cache and history mutations must each change the verdict; runs offline against `tests/fixtures/fake-gitleaks.sh` or a real scanner | evidenced (fixture), receipt to link |
 | session-loopback (Burble relay + two-seat determinism gate) | `tests/session_loopback_negative_control_test.sh` (`just session-loopback-test`, merged PR #366 `ba22667`): real `scripts/loopback_check.sh` must refuse missing mix/cargo/capture/live/burble by name before any build/relay start (logging stubs assert non-invocation), refuse already-answering relay port 4002 as unverified, paired positive proceeds to build stage; preflight + unverified-relay refusal only, determinism/digest/PeerLost/resync legs still need a real burble+cargo receipt; not yet CI-wired | evidenced (fixture), partial — local receipt 16/12/2026: 7 checks, 0 failures vs real gate script, always-pass mutant caught (7 failures, exit 1, local only); CI receipt to link |
 | supply-chain (cargo-deny) | `tests/supply_chain_banned_crate_test.sh` (`just supply-chain-test`, merged PR #353 `dccfedf`): throwaway crates carrying ttf-parser/ab_glyph/ab_glyph_rasterizer must be rejected as banned by real cargo-deny under a run-time copy of `deny.toml`, paired clean crate passes; missing cargo-deny hard-fails; not in offline `fixture-tests`, not yet CI-wired | claimed-unverified — harness simulated only at merge, first real cargo-deny receipt owed |
-| test-ghost (core/tui/ffi + clippy + fmt) | none recorded | none-recorded |
+| test-ghost (core/tui/ffi + clippy + fmt) | `tests/test_legs_negative_control_test.sh` (`just test-legs-test`, merged PR #370 `6e229bc`): structural fail-closed checker for the test-ghost legs (8 test packages, 7 clippy packages `-D warnings`, fmt line, exit/PIPESTATUS propagation, exact check names, no `continue-on-error`/`|| true`), 11 mutants refused by name; plus clippy-leg suite PR #365 `e76d4e4` (simulated only, real clippy receipt owed); declared denominator/wiring only, no cargo run, failing-test receipt still owed | evidenced (fixture), partial — local receipt 16/12/2026: 12 checks, 0 failures, always-pass mutant caught (11 failures, exit 1, local only); CI receipt to link |
 | vendor-parity (bevy_winit patch gate) | `tests/vendor_winit_check_test.sh` (`just vendor-winit-test`, in `fixture-tests`): clean fixture passes, firing fixtures fail for the intended reason, offline against a staged published crate and sparse-index JSONL | evidenced (fixture), receipt to link |
 | CodeQL | app-owned | external |
 | SonarCloud Code Analysis | app-owned | external |
@@ -113,6 +113,21 @@ same denominator: 29 gates = 12 evidenced-fixture, 5 claimed-unverified,
 suites are in open PRs #364-#365 at this update; their rows stay
 none-recorded until merged with receipts.
 
+Fifth update, 16/12/2026 (watchdog, after PRs #364-#365 and #369-#372
+merged; main `edf68e3`, 0 open PRs): the detect, clippy, CodeQL-matrix,
+test-legs, prove and fixtures-must suites landed. The six remaining
+none-recorded rows (bevy-frontend, Shared kernel Creusot proofs, Detect
+Creusot obligations, analyze actions, analyze rust, test-ghost) move to
+evidenced-fixture (partial) on their dated local receipts, and
+fixtures-and-must moves claimed-unverified to evidenced-fixture (partial).
+Scope limits are stated in each row: structural/denominator controls do not
+execute cargo, clippy or CodeQL, the prove control uses stub cargo, and the
+clippy harness was simulated only. Recount over the same denominator,
+verified by row count: 29 gates = 19 evidenced-fixture, 4
+claimed-unverified, 0 none-recorded, 6 external. No gate added or removed.
+Zero none-recorded is not the #296 box ticked: partial rows, claimed rows
+and CI receipts/wiring (maintainer workflow patch) remain.
+
 ## Recording protocol
 
 For each gate, a control counts only with all of:
@@ -132,11 +147,13 @@ is a gate defect to fix at the cause — never edit the fixture to agree.
 
 ## Next steps in order
 
-1. Link run receipts for the 12 evidenced fixtures; verify the 5
-   claimed-unverified controls actually run in CI. First real receipts
-   owed: rustfmt (fmt) and cargo-deny (supply-chain); CI wiring of all
-   three new suites waits on the maintainer workflow patch.
-2. Security-shaped gates now all have a committed control; remaining
-   work there is receipts and CI wiring, not new fixtures.
-3. Then the remaining proof gates (detect next, PR #364 open), then the rest, one bounded
-   slice per PR, updating the count above each time.
+1. Link CI run receipts for the 19 evidenced fixtures (partial rows
+   first); verify the 4 claimed-unverified controls (weevil-adapter,
+   abi-model, fmt, supply-chain) actually run. First real receipts owed:
+   rustfmt (fmt), cargo-deny (supply-chain) and clippy; CI wiring waits on
+   the maintainer workflow patch.
+2. Every gate in the denominator now has a committed control; remaining
+   work is receipts, CI wiring and closing the partial scopes (real
+   cargo/clippy/CodeQL/Creusot runs), not new denominator fixtures.
+3. Then the claimed rows one bounded slice per PR (abi-model/weevil-adapter
+   next), updating the count above each time.
