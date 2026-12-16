@@ -403,6 +403,15 @@ vendor-winit-check:
 vendor-winit-watch:
     bash scripts/vendor_bevy_winit_check.sh watch
 
+# Negative controls for the shared Creusot detect gate (#296): the real
+# pinned check.sh (SHA parsed from creusot-shared-canary.yml) must report
+# obligations/claims/version/crates exactly -- lookalikes select nothing,
+# an unbacked claim is claims=true with obligations=false. Needs git +
+# network to fetch the pinned gate, so it is not part of the offline
+# fixture-tests lane.
+creusot-detect-test:
+    bash tests/creusot_detect_negative_control_test.sh
+
 # --- Config (Nickel) -----------------------------------------------------------
 
 # Check the typed Nickel configuration. A missing nickel binary is a hard
