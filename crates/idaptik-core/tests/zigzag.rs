@@ -1423,6 +1423,139 @@ fn a_pause_nobody_asked_for_names_its_owner() {
     assert_eq!(broken_by_command(&pause, &phase), [Aspect::Ui]);
 }
 
+// --- Ownership inventory ---------------------------------------------------
+// docs/verification/zigzag-ownership.tsv has one row for every field of a
+// snapshot and every kind of event, saying which aspect owns an invariant
+// over it and how strong that invariant is. Most rows say "none". The test
+// below keeps the list complete: a new field or event kind with no row
+// fails it, so what the harness does not check stays written down.
+
+const OWNERSHIP: &str = include_str!("../../../docs/verification/zigzag-ownership.tsv");
+
+/// Names declared in the body that follows `header` in Rust source: `pub`
+/// fields of a struct, or the variants of an enum.
+fn declared(source: &str, header: &str) -> Vec<String> {
+    source
+        .lines()
+        .skip_while(|l| *l != header)
+        .skip(1)
+        .take_while(|l| *l != "}")
+        .filter_map(|l| {
+            let l = l.strip_prefix("    ")?;
+            let l = l.strip_prefix("pub ").unwrap_or(l);
+            let first = l.chars().next()?;
+            if !(first.is_ascii_alphabetic()) {
+                return None;
+            }
+            let name: String = l
+                .chars()
+                .take_while(|c| c.is_ascii_alphanumeric() || *c == '_')
+                .collect();
+            let rest = &l[name.len()..];
+            let is_item = rest.starts_with(':')
+                || rest.starts_with(" {")
+                || rest.starts_with('(')
+                || rest.starts_with(',');
+            is_item.then_some(name)
+        })
+        .collect()
+}
+
+/// What an inventory lacks, and what it lists that does not exist.
+fn inventory_gaps(inventory: &str, wanted: &[(&str, Vec<String>)]) -> Vec<String> {
+    const STRENGTHS: [&str; 5] = ["exact", "bounded", "range", "read", "none"];
+    const OWNERS: [&str; 7] = ["Security", "Network", "Sim", "Ai", "Persistence", "Ui", "-"];
+    let mut gaps = Vec::new();
+    let mut rows: BTreeSet<(String, String)> = BTreeSet::new();
+    for line in inventory
+        .lines()
+        .filter(|l| !l.starts_with('#') && !l.is_empty())
+    {
+        let cols: Vec<&str> = line.split('\t').collect();
+        if cols.len() != 5 || !STRENGTHS.contains(&cols[2]) || !OWNERS.contains(&cols[3]) {
+            gaps.push(format!("malformed row: {line}"));
+            continue;
+        }
+        if (cols[2] == "none" || cols[2] == "read") != (cols[3] == "-") {
+            gaps.push(format!("owner and strength disagree: {line}"));
+        }
+        if !rows.insert((cols[0].to_owned(), cols[1].to_owned())) {
+            gaps.push(format!("listed twice: {} {}", cols[0], cols[1]));
+        }
+    }
+    for (kind, names) in wanted {
+        for name in names {
+            if !rows.remove(&((*kind).to_owned(), name.clone())) {
+                gaps.push(format!("no row for {kind} {name}"));
+            }
+        }
+    }
+    gaps.extend(
+        rows.into_iter()
+            .map(|(k, n)| format!("row for {k} {n}, which does not exist")),
+    );
+    gaps
+}
+
+fn everything_a_run_holds() -> Vec<(&'static str, Vec<String>)> {
+    let mut snapshot = declared(
+        include_str!("../src/scenario/snapshot.rs"),
+        "pub struct RuntimeSnapshot {",
+    );
+    snapshot.retain(|f| f != "state");
+    vec![
+        ("snapshot", snapshot),
+        (
+            "state",
+            declared(
+                include_str!("../src/scenario/state.rs"),
+                "pub struct RuntimeState {",
+            ),
+        ),
+        (
+            "event",
+            declared(include_str!("../src/scenario/event.rs"), "pub enum Event {"),
+        ),
+    ]
+}
+
+#[test]
+fn the_ownership_inventory_is_complete() {
+    let wanted = everything_a_run_holds();
+    // The reader found something to check: an empty list would pass anything.
+    for (kind, names) in &wanted {
+        assert!(names.len() >= 5, "found only {} {kind} names", names.len());
+    }
+    let gaps = inventory_gaps(OWNERSHIP, &wanted);
+    assert!(gaps.is_empty(), "ownership inventory: {gaps:#?}");
+}
+
+/// The completeness check must be able to fail: a field with no row, a row
+/// for nothing, a repeated row and a bad strength are each reported.
+#[test]
+fn an_incomplete_inventory_is_reported() {
+    let wanted = vec![("state", vec!["alert".to_owned(), "doors".to_owned()])];
+    let inventory = "# comment\n\
+        state\talert\tbounded\tSecurity\tnote\n\
+        state\talert\tbounded\tSecurity\tnote\n\
+        state\tghost\tnone\t-\t\n\
+        state\tbadge\tsometimes\t-\t\n\
+        state\tlamp\tnone\tUi\t\n";
+    let gaps = inventory_gaps(inventory, &wanted);
+    for want in [
+        "no row for state doors",
+        "row for state ghost, which does not exist",
+        "listed twice: state alert",
+        "malformed row: state\tbadge\tsometimes\t-\t",
+        "owner and strength disagree: state\tlamp\tnone\tUi\t",
+    ] {
+        assert!(
+            gaps.iter().any(|g| g == want),
+            "missing {want:?} in {gaps:#?}"
+        );
+    }
+}
+
 // --- Tick-sized actions and trace classes --------------------------------
 // The routes above move in whole 30-tick steps, so two aspects' actions
 // never overlap in time: a snapshot is never taken while the run is paused.

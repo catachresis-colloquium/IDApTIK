@@ -1,0 +1,139 @@
+# SPDX-License-Identifier: CC-BY-SA-4.0
+# Ownership inventory for the zigzag harness (crates/idaptik-core/tests/zigzag.rs).
+# One row for every field of a snapshot and every kind of event: which aspect, if any,
+# owns an invariant over it, and how strong that invariant is. A row of "none" is a
+# statement that nothing in the harness would notice the field or event being wrong,
+# apart from the in-memory snapshot round-trip, which covers save and restore only.
+#
+# strength: exact   a rule fixes the value from the value before and the tick's commands or events
+#           bounded a rule limits how it may move on some ticks; other movement is unchecked
+#           range   only a range, finiteness or one-state relation is checked
+#           read    a rule reads it to classify a tick; nothing constrains it
+#           none    nothing reads it
+# Columns: kind <TAB> name <TAB> strength <TAB> owner <TAB> note
+# Checked by `the_ownership_inventory_is_complete`: a field or event kind with no row,
+# or a row for something that no longer exists, fails the test.
+snapshot	paused	exact	Ui	pause rule; also: the clock does not move while paused
+snapshot	cfg	none	-	
+snapshot	definition	none	-	
+snapshot	format	none	-	
+snapshot	rng	none	-	
+snapshot	seed	none	-	
+snapshot	tick	none	-	
+snapshot	validation	none	-	
+state	actions	exact	Network	cooldown rule, on the cd of each kind; max is not read
+state	alert	bounded	Security	frozen and quiet ticks only; range 0..100
+state	bandwidth	bounded	Network	frozen, quiet and uplink ticks only; range 0..100
+state	max_alert	bounded	Security	does not fall; trails alert by at most one tick of decay
+state	phase	exact	Ai	phase rule; also never goes back
+state	ended	range	Ui	ended implies the Result phase
+state	support	range	Ai	within 0..1
+state	isolation	range	Ai	not negative
+state	player	range	Sim	x finite; nothing else
+state	billy	range	Sim	x finite; nothing else
+state	t	range	Sim	finite and not negative; does not move while paused (Ui)
+state	agents	none	-	
+state	camera_detection	none	-	
+state	camera_lockout	none	-	
+state	camera_looped	none	-	
+state	camera_ping	none	-	
+state	camera_seen_count	none	-	
+state	chute	none	-	
+state	crisis_at	none	-	
+state	dead_nodes	none	-	
+state	doors	none	-	
+state	lights_flicker	none	-	
+state	lights_uses	none	-	
+state	net_hack_cd	none	-	
+state	note	none	-	
+state	objective_ledger	none	-	
+state	quiet_remaining	none	-	
+state	result	none	-	
+state	stats	none	-	
+state	supervision	none	-	
+state	throttles	none	-	
+state	usb	none	-	
+state	vacuum	none	-	
+state	feeds	read	-	an open feed takes a tick out of the quiet and uplink classes
+state	arrival_held	none	-	
+state	diversion	none	-	
+state	gates	none	-	
+state	guard_noticed	none	-	
+state	infra	none	-	
+state	intel	none	-	
+state	lifts	none	-	
+state	mole	none	-	
+state	power	none	-	
+state	power_busy	none	-	
+state	signal	none	-	
+state	signal_busy	none	-	
+state	using_console	none	-	
+event	PhaseChanged	exact	Ai	phase rule: the tick's links chain from the phase before to the phase after
+event	CrisisBegan	exact	Ai	phase rule: once for each entry into crisis
+event	UplinkAction	read	-	classifies a tick as an uplink; names the kind charged
+event	AlarmChanged	read	-	tracks whether an alarm is sounding
+event	NetHackAction	read	-	counted as other spending
+event	RescueUsed	read	-	counted as other spending
+event	Signal	read	-	counted as other spending
+event	Power	read	-	counted as other spending
+event	Mole	read	-	counted as other spending
+event	FeedOpened	read	-	counted as other spending
+event	RunStarted	none	-	
+event	SeedAnnounced	none	-	
+event	HackerInputPaused	none	-	
+event	FieldAgentCrossedDoor	none	-	
+event	PivotOpened	none	-	
+event	PivotDenied	none	-	
+event	PivotClosed	none	-	
+event	CameraPinged	none	-	
+event	DoorRouted	none	-	
+event	GateUnlocked	none	-	
+event	VacuumRouted	none	-	
+event	LightsFlickered	none	-	
+event	UplinkDenied	none	-	
+event	NetHackDenied	none	-	
+event	WaterReleased	none	-	
+event	InfraShorted	none	-	
+event	GuardObserved	none	-	
+event	MoleDenied	none	-	
+event	DoorHoldActive	none	-	
+event	NoteSecured	none	-	
+event	NoteExposed	none	-	
+event	UsbTaken	none	-	
+event	UsbThrown	none	-	
+event	UsbSelfWiped	none	-	
+event	BillyTookNote	none	-	
+event	BillyTookUsb	none	-	
+event	ChuteRevealed	none	-	
+event	VacuumLagWarned	none	-	
+event	VacuumFell	none	-	
+event	CameraFlag	none	-	
+event	SupportFraying	none	-	
+event	PowerLost	none	-	
+event	PickpocketSucceeded	none	-	
+event	BillyStateChanged	none	-	
+event	BillyBeliefFormed	none	-	
+event	BillyBadgedDoor	none	-	
+event	BossCalled	none	-	
+event	ObjectivesUpdated	none	-	
+event	Extracted	none	-	
+event	FieldAgentExited	none	-	
+event	MissionFailed	none	-	
+event	RunEnded	none	-	
+event	Paused	none	-	
+event	Resumed	none	-	
+event	Restarted	none	-	
+event	TeamAttentionAllocated	none	-	
+event	CoverageRetargeted	none	-	
+event	FeedClosed	none	-	
+event	FeedDenied	none	-	
+event	ConsoleUsed	none	-	
+event	ArrivalClockStarted	none	-	
+event	RopeTaken	none	-	
+event	HatchDropped	none	-	
+event	FrontDoorPicked	none	-	
+event	LiftCalled	none	-	
+event	LiftDeparted	none	-	
+event	LiftArrived	none	-	
+event	ContextHint	none	-	
+event	TutorialCue	none	-	

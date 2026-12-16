@@ -233,3 +233,35 @@ design.
 every tick and runs to the end of the run, so it covers a run finishing.
 The measurement is in zigzag-testing,
 `docs/experiments/E3-command-rules.adoc`.
+
+== What the harness does not check
+
+`docs/verification/zigzag-ownership.tsv` lists every field of a snapshot
+and every kind of event, with the aspect that owns an invariant over it,
+if any, and how strong that invariant is.
+
+[cols="1,3,1,1",options="header"]
+|===
+| Strength | Meaning | Fields (of 55) | Event kinds (of 69)
+| exact | a rule fixes the value from the value before and the tick's commands or events | 3 | 2
+| bounded | a rule limits how it may move on some ticks | 3 | 0
+| range | only a range, finiteness or one-state relation is checked | 6 | 0
+| read | a rule reads it to classify a tick; nothing constrains it | 1 | 8
+| none | nothing reads it | 42 | 59
+|===
+
+So 42 of 55 fields and 59 of 69 event kinds have no owned invariant. A
+fault that changes only those is not noticed by any rule here. The
+in-memory snapshot round-trip covers every field, but only against a
+fault in save or restore.
+
+The counts are of top-level fields. A row marked exact or bounded may
+still cover only part of a field: the cooldown rule reads each action's
+timer and not its `max`; the Sim row for `player` and `billy` checks that
+one coordinate is finite.
+
+`the_ownership_inventory_is_complete` reads the field and variant names
+from the source and fails if one has no row or a row names something that
+no longer exists. `an_incomplete_inventory_is_reported` shows that check
+can fail. Neither test checks that a row's strength is _true_; the
+strengths were assigned by reading the harness.
