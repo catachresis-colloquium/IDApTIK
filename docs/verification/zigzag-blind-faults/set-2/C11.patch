@@ -1,0 +1,14 @@
+SPDX-License-Identifier: AGPL-3.0-or-later
+Deliberate fault C11 for a testing experiment. Do not apply to a branch that ships. See ../README.md.
+
+--- a/crates/idaptik-core/src/scenario/sim/systems.rs
++++ b/crates/idaptik-core/src/scenario/sim/systems.rs
+@@ -32,7 +32,7 @@
+         let dt = TICK_DT;
+         let s = &mut self.state;
+         s.camera_ping = (s.camera_ping - dt).max(0.0);
+-        s.lights_flicker = (s.lights_flicker - dt).max(0.0);
++        s.lights_flicker = (s.camera_lockout - dt).max(0.0);
+         s.camera_lockout = (s.camera_lockout - dt).max(0.0);
+         s.player.caught_grace = (s.player.caught_grace - dt).max(0.0);
+         // Looped footage runs out camera by camera, in definition order.

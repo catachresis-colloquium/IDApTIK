@@ -1,0 +1,14 @@
+SPDX-License-Identifier: AGPL-3.0-or-later
+Deliberate fault B19 for a testing experiment. Do not apply to a branch that ships. See README.md.
+
+--- a/crates/idaptik-core/src/scenario/sim/mod.rs
++++ b/crates/idaptik-core/src/scenario/sim/mod.rs
+@@ -624,7 +624,7 @@
+             tick: self.tick,
+             rng: self.rng.clone(),
+             state: self.state.clone(),
+-            paused: self.paused,
++            paused: false,
+             validation: self.def.validate(),
+         }
+     }

@@ -1,0 +1,14 @@
+SPDX-License-Identifier: AGPL-3.0-or-later
+Deliberate fault C08 for a testing experiment. Do not apply to a branch that ships. See ../README.md.
+
+--- a/crates/idaptik-core/src/scenario/sim/mod.rs
++++ b/crates/idaptik-core/src/scenario/sim/mod.rs
+@@ -1431,7 +1431,7 @@
+                 Some(d) => d,
+                 None => return,
+             };
+-            if self.state.billy.blocked_door != Some(di) {
++            if self.state.billy.blocked_door == Some(di) {
+                 self.state.billy.blocked_door = Some(di);
+                 self.state.billy.door_wait = 0.0;
+             }

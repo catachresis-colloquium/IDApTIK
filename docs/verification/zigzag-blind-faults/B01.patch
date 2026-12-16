@@ -1,0 +1,14 @@
+SPDX-License-Identifier: AGPL-3.0-or-later
+Deliberate fault B01 for a testing experiment. Do not apply to a branch that ships. See README.md.
+
+--- a/crates/idaptik-core/src/scenario/sim/mod.rs
++++ b/crates/idaptik-core/src/scenario/sim/mod.rs
+@@ -639,7 +639,7 @@
+                 crate::scenario::command::Command::Pause { on } if *on != self.paused => {
+                     self.paused = *on;
+                     self.events
+-                        .push(if *on { Event::Paused } else { Event::Resumed });
++                        .push(if *on { Event::Resumed } else { Event::Paused });
+                 }
+                 crate::scenario::command::Command::Restart => {
+                     self.events.push(Event::Restarted { seed: self.seed });

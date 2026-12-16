@@ -1,0 +1,14 @@
+SPDX-License-Identifier: AGPL-3.0-or-later
+Deliberate fault B12 for a testing experiment. Do not apply to a branch that ships. See README.md.
+
+--- a/crates/idaptik-core/src/scenario/sim/systems.rs
++++ b/crates/idaptik-core/src/scenario/sim/systems.rs
+@@ -63,7 +63,7 @@
+             0.0,
+             100.0,
+         );
+-        let decay = if s.phase == Phase::Quiet {
++        let decay = if s.phase != Phase::Quiet {
+             c::ALERT_DECAY_QUIET
+         } else {
+             c::ALERT_DECAY_CRISIS

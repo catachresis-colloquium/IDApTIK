@@ -1,0 +1,14 @@
+SPDX-License-Identifier: AGPL-3.0-or-later
+Deliberate fault C02 for a testing experiment. Do not apply to a branch that ships. See ../README.md.
+
+--- a/crates/idaptik-core/src/scenario/sim/mod.rs
++++ b/crates/idaptik-core/src/scenario/sim/mod.rs
+@@ -1037,7 +1037,7 @@
+             to: Phase::Crisis,
+             reason: Some(reason),
+         });
+-        self.set_billy_mode(BillyMode::Entering);
++        self.set_billy_mode(BillyMode::Assess);
+         self.events.push(Event::CrisisBegan { reason });
+     }
+ 

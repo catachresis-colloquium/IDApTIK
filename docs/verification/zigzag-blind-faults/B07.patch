@@ -1,0 +1,14 @@
+SPDX-License-Identifier: AGPL-3.0-or-later
+Deliberate fault B07 for a testing experiment. Do not apply to a branch that ships. See README.md.
+
+--- a/crates/idaptik-core/src/scenario/agents.rs
++++ b/crates/idaptik-core/src/scenario/agents.rs
+@@ -158,7 +158,7 @@
+                 let Some(door) = state.doors.iter_mut().find(|d| d.id == def_door.id) else {
+                     continue;
+                 };
+-                door.pending = door.route_delay;
++                door.pending = door.route_duration;
+                 door.badge_logged = false;
+                 let (door_id, delay) = (door.id.clone(), door.route_delay);
+                 state.stats.doors_held += 1;

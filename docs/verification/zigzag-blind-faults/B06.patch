@@ -1,0 +1,14 @@
+SPDX-License-Identifier: AGPL-3.0-or-later
+Deliberate fault B06 for a testing experiment. Do not apply to a branch that ships. See README.md.
+
+--- a/crates/idaptik-core/src/scenario/sim/mod.rs
++++ b/crates/idaptik-core/src/scenario/sim/mod.rs
+@@ -1324,7 +1324,7 @@
+ 
+         self.state.bandwidth -= spec.cost;
+         if let Some(a) = self.state.actions.get_mut(&kind) {
+-            a.cd = spec.cooldown;
++            a.cd = spec.cost;
+         }
+         self.state.stats.hacker_actions += 1;
+         self.events.push(Event::UplinkAction { kind });

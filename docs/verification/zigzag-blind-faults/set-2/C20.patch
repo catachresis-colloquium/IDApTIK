@@ -1,0 +1,14 @@
+SPDX-License-Identifier: AGPL-3.0-or-later
+Deliberate fault C20 for a testing experiment. Do not apply to a branch that ships. See ../README.md.
+
+--- a/crates/idaptik-core/src/scenario/sim/systems.rs
++++ b/crates/idaptik-core/src/scenario/sim/systems.rs
+@@ -1370,7 +1370,7 @@
+         };
+         let exit = if self.state.ended && self.state.stats.extraction.is_some() {
+             ObjectiveStatus::Done
+-        } else if self.state.phase == Phase::Crisis {
++        } else if self.state.phase == Phase::Quiet {
+             ObjectiveStatus::Available
+         } else {
+             ObjectiveStatus::Locked

@@ -1,0 +1,14 @@
+SPDX-License-Identifier: AGPL-3.0-or-later
+Deliberate fault C05 for a testing experiment. Do not apply to a branch that ships. See ../README.md.
+
+--- a/crates/idaptik-core/src/scenario/floor_graph.rs
++++ b/crates/idaptik-core/src/scenario/floor_graph.rs
+@@ -161,7 +161,7 @@
+ /// line can never reach the substation, so all three footholds are named here.
+ pub fn pivot_host(target: PivotTarget) -> &'static str {
+     match target {
+-        PivotTarget::Bridge => "bridge.local",
++        PivotTarget::Bridge => "ops.isp.net",
+         PivotTarget::IspOps => "ops.isp.net",
+         PivotTarget::GridJump => "jump.grid.local",
+     }

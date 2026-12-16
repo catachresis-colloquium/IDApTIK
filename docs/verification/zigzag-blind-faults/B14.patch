@@ -1,0 +1,13 @@
+SPDX-License-Identifier: AGPL-3.0-or-later
+Deliberate fault B14 for a testing experiment. Do not apply to a branch that ships. See README.md.
+
+--- a/crates/idaptik-core/src/scenario/sim/systems.rs
++++ b/crates/idaptik-core/src/scenario/sim/systems.rs
+@@ -139,7 +139,6 @@
+ 
+         if input.edges.contains(&Edge::JumpUp) && self.state.player.grounded && !crouch {
+             self.state.player.vy = c::JUMP_VY;
+-            self.state.player.grounded = false;
+             self.state.player.noise = self.state.player.noise.max(c::NOISE_JUMP);
+             self.state.stats.jumps += 1;
+         }

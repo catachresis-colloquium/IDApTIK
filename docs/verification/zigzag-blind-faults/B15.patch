@@ -1,0 +1,14 @@
+SPDX-License-Identifier: AGPL-3.0-or-later
+Deliberate fault B15 for a testing experiment. Do not apply to a branch that ships. See README.md.
+
+--- a/crates/idaptik-core/src/scenario/sim/mod.rs
++++ b/crates/idaptik-core/src/scenario/sim/mod.rs
+@@ -955,7 +955,7 @@
+                 continue;
+             }
+             if crossed_right {
+-                x = door.x - w / 2.0 - 3.0;
++                x = door.x - w / 2.0 + 3.0;
+             } else {
+                 x = door.x - w / 2.0 + 3.0;
+             }

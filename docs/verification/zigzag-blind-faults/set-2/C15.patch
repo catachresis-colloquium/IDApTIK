@@ -1,0 +1,13 @@
+SPDX-License-Identifier: AGPL-3.0-or-later
+Deliberate fault C15 for a testing experiment. Do not apply to a branch that ships. See ../README.md.
+
+--- a/crates/idaptik-core/src/scenario/agents.rs
++++ b/crates/idaptik-core/src/scenario/agents.rs
+@@ -189,7 +189,6 @@
+             }
+             Effect::LightsKilled(_) => {
+                 darken(state, cfg);
+-                state.lights_uses += 1;
+                 state.stats.light_flickers += 1;
+                 events.push(Event::LightsFlickered {
+                     third_use: state.lights_uses == 3,

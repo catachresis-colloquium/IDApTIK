@@ -1,0 +1,14 @@
+SPDX-License-Identifier: AGPL-3.0-or-later
+Deliberate fault B05 for a testing experiment. Do not apply to a branch that ships. See README.md.
+
+--- a/crates/idaptik-core/src/scenario/sim/mod.rs
++++ b/crates/idaptik-core/src/scenario/sim/mod.rs
+@@ -1268,7 +1268,7 @@
+ 
+         // cooldown gate
+         let cd = self.state.actions.get(&kind).map(|a| a.cd).unwrap_or(0.0);
+-        if cd > 0.0 {
++        if cd < 0.0 {
+             self.state.stats.failed_actions += 1;
+             if let Some(slot) = self.state.throttles.cd.get_mut(i)
+                 && t - *slot >= c::THROTTLE_CDBW

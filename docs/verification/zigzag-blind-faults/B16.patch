@@ -1,0 +1,14 @@
+SPDX-License-Identifier: AGPL-3.0-or-later
+Deliberate fault B16 for a testing experiment. Do not apply to a branch that ships. See README.md.
+
+--- a/crates/idaptik-core/src/scenario/sim/mod.rs
++++ b/crates/idaptik-core/src/scenario/sim/mod.rs
+@@ -1405,7 +1405,7 @@
+             crate::scenario::mathf::sign(dx)
+         };
+         if dir != 0.0 {
+-            self.state.billy.facing = dir;
++            self.state.billy.facing = -dir;
+         }
+         self.state.billy.vx = crate::scenario::mathf::approach(
+             self.state.billy.vx,

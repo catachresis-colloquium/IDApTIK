@@ -1,0 +1,14 @@
+SPDX-License-Identifier: AGPL-3.0-or-later
+Deliberate fault C18 for a testing experiment. Do not apply to a branch that ships. See ../README.md.
+
+--- a/crates/idaptik-core/src/scenario/sim/systems.rs
++++ b/crates/idaptik-core/src/scenario/sim/systems.rs
+@@ -792,7 +792,7 @@
+         if self.state.camera_ping > 0.0 {
+             target += ping_bonus;
+         }
+-        if self.state.bandwidth < c::SUPPORT_LOWBW_X {
++        if self.state.bandwidth > c::SUPPORT_LOWBW_X {
+             target -= c::SUPPORT_LOWBW_PEN;
+         }
+         target -= self.state.alert * c::SUPPORT_ALERT_PEN;
