@@ -165,7 +165,19 @@ toolchain-parity-test:
     bash scripts/toolchain-parity.sh --self-test
 
 # Run every offline shell fixture suite (Rust and Elixir gates remain separate).
-fixture-tests: runtime-doctor-test launcher-fixture-test vendor-winit-test evil-weevil-artifact-test abi-authority-pin-test ci-security-config-test pages-wellknown-test lock-sync-check toolchain-parity-test coordination-k9-test machine-readable-migration-test must-check-test coverage-floor-test pons-scan-test pons-summary-test secret-gate-test fixtures-must-test
+fixture-tests: runtime-doctor-test launcher-fixture-test vendor-winit-test evil-weevil-artifact-test abi-authority-pin-test ci-security-config-test pages-wellknown-test lock-sync-check toolchain-parity-test coordination-k9-test machine-readable-migration-test must-check-test coverage-floor-test pons-scan-test pons-summary-test secret-gate-test fixtures-must-test weevil-adapter-test
+
+# Negative controls for the weevil-adapter gate denominator (#296):
+# the ci.yml job and scripts/weevil_kernel.sh must declare
+# exactly their legs (kernel rev pinned to a full SHA, Zig
+# SHA-256 + exact-version checks, fetched-head check, kernel
+# build, ABI mirror, crate test/clippy/fmt), in order, under
+# the exact check name, with no exit-code swallowing.
+# Structural and offline; it does not fetch evil-weevil or
+# build the kernel. CI step wiring needs the maintainer
+# workflow patch (the fixtures-and-must job enumerates steps).
+weevil-adapter-test:
+    bash tests/weevil_adapter_negative_control_test.sh
 
 must-check-test:
     bash tests/must_check_test.sh
