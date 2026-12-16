@@ -375,3 +375,449 @@ uplinkWithOtherSpendIsOther = Refl
 export
 chatterIsOther : classify (MkTickFacts True 2 0 0 False False) = TOther
 chatterIsOther = Refl
+
+-- Cooldown timers ----------------------------------------------------------
+-- Each uplink kind has a countdown, max 0 (cd - dt) every tick, set to the
+-- kind's cooldown when an uplink of that kind is accepted. Like the meters
+-- it is clamped, so the rule is on a pair of states. Unlike the meters,
+-- every tick is covered: a timer either was set, or counted down, or the
+-- clock stood still.
+
+||| One kind's timer before and after one tick.
+public export
+record CdTrans where
+  constructor MkCdTrans
+  clockMoved : Bool
+  ||| An uplink of this kind was accepted during the tick.
+  accepted   : Bool
+  cdBefore   : Double
+  cdAfter    : Double
+  ||| The kind's configured cooldown.
+  cooldown   : Double
+  ||| One tick.
+  dt         : Double
+
+public export
+maxD : Double -> Double -> Double
+maxD a b = if a >= b then a else b
+
+||| The rule a cooldown timer obeys across one tick.
+public export
+cooldownMoves : CdTrans -> Bool
+cooldownMoves t =
+  t.cdAfter >= 0.0 - eps && t.cdAfter <= t.cooldown + eps
+  && (if not t.clockMoved then abs (t.cdAfter - t.cdBefore) <= eps
+      else if t.accepted then t.cdBefore <= eps
+                              && t.cdAfter >= t.cooldown - t.dt - eps
+      else abs (t.cdAfter - maxD 0.0 (t.cdBefore - t.dt)) <= eps)
+
+||| Network owns the cooldown rule, with the bandwidth rule: together they
+||| are the price of an uplink. A proposal, as the other assignments are.
+public export
+brokenByCd : CdTrans -> List Aspect
+brokenByCd t = if cooldownMoves t then [] else [Network]
+
+-- Cooldown fixtures. Values are exact in binary floating point.
+-- The Rust harness carries the same rows (`cooldowns_match_the_idris_fixtures`).
+
+public export
+countingT : CdTrans
+countingT = MkCdTrans True False 2.0 1.75 4.0 0.25
+
+public export
+acceptedT : CdTrans
+acceptedT = MkCdTrans True True 0.0 3.75 4.0 0.25
+
+export
+countingHolds : brokenByCd ZigzagAspects.countingT = []
+countingHolds = Refl
+
+export
+acceptedHolds : brokenByCd ZigzagAspects.acceptedT = []
+acceptedHolds = Refl
+
+export
+restingHolds : brokenByCd ({ cdBefore := 0.0, cdAfter := 0.0 } ZigzagAspects.countingT) = []
+restingHolds = Refl
+
+export
+lastTickHolds : brokenByCd ({ cdBefore := 0.125, cdAfter := 0.0 } ZigzagAspects.countingT) = []
+lastTickHolds = Refl
+
+export
+frozenTimerHolds : brokenByCd ({ clockMoved := False, cdAfter := 2.0 } ZigzagAspects.countingT) = []
+frozenTimerHolds = Refl
+
+export
+setAtFullHolds : brokenByCd ({ cdAfter := 4.0 } ZigzagAspects.acceptedT) = []
+setAtFullHolds = Refl
+
+export
+stuckIsNetwork : brokenByCd ({ cdAfter := 2.0 } ZigzagAspects.countingT) = [Network]
+stuckIsNetwork = Refl
+
+export
+tooFastIsNetwork : brokenByCd ({ cdAfter := 1.5 } ZigzagAspects.countingT) = [Network]
+tooFastIsNetwork = Refl
+
+export
+roseUnaskedIsNetwork : brokenByCd ({ cdAfter := 3.0 } ZigzagAspects.countingT) = [Network]
+roseUnaskedIsNetwork = Refl
+
+export
+frozenTimerMovedIsNetwork : brokenByCd ({ clockMoved := False } ZigzagAspects.countingT) = [Network]
+frozenTimerMovedIsNetwork = Refl
+
+export
+notSetIsNetwork : brokenByCd ({ cdAfter := 0.0 } ZigzagAspects.acceptedT) = [Network]
+notSetIsNetwork = Refl
+
+export
+acceptedOnCooldownIsNetwork : brokenByCd ({ cdBefore := 1.0 } ZigzagAspects.acceptedT) = [Network]
+acceptedOnCooldownIsNetwork = Refl
+
+export
+aboveCooldownIsNetwork : brokenByCd ({ cdAfter := 5.0 } ZigzagAspects.acceptedT) = [Network]
+aboveCooldownIsNetwork = Refl
+
+export
+negativeIsNetwork : brokenByCd ({ cdBefore := 0.0, cdAfter := -1.0 } ZigzagAspects.countingT) = [Network]
+negativeIsNetwork = Refl
+
+-- What a command may do ----------------------------------------------------
+-- Two exact rules relating a command, or an event, to the change in state
+-- across the tick that carried it. Every tick is covered.
+
+public export
+Eq Phase where
+  Quiet  == Quiet  = True
+  Crisis == Crisis = True
+  Result == Result = True
+  _      == _      = False
+
+||| The paused flag across one tick or one snapshot-and-restore.
+public export
+record PauseTrans where
+  constructor MkPauseTrans
+  pausedBefore : Bool
+  ||| The last pause command issued, if any: `Just True` pauses.
+  command      : Maybe Bool
+  pausedAfter  : Bool
+
+||| The run is paused exactly when the last pause command said so; with no
+||| pause command, exactly when it was paused before.
+public export
+pauseObeys : PauseTrans -> Bool
+pauseObeys t = t.pausedAfter == (case t.command of
+                                   Just on => on
+                                   Nothing => t.pausedBefore)
+
+||| The phase across one tick, with the phase-change events it emitted.
+public export
+record PhaseTrans where
+  constructor MkPhaseTrans
+  phaseBefore : Phase
+  ||| Each phase-change event, as (from, to), in the order emitted.
+  links       : List (Phase, Phase)
+  ||| Crisis-began events emitted.
+  crisisBegan : Nat
+  phaseAfter  : Phase
+
+||| The links form a chain from `start`, each strictly forward; returns
+||| where the chain ends, or Nothing if it is broken.
+public export
+chainEnd : Phase -> List (Phase, Phase) -> Maybe Phase
+chainEnd start [] = Just start
+chainEnd start ((from, to) :: rest) =
+  if from == start && rank to > rank from then chainEnd to rest else Nothing
+
+public export
+entersCrisis : List (Phase, Phase) -> Nat
+entersCrisis [] = 0
+entersCrisis ((_, Crisis) :: rest) = S (entersCrisis rest)
+entersCrisis (_ :: rest) = entersCrisis rest
+
+||| The events chain from the phase before to the phase after, and crisis
+||| is announced once for each time it is entered.
+public export
+phaseObeys : PhaseTrans -> Bool
+phaseObeys t =
+  (case chainEnd t.phaseBefore t.links of
+     Just end => end == t.phaseAfter
+     Nothing  => False)
+  && t.crisisBegan == entersCrisis t.links
+
+||| Ui owns the pause rule and Ai the phase rule. A proposal.
+public export
+brokenByCommand : PauseTrans -> PhaseTrans -> List Aspect
+brokenByCommand p q =
+  (if phaseObeys q then [] else [Ai]) ++ (if pauseObeys p then [] else [Ui])
+
+-- Fixtures. The Rust harness carries the same rows
+-- (`command_rules_match_the_idris_fixtures`).
+
+public export
+stillRunning : PauseTrans
+stillRunning = MkPauseTrans False Nothing False
+
+public export
+stillQuiet : PhaseTrans
+stillQuiet = MkPhaseTrans Quiet [] 0 Quiet
+
+export
+nothingHappenedHolds : brokenByCommand ZigzagAspects.stillRunning ZigzagAspects.stillQuiet = []
+nothingHappenedHolds = Refl
+
+export
+pauseHolds : brokenByCommand (MkPauseTrans False (Just True) True) ZigzagAspects.stillQuiet = []
+pauseHolds = Refl
+
+export
+resumeHolds : brokenByCommand (MkPauseTrans True (Just False) False) ZigzagAspects.stillQuiet = []
+resumeHolds = Refl
+
+export
+staysPausedHolds : brokenByCommand (MkPauseTrans True Nothing True) ZigzagAspects.stillQuiet = []
+staysPausedHolds = Refl
+
+export
+cannotResumeIsUi : brokenByCommand (MkPauseTrans True (Just False) True) ZigzagAspects.stillQuiet = [Ui]
+cannotResumeIsUi = Refl
+
+export
+pauseIgnoredIsUi : brokenByCommand (MkPauseTrans False (Just True) False) ZigzagAspects.stillQuiet = [Ui]
+pauseIgnoredIsUi = Refl
+
+export
+pauseLostIsUi : brokenByCommand (MkPauseTrans True Nothing False) ZigzagAspects.stillQuiet = [Ui]
+pauseLostIsUi = Refl
+
+export
+pausedUnaskedIsUi : brokenByCommand (MkPauseTrans False Nothing True) ZigzagAspects.stillQuiet = [Ui]
+pausedUnaskedIsUi = Refl
+
+export
+crisisHolds : brokenByCommand ZigzagAspects.stillRunning (MkPhaseTrans Quiet [(Quiet, Crisis)] 1 Crisis) = []
+crisisHolds = Refl
+
+export
+endHolds : brokenByCommand ZigzagAspects.stillRunning (MkPhaseTrans Crisis [(Crisis, Result)] 0 Result) = []
+endHolds = Refl
+
+export
+crisisThenEndHolds : brokenByCommand ZigzagAspects.stillRunning (MkPhaseTrans Quiet [(Quiet, Crisis), (Crisis, Result)] 1 Result) = []
+crisisThenEndHolds = Refl
+
+export
+crisisAgainIsAi : brokenByCommand ZigzagAspects.stillRunning (MkPhaseTrans Crisis [(Crisis, Crisis)] 1 Crisis) = [Ai]
+crisisAgainIsAi = Refl
+
+export
+silentChangeIsAi : brokenByCommand ZigzagAspects.stillRunning (MkPhaseTrans Quiet [] 0 Crisis) = [Ai]
+silentChangeIsAi = Refl
+
+export
+announcedNotDoneIsAi : brokenByCommand ZigzagAspects.stillRunning (MkPhaseTrans Crisis [(Crisis, Result)] 0 Crisis) = [Ai]
+announcedNotDoneIsAi = Refl
+
+export
+unannouncedCrisisIsAi : brokenByCommand ZigzagAspects.stillRunning (MkPhaseTrans Quiet [(Quiet, Crisis)] 0 Crisis) = [Ai]
+unannouncedCrisisIsAi = Refl
+
+export
+wrongStartIsAi : brokenByCommand ZigzagAspects.stillRunning (MkPhaseTrans Crisis [(Quiet, Crisis)] 1 Crisis) = [Ai]
+wrongStartIsAi = Refl
+
+export
+backwardsIsAi : brokenByCommand ZigzagAspects.stillRunning (MkPhaseTrans Result [(Result, Crisis)] 1 Crisis) = [Ai]
+backwardsIsAi = Refl
+
+export
+bothBrokenNamesBoth : brokenByCommand (MkPauseTrans True Nothing False) (MkPhaseTrans Quiet [] 0 Crisis) = [Ai, Ui]
+bothBrokenNamesBoth = Refl
+
+-- Bodies, and a frozen clock -------------------------------------------------
+-- Rules on what one tick may do to the player's body and the guard's, and
+-- on a tick in which the clock stands still. Each is a law of the
+-- simulation's tick, stated on the state before and after it.
+
+||| The guard's modes.
+public export
+data Mode = Offsite | Entering | Shock | Assess | Investigate | Secure
+          | Guard | CallBoss | Pursue
+
+public export
+modeCode : Mode -> Nat
+modeCode Offsite     = 0
+modeCode Entering    = 1
+modeCode Shock       = 2
+modeCode Assess      = 3
+modeCode Investigate = 4
+modeCode Secure      = 5
+modeCode Guard       = 6
+modeCode CallBoss    = 7
+modeCode Pursue      = 8
+
+||| One tick, as the body rules read it.
+public export
+record BodyTrans where
+  constructor MkBodyTrans
+  clockMoved     : Bool
+  ||| The whole state is the same after the tick as before.
+  stateSame      : Bool
+  ||| Paused before the tick, paused after it, and no resume was issued.
+  staysPaused    : Bool
+  ||| The tick was a snapshot-and-restore step.
+  snapStep       : Bool
+  ||| The player is on the floor before and after.
+  onFloor        : Bool
+  ||| Player's feet after the tick, and the floor line (y grows downward).
+  feet           : Double
+  floorLine      : Double
+  grounded       : Bool
+  vy             : Double
+  ||| The player's centre changed sides of a door closed before and after.
+  playerCrossed  : Bool
+  ||| The same for the guard.
+  guardCrossed   : Bool
+  ||| The guard's state-change events, as (from, to), in order.
+  modeLinks      : List (Mode, Mode)
+  modeBefore     : Mode
+  modeAfter      : Mode
+  ||| The guard's speed before and after, his velocity after, his facing after.
+  speedBefore    : Double
+  speedAfter     : Double
+  vxAfter        : Double
+  facing         : Double
+  ||| The guard is in a lift.
+  riding         : Bool
+
+||| Nothing changes while the clock stands still.
+public export
+frozenFrame : BodyTrans -> Bool
+frozenFrame t = t.clockMoved || t.stateSame
+
+||| A run that stays paused does not advance.
+public export
+pausedStill : BodyTrans -> Bool
+pausedStill t = not (t.staysPaused && t.clockMoved)
+
+||| Feet never below the floor line; grounded means on it and not falling.
+public export
+groundHolds : BodyTrans -> Bool
+groundHolds t =
+  not t.onFloor
+  || (t.feet <= t.floorLine + eps
+      && (not t.grounded
+          || (abs (t.feet - t.floorLine) <= eps && abs t.vy <= eps)))
+
+public export
+modeChainEnd : Mode -> List (Mode, Mode) -> Maybe Mode
+modeChainEnd start [] = Just start
+modeChainEnd start ((from, to) :: rest) =
+  if modeCode from == modeCode start && modeCode to /= modeCode from
+     then modeChainEnd to rest
+     else Nothing
+
+||| The guard's state-change events chain from his mode before to his mode
+||| after, and none goes from a mode to itself.
+public export
+modeObeys : BodyTrans -> Bool
+modeObeys t = case modeChainEnd t.modeBefore t.modeLinks of
+  Just end => modeCode end == modeCode t.modeAfter
+  Nothing  => False
+
+||| If the guard's speed grew, he is moving the way he faces.
+public export
+headingHolds : BodyTrans -> Bool
+headingHolds t =
+  t.riding
+  || t.speedAfter <= t.speedBefore + eps
+  || t.vxAfter * t.facing > 0.0
+
+||| Owners, in the harness's order of aspects: Sim owns the player's body,
+||| Ai the guard's, Persistence a snapshot step that changed something, Ui a
+||| paused tick that did. A proposal, as the other assignments are.
+public export
+brokenByBody : BodyTrans -> List Aspect
+brokenByBody t =
+  (if groundHolds t && not t.playerCrossed then [] else [Sim])
+  ++ (if modeObeys t && headingHolds t && not t.guardCrossed then [] else [Ai])
+  ++ (if frozenFrame t || not t.snapStep then [] else [Persistence])
+  ++ (if pausedStill t && (frozenFrame t || t.snapStep) then [] else [Ui])
+
+-- Fixtures. The Rust harness carries the same rows
+-- (`body_rules_match_the_idris_fixtures`).
+
+public export
+walking : BodyTrans
+walking = MkBodyTrans True False False False True 100.0 100.0 True 0.0
+                      False False [] Guard Guard 1.0 1.5 1.5 1.0 False
+
+export
+walkingHolds : brokenByBody ZigzagAspects.walking = []
+walkingHolds = Refl
+
+export
+midJumpHolds : brokenByBody ({ feet := 80.0, grounded := False, vy := -3.0 } ZigzagAspects.walking) = []
+midJumpHolds = Refl
+
+export
+modeChangeHolds : brokenByBody ({ modeLinks := [(Guard, Assess), (Assess, Pursue)], modeAfter := Pursue } ZigzagAspects.walking) = []
+modeChangeHolds = Refl
+
+export
+slowingHolds : brokenByBody ({ speedAfter := 0.5, vxAfter := -0.5 } ZigzagAspects.walking) = []
+slowingHolds = Refl
+
+export
+pausedTickHolds : brokenByBody ({ clockMoved := False, stateSame := True, staysPaused := True } ZigzagAspects.walking) = []
+pausedTickHolds = Refl
+
+export
+offFloorIsUnchecked : brokenByBody ({ onFloor := False, feet := 500.0 } ZigzagAspects.walking) = []
+offFloorIsUnchecked = Refl
+
+export
+sunkIsSim : brokenByBody ({ feet := 120.0 } ZigzagAspects.walking) = [Sim]
+sunkIsSim = Refl
+
+export
+groundedInAirIsSim : brokenByBody ({ feet := 80.0, vy := -3.0 } ZigzagAspects.walking) = [Sim]
+groundedInAirIsSim = Refl
+
+export
+playerThroughDoorIsSim : brokenByBody ({ playerCrossed := True } ZigzagAspects.walking) = [Sim]
+playerThroughDoorIsSim = Refl
+
+export
+guardThroughDoorIsAi : brokenByBody ({ guardCrossed := True } ZigzagAspects.walking) = [Ai]
+guardThroughDoorIsAi = Refl
+
+export
+modeToItselfIsAi : brokenByBody ({ modeLinks := [(Guard, Guard)] } ZigzagAspects.walking) = [Ai]
+modeToItselfIsAi = Refl
+
+export
+silentModeChangeIsAi : brokenByBody ({ modeAfter := Pursue } ZigzagAspects.walking) = [Ai]
+silentModeChangeIsAi = Refl
+
+export
+backwardsIsAiToo : brokenByBody ({ facing := -1.0 } ZigzagAspects.walking) = [Ai]
+backwardsIsAiToo = Refl
+
+export
+ridingIsUnchecked : brokenByBody ({ facing := -1.0, riding := True } ZigzagAspects.walking) = []
+ridingIsUnchecked = Refl
+
+export
+pausedButMovedIsUi : brokenByBody ({ staysPaused := True } ZigzagAspects.walking) = [Ui]
+pausedButMovedIsUi = Refl
+
+export
+frozenButChangedIsUi : brokenByBody ({ clockMoved := False } ZigzagAspects.walking) = [Ui]
+frozenButChangedIsUi = Refl
+
+export
+snapChangedIsPersistence : brokenByBody ({ clockMoved := False, snapStep := True } ZigzagAspects.walking) = [Persistence]
+snapChangedIsPersistence = Refl

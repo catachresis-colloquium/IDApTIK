@@ -66,3 +66,53 @@ simulation takes the maximum before a late rise in the same tick.
 
 Checked locally with Idris 2 0.8.0: builds with `--total`, the escape scan
 reports no escapes, and a wrong owner in a transition fixture is rejected.
+
+## Cooldown timers
+
+Each uplink kind's cooldown is a clamped countdown, so its rule is also
+on a pair of states:
+
+- `CdTrans`: one kind's timer before and after a tick, whether the clock
+  moved, and whether an uplink of that kind was accepted.
+- `cooldownMoves : CdTrans -> Bool`, `brokenByCd`: owned by Network.
+
+It carries 14 fixtures, each a `Refl`. The Rust test
+`cooldowns_match_the_idris_fixtures` carries the same rows.
+
+Checked locally with Idris 2 0.8.0: builds with `--total`, the escape scan
+reports no escapes, and a wrong owner in a cooldown fixture is rejected.
+
+## What a command may do
+
+Two exact rules relating a command or event to the state change across
+its tick:
+
+- `PauseTrans`, `pauseObeys`: the run is paused exactly when the last
+  pause command said so, else as before. Owned by UI.
+- `PhaseTrans`, `phaseObeys`: the tick's phase-change events chain from
+  the phase before to the phase after, each link forward, with crisis
+  announced once per entry. Owned by AI.
+
+`brokenByCommand` names the owners. It carries 18 fixtures, each a `Refl`;
+the Rust test `command_rules_match_the_idris_fixtures` carries the same
+rows.
+
+Checked locally with Idris 2 0.8.0: builds with `--total`, the escape scan
+reports no escapes, and a wrong owner in a fixture is rejected.
+
+## Bodies, and a frozen clock
+
+`BodyTrans` and `brokenByBody` state six rules on one tick: nothing
+changes while the clock stands still; a run that stays paused does not
+advance; the player's feet are never below the floor and a grounded
+player is on it and not falling; a closed door is not crossed, by the
+player or the guard; the guard's state-change events chain from his mode
+before to his mode after; and if his speed grew he is moving the way he
+faces. Sim owns the player's body, AI the guard's, Persistence a
+snapshot step that changed something, UI a paused tick that did.
+
+It carries 17 fixtures, each a `Refl`; the Rust test
+`body_rules_match_the_idris_fixtures` carries the same rows.
+
+Checked locally with Idris 2 0.8.0: builds with `--total`, the escape scan
+reports no escapes, and a wrong owner in a fixture is rejected.
