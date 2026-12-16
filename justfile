@@ -165,7 +165,7 @@ toolchain-parity-test:
     bash scripts/toolchain-parity.sh --self-test
 
 # Run every offline shell fixture suite (Rust and Elixir gates remain separate).
-fixture-tests: runtime-doctor-test launcher-fixture-test vendor-winit-test evil-weevil-artifact-test abi-authority-pin-test ci-security-config-test pages-wellknown-test lock-sync-check toolchain-parity-test coordination-k9-test machine-readable-migration-test must-check-test coverage-floor-test pons-scan-test pons-summary-test secret-gate-test fixtures-must-test
+fixture-tests: runtime-doctor-test launcher-fixture-test vendor-winit-test evil-weevil-artifact-test abi-authority-pin-test ci-security-config-test pages-wellknown-test lock-sync-check toolchain-parity-test coordination-k9-test machine-readable-migration-test must-check-test coverage-floor-test pons-scan-test pons-summary-test secret-gate-test fixtures-must-test fmt-gate-test
 
 must-check-test:
     bash tests/must_check_test.sh
@@ -178,6 +178,19 @@ must-check-test:
 # patch (the job enumerates its steps).
 fixtures-must-test:
     bash tests/fixtures_must_negative_control_test.sh
+
+# Negative controls for the fmt gate denominator (#296): the
+# ci.yml fmt job must declare exactly its legs (pinned-toolchain
+# provisioning, `cargo fmt --all -- --check`, rc capture and
+# re-exit), in order, under the exact check name, with no
+# exit-code swallowing; justfile fmt-check/fmt-test recipes
+# must stay wired. Structural and offline; it does not run
+# rustfmt -- the real-rustfmt receipt (fmt-test) remains owed.
+# CI step wiring needs the maintainer workflow patch (the
+# fixtures-and-must job enumerates steps).
+fmt-gate-test:
+    bash tests/fmt_gate_negative_control_test.sh
+
 
 # Negative controls for the coverage floor gate (#312): the check must go
 # red below the floor and on missing/unparsable inputs, green at/above it.
