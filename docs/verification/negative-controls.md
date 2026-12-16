@@ -43,8 +43,8 @@ gap to close, not proof none exists.
 | Creusot proof | Planted anti-stall mutant plus contrast mutants in `.github/workflows/creusot-proof.yml`: each must translate cleanly, then fail the proof (not the build) on the named contract; a mutant that proves, or fails for the wrong reason, fails the gate. The gate being red on main is separate and is not itself the control | evidenced (fixture), receipt to link |
 | Shared gate lock closure | Pinned standards regression corpus `scripts/tests/check-reusable-closure-test.sh` (metadatastician/standards `d3e4b485a2af90c92a8e18af0888cd19cb132cd9`) run in the `lock-closure` job before the checker itself (`.github/workflows/creusot-shared-canary.yml`, step "Closure checker controls and the reviewed caller graph"): paired shapes that must pass plus failures that must be caught (e.g. a depth-2 ref recorded nowhere, dropped closure) | evidenced (fixture), receipt to link |
 | Shared kernel proof / Creusot proofs (cargo creusot prove) | none recorded | none-recorded |
-| Shared kernel proof / Creusot theatre gate | none recorded — a theatre gate especially needs a control that proves it can catch theatre | none-recorded |
-| Shared kernel proof / Creusot verdict | none recorded | none-recorded |
+| Shared kernel proof / Creusot theatre gate | `tests/creusot_theatre_negative_control_test.sh` (`just creusot-theatre-test`, merged PR #362 `e6f75df`): fetches the real gate at the SHA parsed from the canary workflow — T1 claim with no obligations rejected status 1 annotated `README.md:3`, T2 hollow warning by default / status 1 under `enforce_hollow`, paired positives silent/roadmap/backed-claim; no `.rs` trees, so contract-bound T2/T3 trusted counting is not covered; not yet CI-wired | evidenced (fixture), partial — local unstubbed receipt 16/12/2026: 15 checks, 0 failures, always-pass mutant caught (8 failures, exit 1, local only); CI receipt to link |
+| Shared kernel proof / Creusot verdict | `tests/creusot_verdict_negative_control_test.sh` (`just creusot-verdict-test`, merged PR #363 `9ed07b9`): fetches real `verdict.sh` at canary-pinned SHA `47616cb5` — paired Verified/PolicyStepFailed positives, NotApplicable scope honesty, 9 single-mutation refusals with named classes; reduction covered, workflow wiring of real job results not covered; not yet CI-wired | evidenced (fixture), partial — local unstubbed receipt 16/12/2026: 14 checks, 0 failures, always-Verified mutant caught (13 failures, exit 1, local only); CI receipt to link |
 | Shared kernel proof / Detect Creusot obligations | none recorded | none-recorded |
 | actions.lock is in sync with the workflow YAML | `scripts/check-lock-sync.sh --self-test` clean and firing fixtures, run by the `lock-sync-check` recipe in `fixture-tests` before the check itself | evidenced (fixture), receipt to link |
 | analyze (actions, none) | none recorded | none-recorded |
@@ -102,6 +102,16 @@ exists yet, and neither suite is CI-wired (maintainer workflow patch).
 Recount over the same denominator: 29 gates = 9 evidenced-fixture,
 5 claimed-unverified, 9 none-recorded, 6 external. No gate added or removed.
 
+Fourth update, 16/12/2026 (watchdog, after PRs #361-#363 merged; main
+`9ed07b9`): the Creusot theatre and verdict suites landed. Both rows move
+none-recorded to evidenced-fixture (partial) on their dated local
+unstubbed receipts; neither suite is CI-wired yet (maintainer workflow
+patch), and their scope limits are stated in the rows. Recount over the
+same denominator: 29 gates = 11 evidenced-fixture, 5 claimed-unverified,
+7 none-recorded, 6 external. No gate added or removed. Detect, clippy
+and session-loopback suites are in open PRs #364-#366 at this update;
+their rows stay none-recorded until merged with receipts.
+
 ## Recording protocol
 
 For each gate, a control counts only with all of:
@@ -121,11 +131,11 @@ is a gate defect to fix at the cause — never edit the fixture to agree.
 
 ## Next steps in order
 
-1. Link run receipts for the 9 evidenced fixtures; verify the 5
+1. Link run receipts for the 11 evidenced fixtures; verify the 5
    claimed-unverified controls actually run in CI. First real receipts
    owed: rustfmt (fmt) and cargo-deny (supply-chain); CI wiring of all
    three new suites waits on the maintainer workflow patch.
 2. Security-shaped gates now all have a committed control; remaining
    work there is receipts and CI wiring, not new fixtures.
-3. Then the proof gates (theatre gate first), then the rest, one bounded
+3. Then the remaining proof gates (detect next, PR #364 open), then the rest, one bounded
    slice per PR, updating the count above each time.
