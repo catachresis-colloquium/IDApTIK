@@ -319,6 +319,14 @@ smoke:
 loopback-check SCRIPT="fixtures/session_relay/capture_script.json" LIVE="fixtures/session_relay/live_script.json":
     bash scripts/loopback_check.sh {{SCRIPT}} {{LIVE}}
 
+# Negative controls for the session-loopback gate's fail-closed preflight
+# (#296): missing mix/cargo/scripts/burble and an already-answering relay
+# port must each be refused by name before any build or relay start, while
+# a satisfied preflight proceeds to the build stage. Not in fixture-tests:
+# needs python3/curl for the throwaway listener, hard-failing if absent.
+session-loopback-test:
+    bash tests/session_loopback_negative_control_test.sh
+
 # Verify the authenticated production host, including peer and host loss.
 private-session-check:
     @source scripts/lib/private-session-check.bash && private_session_check admission-v1 && private_session_check 0.8
@@ -345,6 +353,15 @@ fmt-check:
 fmt-test:
     bash tests/fmt_negative_control_test.sh
 
+# Negative controls for the shared Creusot theatre gate (#296): the real
+# pinned gate script (SHA parsed from creusot-shared-canary.yml) must
+# reject a claim with no obligations (T1) and a hollow creusot-std
+# dependency under enforce_hollow (T2), while paired positives pass.
+# Needs git + network to fetch the pinned gate, so it is not part of the
+# offline fixture-tests lane.
+creusot-theatre-test:
+    bash tests/creusot_theatre_negative_control_test.sh
+
 lint:
     cargo clippy --workspace --all-targets -- -D warnings
 
@@ -359,6 +376,15 @@ supply-chain:
 # Needs cargo-deny, so it is not part of the offline fixture-tests lane.
 supply-chain-test:
     bash tests/supply_chain_banned_crate_test.sh
+
+# Negative controls for the shared Creusot verdict gate (#296): the real
+# pinned verdict.sh (SHA parsed from creusot-shared-canary.yml) must refuse
+# every single-mutation observation set with its named class, while the
+# consistent success is Verified and the consistent failure is
+# PolicyStepFailed. Needs git + network to fetch the pinned gate, so it is
+# not part of the offline fixture-tests lane.
+creusot-verdict-test:
+    bash tests/creusot_verdict_negative_control_test.sh
 
 # --- Vendored bevy_winit patch (issue #105) -------------------------------------
 
