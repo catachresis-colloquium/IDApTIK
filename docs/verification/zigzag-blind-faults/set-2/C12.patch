@@ -1,0 +1,14 @@
+SPDX-License-Identifier: AGPL-3.0-or-later
+Deliberate fault C12 for a testing experiment. Do not apply to a branch that ships. See ../README.md.
+
+--- a/crates/idaptik-core/src/scenario/sim/systems.rs
++++ b/crates/idaptik-core/src/scenario/sim/systems.rs
+@@ -69,7 +69,7 @@
+             c::ALERT_DECAY_CRISIS
+         };
+         s.alert = clamp(s.alert - decay * dt, 0.0, 100.0);
+-        s.max_alert = s.max_alert.max(s.alert);
++        s.max_alert = s.alert;
+         self.events.append(&mut hold_events);
+     }
+ 

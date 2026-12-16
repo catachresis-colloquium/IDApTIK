@@ -1,0 +1,13 @@
+SPDX-License-Identifier: AGPL-3.0-or-later
+Deliberate fault C01 for a testing experiment. Do not apply to a branch that ships. See ../README.md.
+
+--- a/crates/idaptik-core/src/scenario/sim/mod.rs
++++ b/crates/idaptik-core/src/scenario/sim/mod.rs
+@@ -656,7 +656,6 @@
+                         .push(Event::HackerInputPaused { command: *command });
+                 }
+             }
+-            return self.take_events();
+         }
+ 
+         // P2 — other immediates at the pre-increment `t`.

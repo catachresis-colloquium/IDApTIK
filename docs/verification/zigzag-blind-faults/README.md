@@ -54,3 +54,32 @@ expected, and the commit above is the one they were written against.
   harness rules. Three of the twenty closely resemble faults used
   earlier (B05, B06, B19).
 - One-site faults only.
+
+## A second set
+
+`set-2/` holds twenty more (`C01` to `C20`), written the same way by a
+second author who was also given the first set's list and told to choose
+different sites. They were used to test whether the ownership inventory
+(`docs/verification/zigzag-ownership.tsv`, PR #359) predicts which faults
+the harness misses; the write-up is zigzag-testing,
+`docs/experiments/E3-ownership-inventory.adoc`.
+
+- 17 of the 20 change some run (not C06, C16, C17).
+- Owned invariants flag 4 of those 17: C01, C03, C10, C12.
+- 13 are missed.
+
+Two of the misses and one of the catches point at something specific:
+
+- **C01** lets the game advance while paused. It is flagged on the
+  four-action sequences and on none of the seeded routes, because the
+  rule that the clock stands still while paused is checked only on the
+  sequences.
+- Ten of the thirteen misses disturb the guard, the player or the
+  support value, where the harness checks only that a number is finite
+  or in range.
+- **C10** (restore loses the agents' sessions) is caught at once by the
+  in-memory round-trip.
+
+The second author reported that the zigzag-testing repository's
+`CLAUDE.md` was present in its context. That file does not describe this
+harness or what it checks.

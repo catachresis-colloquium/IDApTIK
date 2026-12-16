@@ -1,0 +1,14 @@
+SPDX-License-Identifier: AGPL-3.0-or-later
+Deliberate fault C16 for a testing experiment. Do not apply to a branch that ships. See ../README.md.
+
+--- a/crates/idaptik-core/src/scenario/sim/systems.rs
++++ b/crates/idaptik-core/src/scenario/sim/systems.rs
+@@ -703,7 +703,7 @@
+             self.state.vacuum.control =
+                 (self.state.vacuum.control + c::VAC_CTRL_GAIN * dt).min(1.0);
+         }
+-        self.state.vacuum.x += c::VAC_SPEED * self.state.vacuum.control.max(c::VAC_MOVE_MIN) * dt;
++        self.state.vacuum.x -= c::VAC_SPEED * self.state.vacuum.control.max(c::VAC_MOVE_MIN) * dt;
+         if self.state.phase == Phase::Crisis
+             && self.state.billy.belief.is_none()
+             && dist(self.state.billy.x, self.state.vacuum.x) < self.actor.stats.distract_dist
