@@ -50,11 +50,11 @@ gap to close, not proof none exists.
 | analyze (actions, none) | none recorded | none-recorded |
 | analyze (rust, none) | none recorded | none-recorded |
 | fixtures-and-must (shell suites + Mustfile probes) | `tests/must_check_test.sh` offline fixtures run the real Must dispatcher in a minimal repository; no control yet proves the whole gate lane goes red when a suite or probe fails | claimed-unverified, partial |
-| fmt (rustfmt --check) | none recorded | none-recorded |
-| machine-readable (DEED, K9, Nickel, coordination) | `tests/machine_readable_migration_test.sh` offline structural checks and `tests/coordination_k9_check_test.sh` offline mutation tests for the coordination guard; no malformed DEED/K9 fixture yet proves `scripts/machine_readable_check.sh` itself rejects bad input | claimed-unverified, partial |
+| fmt (rustfmt --check) | `tests/fmt_negative_control_test.sh` (`just fmt-test`, merged PR #355 `aad0e6e`): misindented/misspaced throwaway files must be rejected by real `rustfmt --check`, paired formatted file passes, missing rustfmt hard-fails; not in offline `fixture-tests`, not yet CI-wired | claimed-unverified — harness simulated only at merge, first real rustfmt receipt owed |
+| machine-readable (DEED, K9, Nickel, coordination) | `tests/machine_readable_negative_control_test.sh` (`just machine-readable-negative-control-test`, merged PR #354 `7f88d74`): real pinned DEED linter/K9 validator through `scripts/machine_readable_check.sh` on a throwaway layout — paired positive passes, trailing-form deed, schema-less deed and envelope-less Must K9 (K9-S012) rejected with named diagnostics, mutation guards; plus earlier offline structural/coordination suites. Not yet CI-wired | evidenced (fixture), partial — local receipt 15/12/2026: 18 checks, 0 failures, pinned and fully unstubbed; CI receipt to link |
 | scan / gitleaks | `tests/secret_scan_self_test.sh` (`just secret-gate-test`, in `fixture-tests`): planted fake value (never a real secret), cache and history mutations must each change the verdict; runs offline against `tests/fixtures/fake-gitleaks.sh` or a real scanner | evidenced (fixture), receipt to link |
 | session-loopback (Burble relay + two-seat determinism gate) | none recorded | none-recorded |
-| supply-chain (cargo-deny) | none recorded | none-recorded |
+| supply-chain (cargo-deny) | `tests/supply_chain_banned_crate_test.sh` (`just supply-chain-test`, merged PR #353 `dccfedf`): throwaway crates carrying ttf-parser/ab_glyph/ab_glyph_rasterizer must be rejected as banned by real cargo-deny under a run-time copy of `deny.toml`, paired clean crate passes; missing cargo-deny hard-fails; not in offline `fixture-tests`, not yet CI-wired | claimed-unverified — harness simulated only at merge, first real cargo-deny receipt owed |
 | test-ghost (core/tui/ffi + clippy + fmt) | none recorded | none-recorded |
 | vendor-parity (bevy_winit patch gate) | `tests/vendor_winit_check_test.sh` (`just vendor-winit-test`, in `fixture-tests`): clean fixture passes, firing fixtures fail for the intended reason, offline against a staged published crate and sparse-index JSONL | evidenced (fixture), receipt to link |
 | CodeQL | app-owned | external |
@@ -93,6 +93,15 @@ denominator: 29 gates = 8 evidenced-fixture, 4 claimed-unverified,
 11 none-recorded, 6 external. No gate was added or removed, and no
 dated run receipt is claimed here yet.
 
+Third update, 15/12/2026 (watchdog, after PRs #351-#355 merged; main
+`058d03b`): the three security-shaped suites above landed. Machine-readable
+moves claimed-unverified to evidenced-fixture on its dated local receipt;
+fmt and supply-chain move none-recorded to claimed-unverified because their
+harnesses were simulated only at merge — no real rustfmt/cargo-deny receipt
+exists yet, and neither suite is CI-wired (maintainer workflow patch).
+Recount over the same denominator: 29 gates = 9 evidenced-fixture,
+5 claimed-unverified, 9 none-recorded, 6 external. No gate added or removed.
+
 ## Recording protocol
 
 For each gate, a control counts only with all of:
@@ -112,11 +121,11 @@ is a gate defect to fix at the cause — never edit the fixture to agree.
 
 ## Next steps in order
 
-1. Link run receipts for the 8 evidenced fixtures; verify the 4
-   claimed-unverified controls actually run in CI.
-2. Add controls for the security-shaped gates first. Gitleaks is now
-   evidenced above; remaining: a malformed DEED/K9 fixture the
-   machine-readable gate itself must reject, and a supply-chain
-   banned-crate fixture.
+1. Link run receipts for the 9 evidenced fixtures; verify the 5
+   claimed-unverified controls actually run in CI. First real receipts
+   owed: rustfmt (fmt) and cargo-deny (supply-chain); CI wiring of all
+   three new suites waits on the maintainer workflow patch.
+2. Security-shaped gates now all have a committed control; remaining
+   work there is receipts and CI wiring, not new fixtures.
 3. Then the proof gates (theatre gate first), then the rest, one bounded
    slice per PR, updating the count above each time.
