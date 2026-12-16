@@ -19,12 +19,13 @@ use common::Runner;
 use idaptik_core::scenario::command::{Button, Command, PivotTarget};
 use idaptik_core::scenario::common::{DenyReason, Phase};
 use idaptik_core::scenario::constants::{
-    ALERT_DECAY_QUIET, BW_REGEN_A, BW_REGEN_B, STANDARD_BANDWIDTH_REGEN,
+    ALERT_DECAY_QUIET, BW_REGEN_A, BW_REGEN_B, FLOOR, STANDARD_BANDWIDTH_REGEN,
 };
 use idaptik_core::scenario::event::Event;
 use idaptik_core::scenario::mathf::TICK_DT;
 use idaptik_core::scenario::signal::sim::Seat;
-use idaptik_core::scenario::{ActionKind, GhostLobbySim};
+use idaptik_core::scenario::state::Place;
+use idaptik_core::scenario::{ActionKind, BillyMode, GhostLobbySim};
 use std::collections::BTreeSet;
 
 /// The aspects a zigzag route crosses.
@@ -794,6 +795,7 @@ struct MeterWatch {
     cds: [f64; 4],
     paused: bool,
     phase: Phase,
+    body: BodyBefore,
 }
 
 fn feed_open(r: &Runner) -> bool {
@@ -815,6 +817,7 @@ impl MeterWatch {
             cds: cooldowns(r),
             paused: r.sim.is_paused(),
             phase: r.sim.state().phase,
+            body: BodyBefore::of(r),
         };
         w.note_alarms(&r.log);
         w.log_len = r.log.len();
@@ -922,6 +925,7 @@ impl MeterWatch {
     /// Every aspect's transition invariant must hold across every tick. A
     /// failure names the aspect that owns the broken invariant.
     fn check(&mut self, r: &Runner, pause_command: Option<bool>) {
+        let body = self.observe_body(r, pause_command);
         let (pause, phase) = self.observe_command(r, pause_command);
         let (t, timers) = self.observe(r);
         let broken = broken_by_t(&t);
@@ -941,6 +945,74 @@ impl MeterWatch {
             broken.is_empty(),
             "invariant broken, owned by {broken:?}: {pause:?} {phase:?}"
         );
+        let broken = broken_by_body(&body);
+        assert!(
+            broken.is_empty(),
+            "invariant broken, owned by {broken:?}: {body:?}"
+        );
+    }
+
+    /// The tick since the last call, as the body rules read it. Call before
+    /// `observe_command` and `observe`, which move the cursors on.
+    fn observe_body(&mut self, r: &Runner, pause_command: Option<bool>) -> BodyTrans {
+        let s = r.sim.state();
+        let def = r.sim.definition();
+        let events = &r.log[self.log_len..];
+        let now = BodyBefore::of(r);
+        let was = &self.body;
+        let paused_after = r.sim.is_paused();
+        let clock_moved = s.t != self.clock;
+        let on_floor = was.on_floor && now.on_floor;
+        let player_exempt = !on_floor
+            || events
+                .iter()
+                .any(|e| matches!(e, Event::FieldAgentCrossedDoor { .. }));
+        let guard_exempt = was.guard_riding
+            || now.guard_riding
+            || events
+                .iter()
+                .any(|e| matches!(e, Event::BillyBadgedDoor { .. } | Event::CrisisBegan { .. }));
+        let t = BodyTrans {
+            clock_moved,
+            state_same: was.state == now.state,
+            stays_paused: self.paused && paused_after && pause_command != Some(false),
+            snap_step: !clock_moved && !self.paused && !paused_after,
+            on_floor,
+            feet: s.player.y + def.player.h,
+            floor_line: FLOOR,
+            grounded: s.player.grounded,
+            vy: s.player.vy,
+            player_crossed: !player_exempt
+                && crossed_a_closed_door(
+                    &was.doors,
+                    &now.doors,
+                    was.player_centre,
+                    now.player_centre,
+                ),
+            guard_crossed: !guard_exempt
+                && crossed_a_closed_door(
+                    &was.doors,
+                    &now.doors,
+                    was.guard_centre,
+                    now.guard_centre,
+                ),
+            mode_links: events
+                .iter()
+                .filter_map(|e| match e {
+                    Event::BillyStateChanged { from, to } => Some((*from, *to)),
+                    _ => None,
+                })
+                .collect(),
+            mode_before: was.mode,
+            mode_after: now.mode,
+            speed_before: was.speed,
+            speed_after: now.speed,
+            vx_after: s.billy.vx,
+            facing: s.billy.facing,
+            riding: was.guard_riding || now.guard_riding,
+        };
+        self.body = now;
+        t
     }
 
     /// The paused flag and the phase since the last call, with the pause
@@ -1554,6 +1626,263 @@ fn an_incomplete_inventory_is_reported() {
             "missing {want:?} in {gaps:#?}"
         );
     }
+}
+
+// --- Bodies, and a frozen clock --------------------------------------------
+// What one tick may do to the player's body and the guard's, and what a
+// tick may do when the clock stands still. Mirrors `BodyTrans` and
+// `brokenByBody` in the Idris model; `body_rules_match_the_idris_fixtures`
+// checks the two agree.
+
+/// One tick, as the body rules read it.
+#[derive(Debug, Clone)]
+struct BodyTrans {
+    clock_moved: bool,
+    /// The whole state is the same after the tick as before.
+    state_same: bool,
+    /// Paused before the tick, paused after it, and no resume was issued.
+    stays_paused: bool,
+    /// The clock stood still and the run was not paused: a snapshot step.
+    snap_step: bool,
+    /// The player is on the floor before and after.
+    on_floor: bool,
+    /// Player's feet after the tick, and the floor line (y grows downward).
+    feet: f64,
+    floor_line: f64,
+    grounded: bool,
+    vy: f64,
+    /// The player's centre changed sides of a door closed before and after.
+    player_crossed: bool,
+    /// The same for the guard.
+    guard_crossed: bool,
+    /// The guard's state-change events, as (from, to), in order.
+    mode_links: Vec<(BillyMode, BillyMode)>,
+    mode_before: BillyMode,
+    mode_after: BillyMode,
+    speed_before: f64,
+    speed_after: f64,
+    vx_after: f64,
+    facing: f64,
+    /// The guard is in a lift.
+    riding: bool,
+}
+
+fn frozen_frame(t: &BodyTrans) -> bool {
+    t.clock_moved || t.state_same
+}
+
+fn paused_still(t: &BodyTrans) -> bool {
+    !(t.stays_paused && t.clock_moved)
+}
+
+fn ground_holds(t: &BodyTrans) -> bool {
+    !t.on_floor
+        || (t.feet <= t.floor_line + EPS
+            && (!t.grounded || ((t.feet - t.floor_line).abs() <= EPS && t.vy.abs() <= EPS)))
+}
+
+fn mode_obeys(t: &BodyTrans) -> bool {
+    let mut at = t.mode_before;
+    for (from, to) in &t.mode_links {
+        if *from != at || to == from {
+            return false;
+        }
+        at = *to;
+    }
+    at == t.mode_after
+}
+
+fn heading_holds(t: &BodyTrans) -> bool {
+    t.riding || t.speed_after <= t.speed_before + EPS || t.vx_after * t.facing > 0.0
+}
+
+/// Sim owns the player's body, Ai the guard's, Persistence a snapshot step
+/// that changed something, Ui a paused tick that did.
+fn broken_by_body(t: &BodyTrans) -> Vec<Aspect> {
+    let mut broken = Vec::new();
+    if !(ground_holds(t) && !t.player_crossed) {
+        broken.push(Aspect::Sim);
+    }
+    if !(mode_obeys(t) && heading_holds(t) && !t.guard_crossed) {
+        broken.push(Aspect::Ai);
+    }
+    if !(frozen_frame(t) || !t.snap_step) {
+        broken.push(Aspect::Persistence);
+    }
+    if !(paused_still(t) && (frozen_frame(t) || t.snap_step)) {
+        broken.push(Aspect::Ui);
+    }
+    broken
+}
+
+/// What the body rules remember from the tick before.
+struct BodyBefore {
+    state: String,
+    on_floor: bool,
+    player_centre: f64,
+    guard_centre: f64,
+    guard_riding: bool,
+    mode: BillyMode,
+    speed: f64,
+    /// Each door's plane and whether it is closed.
+    doors: Vec<(f64, bool)>,
+}
+
+impl BodyBefore {
+    fn of(r: &Runner) -> Self {
+        let s = r.sim.state();
+        let def = r.sim.definition();
+        BodyBefore {
+            state: serde_json::to_string(s).unwrap(),
+            on_floor: s.player.place == Place::Floor,
+            player_centre: s.player.x + def.player.w / 2.0,
+            guard_centre: s.billy.x + def.billy.w / 2.0,
+            guard_riding: s.billy.riding.is_some(),
+            mode: s.billy.mode,
+            speed: s.billy.vx.abs(),
+            doors: s
+                .doors
+                .iter()
+                .map(|d| (d.x, !(d.open > 0.0 || d.unlocked)))
+                .collect(),
+        }
+    }
+}
+
+/// Whether a centre changed sides of a door that was closed before and is
+/// closed after.
+fn crossed_a_closed_door(
+    before: &[(f64, bool)],
+    after: &[(f64, bool)],
+    from: f64,
+    to: f64,
+) -> bool {
+    before
+        .iter()
+        .zip(after)
+        .any(|((x, was_closed), (_, is_closed))| {
+            *was_closed && *is_closed && ((from < *x && to >= *x) || (from > *x && to <= *x))
+        })
+}
+
+fn walking() -> BodyTrans {
+    BodyTrans {
+        clock_moved: true,
+        state_same: false,
+        stays_paused: false,
+        snap_step: false,
+        on_floor: true,
+        feet: 100.0,
+        floor_line: 100.0,
+        grounded: true,
+        vy: 0.0,
+        player_crossed: false,
+        guard_crossed: false,
+        mode_links: Vec::new(),
+        mode_before: BillyMode::Guard,
+        mode_after: BillyMode::Guard,
+        speed_before: 1.0,
+        speed_after: 1.5,
+        vx_after: 1.5,
+        facing: 1.0,
+        riding: false,
+    }
+}
+
+#[test]
+fn body_rules_match_the_idris_fixtures() {
+    use BillyMode::{Assess, Guard, Pursue};
+    let w = walking();
+    let sim: &[Aspect] = &[Aspect::Sim];
+    let ai: &[Aspect] = &[Aspect::Ai];
+    let ui: &[Aspect] = &[Aspect::Ui];
+    #[rustfmt::skip]
+    let fixtures: [(&str, BodyTrans, &[Aspect]); 17] = [
+        ("walkingHolds", w.clone(), &[]),
+        ("midJumpHolds", BodyTrans { feet: 80.0, grounded: false, vy: -3.0, ..w.clone() }, &[]),
+        ("modeChangeHolds", BodyTrans { mode_links: vec![(Guard, Assess), (Assess, Pursue)], mode_after: Pursue, ..w.clone() }, &[]),
+        ("slowingHolds", BodyTrans { speed_after: 0.5, vx_after: -0.5, ..w.clone() }, &[]),
+        ("pausedTickHolds", BodyTrans { clock_moved: false, state_same: true, stays_paused: true, ..w.clone() }, &[]),
+        ("offFloorIsUnchecked", BodyTrans { on_floor: false, feet: 500.0, ..w.clone() }, &[]),
+        ("sunkIsSim", BodyTrans { feet: 120.0, ..w.clone() }, sim),
+        ("groundedInAirIsSim", BodyTrans { feet: 80.0, vy: -3.0, ..w.clone() }, sim),
+        ("playerThroughDoorIsSim", BodyTrans { player_crossed: true, ..w.clone() }, sim),
+        ("guardThroughDoorIsAi", BodyTrans { guard_crossed: true, ..w.clone() }, ai),
+        ("modeToItselfIsAi", BodyTrans { mode_links: vec![(Guard, Guard)], ..w.clone() }, ai),
+        ("silentModeChangeIsAi", BodyTrans { mode_after: Pursue, ..w.clone() }, ai),
+        ("backwardsIsAiToo", BodyTrans { facing: -1.0, ..w.clone() }, ai),
+        ("ridingIsUnchecked", BodyTrans { facing: -1.0, riding: true, ..w.clone() }, &[]),
+        ("pausedButMovedIsUi", BodyTrans { stays_paused: true, ..w.clone() }, ui),
+        ("frozenButChangedIsUi", BodyTrans { clock_moved: false, ..w.clone() }, ui),
+        ("snapChangedIsPersistence", BodyTrans { clock_moved: false, snap_step: true, ..w.clone() }, &[Aspect::Persistence]),
+    ];
+    for (name, t, owners) in fixtures {
+        assert_eq!(broken_by_body(&t), owners, "fixture {name}");
+    }
+}
+
+/// The body rules must be able to fail on a real run, and must name the
+/// owner: a player put below the floor through the snapshot seam is charged
+/// to Sim on the next tick, and the change made while the clock stood still
+/// is charged to Persistence.
+#[test]
+fn a_sunken_player_names_its_owner() {
+    let mut r = Runner::standard();
+    r.step(&[]);
+    let mut watch = MeterWatch::start(&r);
+    let mut snap = r.sim.snapshot();
+    snap.state.player.y += 40.0;
+    snap.state.player.grounded = false;
+    snap.state.player.vy = -50.0;
+    let def = snap.definition.clone();
+    let Ok(restored) = GhostLobbySim::restore(def, snap) else {
+        panic!("the snapshot seam refused the edit: this control no longer reaches the rule");
+    };
+    r.sim = restored;
+    let t = watch.observe_body(&r, None);
+    assert_eq!(broken_by_body(&t), [Aspect::Sim, Aspect::Persistence]);
+}
+
+/// A second long run, which moves: a pivot, then right held, a jump every 40
+/// ticks and an interact every 55, until the run ends. A reach test for the
+/// body rules: the player must leave the ground and the guard must change
+/// mode, and no rule of any kind may fail on the way.
+#[test]
+fn every_rule_holds_on_a_long_walk() {
+    let mut r = Runner::standard();
+    r.step(&[Command::Pivot {
+        target: PivotTarget::Bridge,
+    }]);
+    let mut watch = MeterWatch::start(&r);
+    let mut last_phase = 0u8;
+    let mut airborne = 0;
+    for tick in 0..6000u32 {
+        if r.sim.is_ended() {
+            break;
+        }
+        let mut cmds = vec![Command::SetButton {
+            button: Button::Right,
+            down: true,
+        }];
+        if tick % 40 == 0 {
+            cmds.push(Command::Jump);
+        }
+        if tick % 55 == 0 {
+            cmds.push(Command::Interact);
+        }
+        r.step(&cmds);
+        assert_invariants(&r, &mut last_phase);
+        watch.check(&r, None);
+        if !r.sim.state().player.grounded {
+            airborne += 1;
+        }
+    }
+    let mode_changes = r.count(|e| matches!(e, Event::BillyStateChanged { .. }));
+    assert!(
+        airborne >= 10,
+        "the player left the ground: {airborne} ticks"
+    );
+    assert!(mode_changes >= 2, "the guard changed mode: {mode_changes}");
 }
 
 // --- Tick-sized actions and trace classes --------------------------------
