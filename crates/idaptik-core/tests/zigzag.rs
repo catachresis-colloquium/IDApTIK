@@ -1287,6 +1287,10 @@ fn every_rule_holds_on_a_long_run() {
         denied >= 1,
         "the run denied an uplink for cooldown: {denied}"
     );
+    assert!(
+        r.saw(|e| matches!(e, Event::CrisisBegan { .. })),
+        "the run reached the crisis"
+    );
 }
 
 // --- What a command may do ------------------------------------------------
