@@ -165,7 +165,7 @@ toolchain-parity-test:
     bash scripts/toolchain-parity.sh --self-test
 
 # Run every offline shell fixture suite (Rust and Elixir gates remain separate).
-fixture-tests: runtime-doctor-test launcher-fixture-test vendor-winit-test evil-weevil-artifact-test abi-authority-pin-test ci-security-config-test pages-wellknown-test lock-sync-check toolchain-parity-test coordination-k9-test machine-readable-migration-test must-check-test coverage-floor-test pons-scan-test pons-summary-test secret-gate-test
+fixture-tests: runtime-doctor-test launcher-fixture-test vendor-winit-test evil-weevil-artifact-test abi-authority-pin-test ci-security-config-test pages-wellknown-test lock-sync-check toolchain-parity-test coordination-k9-test machine-readable-migration-test must-check-test coverage-floor-test pons-scan-test pons-summary-test secret-gate-test test-legs-test
 
 must-check-test:
     bash tests/must_check_test.sh
@@ -385,6 +385,17 @@ supply-chain-test:
 # not part of the offline fixture-tests lane.
 creusot-verdict-test:
     bash tests/creusot_verdict_negative_control_test.sh
+
+# Negative controls for the test-ghost / bevy-frontend test legs
+# (#296): the declared cargo-test denominator (eight test-ghost
+# packages, idaptik-bevy), clippy -D warnings, fmt line, exit-code
+# propagation and no continue-on-error / || true must each hold,
+# with a firing mutant for every expectation. Offline bash + awk,
+# so it is part of the fixture-tests lane; the fixtures-and-must CI
+# job enumerates its steps in the workflow file, so a CI step for
+# this suite still needs the maintainer workflow patch.
+test-legs-test:
+    bash tests/test_legs_negative_control_test.sh
 
 # --- Vendored bevy_winit patch (issue #105) -------------------------------------
 
