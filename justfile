@@ -345,6 +345,15 @@ fmt-check:
 fmt-test:
     bash tests/fmt_negative_control_test.sh
 
+# Negative controls for the clippy leg of test-ghost/bevy-frontend (#296):
+# real cargo clippy --all-targets -- -D warnings must reject throwaway
+# crates carrying known lint violations (and a plain rustc warning, proving
+# -D warnings is wired) while the paired clean crate passes. Not in
+# fixture-tests: needs the pinned clippy component, and a missing
+# component hard-fails rather than skipping.
+clippy-test:
+    bash tests/clippy_negative_control_test.sh
+
 lint:
     cargo clippy --workspace --all-targets -- -D warnings
 
