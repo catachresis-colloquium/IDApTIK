@@ -1,0 +1,14 @@
+SPDX-License-Identifier: AGPL-3.0-or-later
+Deliberate fault B18 for a testing experiment. Do not apply to a branch that ships. See README.md.
+
+--- a/crates/idaptik-core/src/scenario/sim/mod.rs
++++ b/crates/idaptik-core/src/scenario/sim/mod.rs
+@@ -211,7 +211,7 @@
+             cfg: snap.cfg,
+             seed: snap.seed,
+             rng: snap.rng,
+-            tick: snap.tick,
++            tick: fresh.tick,
+             state: snap.state,
+             idx,
+             preset,

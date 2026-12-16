@@ -1,0 +1,13 @@
+SPDX-License-Identifier: AGPL-3.0-or-later
+Deliberate fault B02 for a testing experiment. Do not apply to a branch that ships. See README.md.
+
+--- a/crates/idaptik-core/src/scenario/sim/mod.rs
++++ b/crates/idaptik-core/src/scenario/sim/mod.rs
+@@ -718,7 +718,6 @@
+     /// The system pipeline for one non-ended, non-paused frame.
+     fn update(&mut self, input: &TickInput) {
+         self.state.t += TICK_DT;
+-        self.tick += 1;
+ 
+         self.system_timers();
+         // Power runs before the input is chosen, not after it. It is the only

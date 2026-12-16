@@ -1,0 +1,14 @@
+SPDX-License-Identifier: AGPL-3.0-or-later
+Deliberate fault B11 for a testing experiment. Do not apply to a branch that ships. See README.md.
+
+--- a/crates/idaptik-core/src/scenario/sim/systems.rs
++++ b/crates/idaptik-core/src/scenario/sim/systems.rs
+@@ -806,7 +806,7 @@
+         // Every pivot they stand on is another leg the link must carry, so depth
+         // costs whatever the room grants. It is charged inside the clamp, so the
+         // envelope still cannot leave [SUPPORT_CLAMP_MIN, 1].
+-        target -= f64::from(self.state.agents.hacker.hops()) * c::SUPPORT_HOP_PEN;
++        target += f64::from(self.state.agents.hacker.hops()) * c::SUPPORT_HOP_PEN;
+         target = clamp(target, c::SUPPORT_CLAMP_MIN, 1.0);
+         self.state.support = approach(self.state.support, target, c::SUPPORT_APPROACH * dt);
+ 

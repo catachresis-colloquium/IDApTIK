@@ -1,0 +1,14 @@
+SPDX-License-Identifier: AGPL-3.0-or-later
+Deliberate fault B13 for a testing experiment. Do not apply to a branch that ships. See README.md.
+
+--- a/crates/idaptik-core/src/scenario/sim/systems.rs
++++ b/crates/idaptik-core/src/scenario/sim/systems.rs
+@@ -52,7 +52,7 @@
+                     door.open = door.route_duration;
+                     hold_events.push(Event::DoorHoldActive {
+                         door: door.id.clone(),
+-                        duration: door.route_duration,
++                        duration: door.route_delay,
+                     });
+                 }
+             }

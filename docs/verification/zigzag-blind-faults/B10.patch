@@ -1,0 +1,13 @@
+SPDX-License-Identifier: AGPL-3.0-or-later
+Deliberate fault B10 for a testing experiment. Do not apply to a branch that ships. See README.md.
+
+--- a/crates/idaptik-core/src/scenario/agents.rs
++++ b/crates/idaptik-core/src/scenario/agents.rs
+@@ -205,7 +205,6 @@
+                 state.vacuum.active = true;
+                 state.vacuum.target = c::VAC_TARGET;
+                 state.stats.vacuum_used = true;
+-                events.push(Event::VacuumRouted);
+             }
+             Effect::PowerCut(id) => {
+                 unpower(def, state, cfg, id);
