@@ -165,7 +165,7 @@ toolchain-parity-test:
     bash scripts/toolchain-parity.sh --self-test
 
 # Run every offline shell fixture suite (Rust and Elixir gates remain separate).
-fixture-tests: runtime-doctor-test launcher-fixture-test vendor-winit-test evil-weevil-artifact-test abi-authority-pin-test ci-security-config-test pages-wellknown-test lock-sync-check toolchain-parity-test coordination-k9-test machine-readable-migration-test must-check-test coverage-floor-test pons-scan-test pons-summary-test secret-gate-test fixtures-must-test
+fixture-tests: runtime-doctor-test launcher-fixture-test vendor-winit-test evil-weevil-artifact-test abi-authority-pin-test ci-security-config-test pages-wellknown-test lock-sync-check toolchain-parity-test coordination-k9-test machine-readable-migration-test must-check-test coverage-floor-test pons-scan-test pons-summary-test secret-gate-test fixtures-must-test abi-model-test
 
 must-check-test:
     bash tests/must_check_test.sh
@@ -178,6 +178,18 @@ must-check-test:
 # patch (the job enumerates its steps).
 fixtures-must-test:
     bash tests/fixtures_must_negative_control_test.sh
+
+# Negative controls for the abi-model gate denominator (#296):
+# the ci.yml job and scripts/abi_model_check.sh must declare
+# exactly their legs (escape scan, fail-closed toolchain,
+# clean-build --total typecheck, smoke comparator, header and
+# format parity, proof mutants, verification packages), in
+# order, under the exact check name, with bootstrap pins and
+# no exit-code swallowing. Structural and offline; it does
+# not run Idris2. CI step wiring needs the maintainer
+# workflow patch (the fixtures-and-must job enumerates steps).
+abi-model-test:
+    bash tests/abi_model_negative_control_test.sh
 
 # Negative controls for the coverage floor gate (#312): the check must go
 # red below the floor and on missing/unparsable inputs, green at/above it.
