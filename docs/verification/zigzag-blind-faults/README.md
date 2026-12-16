@@ -74,7 +74,7 @@ Two of the misses and one of the catches point at something specific:
   four-action sequences and on none of the seeded routes, because the
   rule that the clock stands still while paused is checked only on the
   sequences.
-- Ten of the thirteen misses disturb the guard, the player or the
+- Eight of the thirteen misses disturb the guard, the player or the
   support value, where the harness checks only that a number is finite
   or in range.
 - **C10** (restore loses the agents' sessions) is caught at once by the
