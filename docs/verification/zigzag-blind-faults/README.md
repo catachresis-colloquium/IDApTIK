@@ -80,6 +80,22 @@ Two of the misses and one of the catches point at something specific:
 - **C10** (restore loses the agents' sessions) is caught at once by the
   in-memory round-trip.
 
-The second author reported that the zigzag-testing repository's
-`CLAUDE.md` was present in its context. That file does not describe this
-harness or what it checks.
+## How blind the authors were: a correction
+
+"Told nothing about what the harness checks" is true of what the authors
+were given on purpose. It is not the whole truth about what they could
+see. A later author reported that its context carried, without its
+opening anything:
+
+- the zigzag-testing repository's `CLAUDE.md`, which names the zigzag
+  method and that repository's proof files; and
+- a list of short titles from the session that ran the experiment, among
+  them "Clamped-meter invariants", "Cooldown invariants", "Command rules
+  F2 F3" and "Guard and player rules".
+
+Neither describes a rule. The titles do name the areas the rules cover.
+The authors of both sets here very probably had the titles that existed
+when they wrote. So these faults were written without sight of the
+rules' content, and not without a hint of their topics. Which way that
+moves the counts above is not known. A set from an author with no shared
+context, or from a person, would settle it.
