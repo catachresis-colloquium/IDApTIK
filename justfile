@@ -165,10 +165,19 @@ toolchain-parity-test:
     bash scripts/toolchain-parity.sh --self-test
 
 # Run every offline shell fixture suite (Rust and Elixir gates remain separate).
-fixture-tests: runtime-doctor-test launcher-fixture-test vendor-winit-test evil-weevil-artifact-test abi-authority-pin-test ci-security-config-test pages-wellknown-test lock-sync-check toolchain-parity-test coordination-k9-test machine-readable-migration-test must-check-test coverage-floor-test pons-scan-test pons-summary-test secret-gate-test test-legs-test
+fixture-tests: runtime-doctor-test launcher-fixture-test vendor-winit-test evil-weevil-artifact-test abi-authority-pin-test ci-security-config-test pages-wellknown-test lock-sync-check toolchain-parity-test coordination-k9-test machine-readable-migration-test must-check-test coverage-floor-test pons-scan-test pons-summary-test secret-gate-test fixtures-must-test
 
 must-check-test:
     bash tests/must_check_test.sh
+
+# Negative controls for the fixtures-and-must lane denominator (#296):
+# the ci.yml job must declare exactly its 23 gate commands, each once,
+# under its exact check name, with no continue-on-error, `||`
+# swallowing or `set +e`. Structural and offline; it does not execute
+# the lane's suites. CI step wiring needs the maintainer workflow
+# patch (the job enumerates its steps).
+fixtures-must-test:
+    bash tests/fixtures_must_negative_control_test.sh
 
 # Negative controls for the coverage floor gate (#312): the check must go
 # red below the floor and on missing/unparsable inputs, green at/above it.
