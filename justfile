@@ -386,6 +386,16 @@ supply-chain-test:
 creusot-verdict-test:
     bash tests/creusot_verdict_negative_control_test.sh
 
+# Negative controls for the shared Creusot prove gate (#296): the real
+# pinned check.sh (SHA parsed from creusot-shared-canary.yml) must refuse
+# a prover that proves the planted false contract, one that cannot prove
+# the planted true contract, zero proved-file denominators, and
+# scope-narrowing PROVE_ARGS, while the paired positive passes. Needs
+# git, jq + network to fetch the pinned gate, so it is not part of the
+# offline fixture-tests lane.
+creusot-prove-test:
+    bash tests/creusot_prove_negative_control_test.sh
+
 # --- Vendored bevy_winit patch (issue #105) -------------------------------------
 
 # Gate the temporary bevy_winit feature patch: the vendored copy must match
