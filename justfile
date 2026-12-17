@@ -121,6 +121,17 @@ windows-client-contract-test:
 vendor-winit-test:
     bash tests/vendor_winit_check_test.sh
 
+# Negative controls for the vendor-parity gate denominator (#296):
+# the ci.yml job must declare fixture, parity and graph legs in
+# order under its exact check name, with rc capture/re-exit and
+# only the three declared best-effort `|| true` publishing steps,
+# and the fixture suite must keep its full case denominator.
+# Structural and offline; it does not fetch the published crate
+# or resolve the graph. CI step wiring needs the maintainer
+# workflow patch (fixtures-and-must enumerates its steps).
+vendor-parity-gate-test:
+    bash tests/vendor_parity_gate_negative_control_test.sh
+
 # Offline fixture coverage for the Evil Weevil replay-artifact requirement
 # (issue #191): a missing EW-06 result.json must fail the offline gate.
 evil-weevil-artifact-test:
@@ -165,7 +176,7 @@ toolchain-parity-test:
     bash scripts/toolchain-parity.sh --self-test
 
 # Run every offline shell fixture suite (Rust and Elixir gates remain separate).
-fixture-tests: runtime-doctor-test launcher-fixture-test vendor-winit-test evil-weevil-artifact-test abi-authority-pin-test ci-security-config-test pages-wellknown-test lock-sync-check toolchain-parity-test coordination-k9-test machine-readable-migration-test must-check-test coverage-floor-test pons-scan-test pons-summary-test secret-gate-test fixtures-must-test
+fixture-tests: runtime-doctor-test launcher-fixture-test vendor-winit-test evil-weevil-artifact-test abi-authority-pin-test ci-security-config-test pages-wellknown-test lock-sync-check toolchain-parity-test coordination-k9-test machine-readable-migration-test must-check-test coverage-floor-test pons-scan-test pons-summary-test secret-gate-test fixtures-must-test vendor-parity-gate-test
 
 must-check-test:
     bash tests/must_check_test.sh
