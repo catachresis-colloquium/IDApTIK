@@ -6,9 +6,12 @@
 //! street with the hacker van, warehouse floor/den), embassy first and
 //! second floors (upstairs key information), and warehouse platforms. One
 //! guard (Billy). This proves the package loads, validates and replays
-//! deterministically through the game's own loader; it does not yet prove a
-//! completable route, enforce the upstairs-key gate mechanically, or claim
-//! foam/jammer/clock mechanics (later slices of #334).
+//! deterministically through the game's own loader, and the route test
+//! below scripts the completable path: upstairs key information releases
+//! the gate, papers are taken from the vault, and extraction ends in a
+//! successful debrief. It does not yet assert a failable route or a
+//! gate-before-key refusal, and it does not claim foam/jammer/clock
+//! mechanics (later slices of #334).
 
 use idaptik_core::package::{load_package, run_package};
 use idaptik_core::scenario::definition::ScenarioDefinition;
