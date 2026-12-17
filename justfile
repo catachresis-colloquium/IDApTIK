@@ -121,6 +121,17 @@ windows-client-contract-test:
 vendor-winit-test:
     bash tests/vendor_winit_check_test.sh
 
+# Negative controls for the vendor-parity gate denominator (#296):
+# the ci.yml job must declare fixture, parity and graph legs in
+# order under its exact check name, with rc capture/re-exit and
+# only the three declared best-effort `|| true` publishing steps,
+# and the fixture suite must keep its full case denominator.
+# Structural and offline; it does not fetch the published crate
+# or resolve the graph. CI step wiring needs the maintainer
+# workflow patch (fixtures-and-must enumerates its steps).
+vendor-parity-gate-test:
+    bash tests/vendor_parity_gate_negative_control_test.sh
+
 # Offline fixture coverage for the Evil Weevil replay-artifact requirement
 # (issue #191): a missing EW-06 result.json must fail the offline gate.
 evil-weevil-artifact-test:
@@ -149,6 +160,15 @@ lock-sync-check:
     ./scripts/check-lock-sync.sh --self-test
     ./scripts/check-lock-sync.sh
 
+# Negative controls for the actions.lock gate denominator (#296): the
+# dedicated lock-sync gate must keep its exact check name, no `uses:` ref
+# of its own, no paths filter, self-test before the real check, and the
+# lockfile/self-test denominators must not shrink. Structural and
+# offline; it does not run the checker. CI step wiring needs the
+# maintainer workflow patch (fixtures-and-must enumerates steps).
+actions-lock-gate-test:
+    bash tests/actions_lock_gate_negative_control_test.sh
+
 # Offline fixture coverage for the .well-known/ publish step in pages.yml.
 # Extracts the real step text from the real workflow and runs it under dash with
 # a PATH containing only mkdir, cp and cat -- the three external commands the
@@ -163,6 +183,16 @@ pages-wellknown-test:
 # The self-test plants ten defects and requires the check to catch each.
 toolchain-parity-test:
     bash scripts/toolchain-parity.sh --self-test
+
+# Negative controls for the Creusot ledgers gate denominator (#296):
+# the ledgers job must keep its exact check name, no paths filter,
+# self-test before the real both-arms check, and the ledger script
+# its bidirectional compare, zero-denominator refusal and 12-probe
+# self-test denominator. Structural and offline; it does not run
+# the ledger checker. CI step wiring needs the maintainer workflow
+# patch (fixtures-and-must enumerates steps).
+creusot-ledgers-gate-test:
+    bash tests/creusot_ledgers_gate_negative_control_test.sh
 
 # Run every offline shell fixture suite (Rust and Elixir gates remain separate).
 fixture-tests: runtime-doctor-test launcher-fixture-test vendor-winit-test evil-weevil-artifact-test abi-authority-pin-test ci-security-config-test pages-wellknown-test lock-sync-check toolchain-parity-test coordination-k9-test machine-readable-migration-test must-check-test coverage-floor-test pons-scan-test pons-summary-test secret-gate-test fixtures-must-test weevil-adapter-test
@@ -191,6 +221,21 @@ must-check-test:
 fixtures-must-test:
     bash tests/fixtures_must_negative_control_test.sh
 
+# Negative controls for the supply-chain gate denominator (#296):
+# the ci.yml supply-chain job must declare exactly its legs
+# (pinned-toolchain provisioning, cargo-deny 0.20.2 --locked
+# install, `cargo deny check --hide-inclusion-graph`, rc capture
+# and re-exit), in order, under the exact check name, with no
+# exit-code swallowing; justfile supply-chain/supply-chain-test
+# recipes must stay wired. Structural and offline; it does not
+# run cargo-deny -- the real cargo-deny receipt
+# (supply-chain-test) remains owed. CI step wiring needs the
+# maintainer workflow patch (the fixtures-and-must job
+# enumerates steps).
+supply-chain-gate-test:
+    bash tests/supply_chain_gate_negative_control_test.sh
+
+
 # Negative controls for the coverage floor gate (#312): the check must go
 # red below the floor and on missing/unparsable inputs, green at/above it.
 coverage-floor-test:
@@ -206,6 +251,15 @@ coverage-floor-test:
 # docs/dev-notes/secret-scan-content-cache-2026-11-01.md.
 secret-gate-test:
     bash tests/secret_scan_self_test.sh
+
+# Negative controls for the scan / gitleaks gate denominator (#296): the
+# required check must keep its exact name, full-history checkout, pinned
+# checksum-verified scanner, ledger cache and control-before-scan legs, and
+# the self-test its full case denominator. Structural and offline; it does
+# not run gitleaks. CI step wiring needs the maintainer workflow patch
+# (fixtures-and-must enumerates steps).
+secret-scan-gate-test:
+    bash tests/secret_scan_gate_negative_control_test.sh
 
 # The CI secret gate locally: every blob in history, content-addressed, so only
 # blobs not already proven clean under the current scanner+rules are scanned
