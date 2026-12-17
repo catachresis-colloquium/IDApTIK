@@ -194,8 +194,76 @@ toolchain-parity-test:
 creusot-ledgers-gate-test:
     bash tests/creusot_ledgers_gate_negative_control_test.sh
 
+# Negative controls for the abi-model gate denominator (#296):
+# the ci.yml job and scripts/abi_model_check.sh must declare
+# exactly their legs (escape scan, fail-closed toolchain,
+# clean-build --total typecheck, smoke comparator, header and
+# format parity, proof mutants, verification packages), in
+# order, under the exact check name, with bootstrap pins and
+# no exit-code swallowing. Structural and offline; it does
+# not run Idris2. CI step wiring needs the maintainer
+# workflow patch (the fixtures-and-must job enumerates steps).
+abi-model-test:
+    bash tests/abi_model_negative_control_test.sh
+
+# Negative controls for the fmt gate denominator (#296): the
+# ci.yml fmt job must declare exactly its legs (pinned-toolchain
+# provisioning, `cargo fmt --all -- --check`, rc capture and
+# re-exit), in order, under the exact check name, with no
+# exit-code swallowing; justfile fmt-check/fmt-test recipes
+# must stay wired. Structural and offline; it does not run
+# rustfmt -- the real-rustfmt receipt (fmt-test) remains owed.
+# CI step wiring needs the maintainer workflow patch (the
+# fixtures-and-must job enumerates steps).
+fmt-gate-test:
+    bash tests/fmt_gate_negative_control_test.sh
+
+# Negative controls for the config-scenario-check gate denominator
+# (#296): the ci.yml job must declare its scenario, brand and
+# proof-ledger legs, each once, under its exact check name, with the
+# pinned just/nickel installs and no continue-on-error or swallowing.
+# Structural and offline; it does not run nickel or cargo. CI step
+# wiring needs the maintainer workflow patch (the job enumerates
+# its steps).
+config-scenario-gate-test:
+    bash tests/config_scenario_gate_negative_control_test.sh
+
+# Negative controls for the runtime-smoke gate denominator (#296):
+# the ci.yml job must declare its checkout/provisioning/pinned-just/
+# `just smoke` legs under its exact check name, the smoke recipe must
+# run the runtime_smoke integration test, and that test file must keep
+# its real-TUI test plus the good-stub and five rejects_* controls,
+# with no continue-on-error or swallowing. Structural and offline; it
+# does not boot the TUI. CI step wiring needs the maintainer workflow
+# patch (fixtures-and-must enumerates its steps).
+runtime-smoke-gate-test:
+    bash tests/runtime_smoke_gate_negative_control_test.sh
+
+# Negative controls for the Creusot proof gate denominator (#296):
+# the proof job in creusot-proof.yml must keep its exact check
+# name, no paths filter, pinned Creusot ref verified after fetch,
+# four named provers, translate/prove legs with a non-zero
+# proved-file denominator, all three planted mutants failing the
+# proof on their named goals, the restored-tree positive control
+# and the kernel tests. Structural and offline; it does not build
+# Creusot or prove the kernel. CI step wiring needs the
+# maintainer workflow patch (fixtures-and-must enumerates steps).
+creusot-proof-gate-test:
+    bash tests/creusot_proof_gate_negative_control_test.sh
+
+# Negative controls for the fixture-tests wiring denominator (#296):
+# every offline suite merged for the fixture-tests lane must keep
+# its recipe and its fixture-tests dependency, so a merge that
+# overwrites the justfile cannot silently drop a suite from the
+# lane while its test script stays in the tree. Structural and
+# offline; it does not run the suites it guards. CI step wiring
+# needs the maintainer workflow patch (fixtures-and-must
+# enumerates steps).
+fixture-wiring-test:
+    bash tests/fixture_tests_wiring_negative_control_test.sh
+
 # Run every offline shell fixture suite (Rust and Elixir gates remain separate).
-fixture-tests: runtime-doctor-test launcher-fixture-test vendor-winit-test evil-weevil-artifact-test abi-authority-pin-test ci-security-config-test pages-wellknown-test lock-sync-check toolchain-parity-test coordination-k9-test machine-readable-migration-test must-check-test coverage-floor-test pons-scan-test pons-summary-test secret-gate-test fixtures-must-test weevil-adapter-test shared-lock-closure-gate-test
+fixture-tests: runtime-doctor-test launcher-fixture-test vendor-winit-test evil-weevil-artifact-test abi-authority-pin-test ci-security-config-test pages-wellknown-test lock-sync-check toolchain-parity-test coordination-k9-test machine-readable-migration-test must-check-test coverage-floor-test pons-scan-test pons-summary-test secret-gate-test fixtures-must-test weevil-adapter-test shared-lock-closure-gate-test abi-model-test fmt-gate-test supply-chain-gate-test config-scenario-gate-test runtime-smoke-gate-test vendor-parity-gate-test secret-scan-gate-test actions-lock-gate-test creusot-ledgers-gate-test creusot-proof-gate-test fixture-wiring-test
 
 # Negative controls for the weevil-adapter gate denominator (#296):
 # the ci.yml job and scripts/weevil_kernel.sh must declare
