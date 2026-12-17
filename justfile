@@ -165,7 +165,7 @@ toolchain-parity-test:
     bash scripts/toolchain-parity.sh --self-test
 
 # Run every offline shell fixture suite (Rust and Elixir gates remain separate).
-fixture-tests: runtime-doctor-test launcher-fixture-test vendor-winit-test evil-weevil-artifact-test abi-authority-pin-test ci-security-config-test pages-wellknown-test lock-sync-check toolchain-parity-test coordination-k9-test machine-readable-migration-test must-check-test coverage-floor-test pons-scan-test pons-summary-test secret-gate-test fixtures-must-test
+fixture-tests: runtime-doctor-test launcher-fixture-test vendor-winit-test evil-weevil-artifact-test abi-authority-pin-test ci-security-config-test pages-wellknown-test lock-sync-check toolchain-parity-test coordination-k9-test machine-readable-migration-test must-check-test coverage-floor-test pons-scan-test pons-summary-test secret-gate-test fixtures-must-test supply-chain-gate-test
 
 must-check-test:
     bash tests/must_check_test.sh
@@ -178,6 +178,21 @@ must-check-test:
 # patch (the job enumerates its steps).
 fixtures-must-test:
     bash tests/fixtures_must_negative_control_test.sh
+
+# Negative controls for the supply-chain gate denominator (#296):
+# the ci.yml supply-chain job must declare exactly its legs
+# (pinned-toolchain provisioning, cargo-deny 0.20.2 --locked
+# install, `cargo deny check --hide-inclusion-graph`, rc capture
+# and re-exit), in order, under the exact check name, with no
+# exit-code swallowing; justfile supply-chain/supply-chain-test
+# recipes must stay wired. Structural and offline; it does not
+# run cargo-deny -- the real cargo-deny receipt
+# (supply-chain-test) remains owed. CI step wiring needs the
+# maintainer workflow patch (the fixtures-and-must job
+# enumerates steps).
+supply-chain-gate-test:
+    bash tests/supply_chain_gate_negative_control_test.sh
+
 
 # Negative controls for the coverage floor gate (#312): the check must go
 # red below the floor and on missing/unparsable inputs, green at/above it.
