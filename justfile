@@ -165,7 +165,7 @@ toolchain-parity-test:
     bash scripts/toolchain-parity.sh --self-test
 
 # Run every offline shell fixture suite (Rust and Elixir gates remain separate).
-fixture-tests: runtime-doctor-test launcher-fixture-test vendor-winit-test evil-weevil-artifact-test abi-authority-pin-test ci-security-config-test pages-wellknown-test lock-sync-check toolchain-parity-test coordination-k9-test machine-readable-migration-test must-check-test coverage-floor-test pons-scan-test pons-summary-test secret-gate-test fixtures-must-test
+fixture-tests: runtime-doctor-test launcher-fixture-test vendor-winit-test evil-weevil-artifact-test abi-authority-pin-test ci-security-config-test pages-wellknown-test lock-sync-check toolchain-parity-test coordination-k9-test machine-readable-migration-test must-check-test coverage-floor-test pons-scan-test pons-summary-test secret-gate-test fixtures-must-test secret-scan-gate-test
 
 must-check-test:
     bash tests/must_check_test.sh
@@ -194,6 +194,15 @@ coverage-floor-test:
 # docs/dev-notes/secret-scan-content-cache-2026-11-01.md.
 secret-gate-test:
     bash tests/secret_scan_self_test.sh
+
+# Negative controls for the scan / gitleaks gate denominator (#296): the
+# required check must keep its exact name, full-history checkout, pinned
+# checksum-verified scanner, ledger cache and control-before-scan legs, and
+# the self-test its full case denominator. Structural and offline; it does
+# not run gitleaks. CI step wiring needs the maintainer workflow patch
+# (fixtures-and-must enumerates steps).
+secret-scan-gate-test:
+    bash tests/secret_scan_gate_negative_control_test.sh
 
 # The CI secret gate locally: every blob in history, content-addressed, so only
 # blobs not already proven clean under the current scanner+rules are scanned
