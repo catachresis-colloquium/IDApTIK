@@ -165,7 +165,7 @@ toolchain-parity-test:
     bash scripts/toolchain-parity.sh --self-test
 
 # Run every offline shell fixture suite (Rust and Elixir gates remain separate).
-fixture-tests: runtime-doctor-test launcher-fixture-test vendor-winit-test evil-weevil-artifact-test abi-authority-pin-test ci-security-config-test pages-wellknown-test lock-sync-check toolchain-parity-test coordination-k9-test machine-readable-migration-test must-check-test coverage-floor-test pons-scan-test pons-summary-test secret-gate-test fixtures-must-test
+fixture-tests: runtime-doctor-test launcher-fixture-test vendor-winit-test evil-weevil-artifact-test abi-authority-pin-test ci-security-config-test pages-wellknown-test lock-sync-check toolchain-parity-test coordination-k9-test machine-readable-migration-test must-check-test coverage-floor-test pons-scan-test pons-summary-test secret-gate-test fixtures-must-test runtime-smoke-gate-test
 
 must-check-test:
     bash tests/must_check_test.sh
@@ -178,6 +178,17 @@ must-check-test:
 # patch (the job enumerates its steps).
 fixtures-must-test:
     bash tests/fixtures_must_negative_control_test.sh
+
+# Negative controls for the runtime-smoke gate denominator (#296):
+# the ci.yml job must declare its checkout/provisioning/pinned-just/
+# `just smoke` legs under its exact check name, the smoke recipe must
+# run the runtime_smoke integration test, and that test file must keep
+# its real-TUI test plus the good-stub and five rejects_* controls,
+# with no continue-on-error or swallowing. Structural and offline; it
+# does not boot the TUI. CI step wiring needs the maintainer workflow
+# patch (fixtures-and-must enumerates its steps).
+runtime-smoke-gate-test:
+    bash tests/runtime_smoke_gate_negative_control_test.sh
 
 # Negative controls for the coverage floor gate (#312): the check must go
 # red below the floor and on missing/unparsable inputs, green at/above it.
