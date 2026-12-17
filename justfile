@@ -164,8 +164,18 @@ pages-wellknown-test:
 toolchain-parity-test:
     bash scripts/toolchain-parity.sh --self-test
 
+# Negative controls for the Creusot ledgers gate denominator (#296):
+# the ledgers job must keep its exact check name, no paths filter,
+# self-test before the real both-arms check, and the ledger script
+# its bidirectional compare, zero-denominator refusal and 12-probe
+# self-test denominator. Structural and offline; it does not run
+# the ledger checker. CI step wiring needs the maintainer workflow
+# patch (fixtures-and-must enumerates steps).
+creusot-ledgers-gate-test:
+    bash tests/creusot_ledgers_gate_negative_control_test.sh
+
 # Run every offline shell fixture suite (Rust and Elixir gates remain separate).
-fixture-tests: runtime-doctor-test launcher-fixture-test vendor-winit-test evil-weevil-artifact-test abi-authority-pin-test ci-security-config-test pages-wellknown-test lock-sync-check toolchain-parity-test coordination-k9-test machine-readable-migration-test must-check-test coverage-floor-test pons-scan-test pons-summary-test secret-gate-test fixtures-must-test
+fixture-tests: runtime-doctor-test launcher-fixture-test vendor-winit-test evil-weevil-artifact-test abi-authority-pin-test ci-security-config-test pages-wellknown-test lock-sync-check toolchain-parity-test coordination-k9-test machine-readable-migration-test must-check-test coverage-floor-test pons-scan-test pons-summary-test secret-gate-test fixtures-must-test creusot-ledgers-gate-test
 
 must-check-test:
     bash tests/must_check_test.sh
