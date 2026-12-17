@@ -149,6 +149,15 @@ lock-sync-check:
     ./scripts/check-lock-sync.sh --self-test
     ./scripts/check-lock-sync.sh
 
+# Negative controls for the actions.lock gate denominator (#296): the
+# dedicated lock-sync gate must keep its exact check name, no `uses:` ref
+# of its own, no paths filter, self-test before the real check, and the
+# lockfile/self-test denominators must not shrink. Structural and
+# offline; it does not run the checker. CI step wiring needs the
+# maintainer workflow patch (fixtures-and-must enumerates steps).
+actions-lock-gate-test:
+    bash tests/actions_lock_gate_negative_control_test.sh
+
 # Offline fixture coverage for the .well-known/ publish step in pages.yml.
 # Extracts the real step text from the real workflow and runs it under dash with
 # a PATH containing only mkdir, cp and cat -- the three external commands the
