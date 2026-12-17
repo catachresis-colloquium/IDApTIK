@@ -229,6 +229,15 @@ coverage-floor-test:
 secret-gate-test:
     bash tests/secret_scan_self_test.sh
 
+# Negative controls for the scan / gitleaks gate denominator (#296): the
+# required check must keep its exact name, full-history checkout, pinned
+# checksum-verified scanner, ledger cache and control-before-scan legs, and
+# the self-test its full case denominator. Structural and offline; it does
+# not run gitleaks. CI step wiring needs the maintainer workflow patch
+# (fixtures-and-must enumerates steps).
+secret-scan-gate-test:
+    bash tests/secret_scan_gate_negative_control_test.sh
+
 # The CI secret gate locally: every blob in history, content-addressed, so only
 # blobs not already proven clean under the current scanner+rules are scanned
 # and a warm run is a fraction of a second. Needs `gitleaks` or
