@@ -149,6 +149,15 @@ lock-sync-check:
     ./scripts/check-lock-sync.sh --self-test
     ./scripts/check-lock-sync.sh
 
+# Negative controls for the actions.lock gate denominator (#296): the
+# dedicated lock-sync gate must keep its exact check name, no `uses:` ref
+# of its own, no paths filter, self-test before the real check, and the
+# lockfile/self-test denominators must not shrink. Structural and
+# offline; it does not run the checker. CI step wiring needs the
+# maintainer workflow patch (fixtures-and-must enumerates steps).
+actions-lock-gate-test:
+    bash tests/actions_lock_gate_negative_control_test.sh
+
 # Offline fixture coverage for the .well-known/ publish step in pages.yml.
 # Extracts the real step text from the real workflow and runs it under dash with
 # a PATH containing only mkdir, cp and cat -- the three external commands the
@@ -164,8 +173,18 @@ pages-wellknown-test:
 toolchain-parity-test:
     bash scripts/toolchain-parity.sh --self-test
 
+# Negative controls for the Creusot ledgers gate denominator (#296):
+# the ledgers job must keep its exact check name, no paths filter,
+# self-test before the real both-arms check, and the ledger script
+# its bidirectional compare, zero-denominator refusal and 12-probe
+# self-test denominator. Structural and offline; it does not run
+# the ledger checker. CI step wiring needs the maintainer workflow
+# patch (fixtures-and-must enumerates steps).
+creusot-ledgers-gate-test:
+    bash tests/creusot_ledgers_gate_negative_control_test.sh
+
 # Run every offline shell fixture suite (Rust and Elixir gates remain separate).
-fixture-tests: runtime-doctor-test launcher-fixture-test vendor-winit-test evil-weevil-artifact-test abi-authority-pin-test ci-security-config-test pages-wellknown-test lock-sync-check toolchain-parity-test coordination-k9-test machine-readable-migration-test must-check-test coverage-floor-test pons-scan-test pons-summary-test secret-gate-test fixtures-must-test secret-scan-gate-test
+fixture-tests: runtime-doctor-test launcher-fixture-test vendor-winit-test evil-weevil-artifact-test abi-authority-pin-test ci-security-config-test pages-wellknown-test lock-sync-check toolchain-parity-test coordination-k9-test machine-readable-migration-test must-check-test coverage-floor-test pons-scan-test pons-summary-test secret-gate-test fixtures-must-test supply-chain-gate-test creusot-ledgers-gate-test
 
 must-check-test:
     bash tests/must_check_test.sh
@@ -178,6 +197,21 @@ must-check-test:
 # patch (the job enumerates its steps).
 fixtures-must-test:
     bash tests/fixtures_must_negative_control_test.sh
+
+# Negative controls for the supply-chain gate denominator (#296):
+# the ci.yml supply-chain job must declare exactly its legs
+# (pinned-toolchain provisioning, cargo-deny 0.20.2 --locked
+# install, `cargo deny check --hide-inclusion-graph`, rc capture
+# and re-exit), in order, under the exact check name, with no
+# exit-code swallowing; justfile supply-chain/supply-chain-test
+# recipes must stay wired. Structural and offline; it does not
+# run cargo-deny -- the real cargo-deny receipt
+# (supply-chain-test) remains owed. CI step wiring needs the
+# maintainer workflow patch (the fixtures-and-must job
+# enumerates steps).
+supply-chain-gate-test:
+    bash tests/supply_chain_gate_negative_control_test.sh
+
 
 # Negative controls for the coverage floor gate (#312): the check must go
 # red below the floor and on missing/unparsable inputs, green at/above it.
