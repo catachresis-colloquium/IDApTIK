@@ -164,8 +164,20 @@ pages-wellknown-test:
 toolchain-parity-test:
     bash scripts/toolchain-parity.sh --self-test
 
+# Negative controls for the Creusot proof gate denominator (#296):
+# the proof job in creusot-proof.yml must keep its exact check
+# name, no paths filter, pinned Creusot ref verified after fetch,
+# four named provers, translate/prove legs with a non-zero
+# proved-file denominator, all three planted mutants failing the
+# proof on their named goals, the restored-tree positive control
+# and the kernel tests. Structural and offline; it does not build
+# Creusot or prove the kernel. CI step wiring needs the
+# maintainer workflow patch (fixtures-and-must enumerates steps).
+creusot-proof-gate-test:
+    bash tests/creusot_proof_gate_negative_control_test.sh
+
 # Run every offline shell fixture suite (Rust and Elixir gates remain separate).
-fixture-tests: runtime-doctor-test launcher-fixture-test vendor-winit-test evil-weevil-artifact-test abi-authority-pin-test ci-security-config-test pages-wellknown-test lock-sync-check toolchain-parity-test coordination-k9-test machine-readable-migration-test must-check-test coverage-floor-test pons-scan-test pons-summary-test secret-gate-test fixtures-must-test supply-chain-gate-test
+fixture-tests: runtime-doctor-test launcher-fixture-test vendor-winit-test evil-weevil-artifact-test abi-authority-pin-test ci-security-config-test pages-wellknown-test lock-sync-check toolchain-parity-test coordination-k9-test machine-readable-migration-test must-check-test coverage-floor-test pons-scan-test pons-summary-test secret-gate-test fixtures-must-test supply-chain-gate-test creusot-proof-gate-test
 
 must-check-test:
     bash tests/must_check_test.sh
