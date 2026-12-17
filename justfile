@@ -195,7 +195,7 @@ creusot-ledgers-gate-test:
     bash tests/creusot_ledgers_gate_negative_control_test.sh
 
 # Run every offline shell fixture suite (Rust and Elixir gates remain separate).
-fixture-tests: runtime-doctor-test launcher-fixture-test vendor-winit-test evil-weevil-artifact-test abi-authority-pin-test ci-security-config-test pages-wellknown-test lock-sync-check toolchain-parity-test coordination-k9-test machine-readable-migration-test must-check-test coverage-floor-test pons-scan-test pons-summary-test secret-gate-test fixtures-must-test weevil-adapter-test
+fixture-tests: runtime-doctor-test launcher-fixture-test vendor-winit-test evil-weevil-artifact-test abi-authority-pin-test ci-security-config-test pages-wellknown-test lock-sync-check toolchain-parity-test coordination-k9-test machine-readable-migration-test must-check-test coverage-floor-test pons-scan-test pons-summary-test secret-gate-test fixtures-must-test weevil-adapter-test shared-lock-closure-gate-test
 
 # Negative controls for the weevil-adapter gate denominator (#296):
 # the ci.yml job and scripts/weevil_kernel.sh must declare
@@ -234,6 +234,19 @@ fixtures-must-test:
 # enumerates steps).
 supply-chain-gate-test:
     bash tests/supply_chain_gate_negative_control_test.sh
+
+# Negative controls for the Shared gate lock closure denominator
+# (#296): the creusot-shared-canary.yml lock-closure job must declare
+# exactly its legs (exact-SHA checkout, pinned YAML reader, canonical
+# standards checker fetched at its reviewed full-SHA revision and
+# verified, regression corpus before the checker, close-lock --check,
+# check-reusable-closure for this repository), in order, under the
+# exact check name, with no exit-code swallowing. Structural and
+# offline; it does not fetch standards or run the corpus/checker --
+# the CI receipt remains owed. CI step wiring needs the maintainer
+# workflow patch (the fixtures-and-must job enumerates steps).
+shared-lock-closure-gate-test:
+    bash tests/shared_lock_closure_gate_negative_control_test.sh
 
 
 # Negative controls for the coverage floor gate (#312): the check must go
