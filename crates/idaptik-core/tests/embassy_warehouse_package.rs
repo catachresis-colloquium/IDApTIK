@@ -9,8 +9,9 @@
 //! deterministically through the game's own loader, and the route test
 //! below scripts the completable path: upstairs key information releases
 //! the gate, papers are taken from the vault, and extraction ends in a
-//! successful debrief. It does not yet assert a failable route or a
-//! gate-before-key refusal, and it does not claim foam/jammer/clock
+//! successful debrief, and a negative control asserts the vault gate
+//! refuses before the upstairs key is read. It does not yet assert a
+//! failable route, and it does not claim foam/jammer/clock
 //! mechanics (later slices of #334).
 
 use idaptik_core::package::{load_package, run_package};
@@ -133,9 +134,11 @@ fn each_building_has_its_own_lift_and_the_objectives_are_placed() {
 }
 
 mod route;
+use idaptik_core::scenario::command::{Button, Command};
 use idaptik_core::scenario::common::ExtractMethod;
 use idaptik_core::scenario::complement::{ComplementConfig, HackerComplement};
 use idaptik_core::scenario::event::Event;
+use idaptik_core::scenario::tuning::ActionKind;
 use route::Route;
 
 #[test]
@@ -192,5 +195,64 @@ fn wiring_panel_is_derived_for_the_package() {
     assert!(
         !signal.devices.is_empty(),
         "wiring devices derived, not authored"
+    );
+}
+
+/// Negative control for the upstairs-key gate (#334): replay knowledge
+/// alone must not trivialise the vault. Going straight to the basement
+/// without reading the upstairs key information, pressing east at the
+/// gated vault door (D1, x 320 in the fixture) while the hacker
+/// repeatedly asks for a door hold must not open it, release the gate,
+/// or let the infiltrator reach the papers. The paired positive is
+/// `upstairs_key_then_papers_then_street_extraction_with_debrief`.
+#[test]
+fn vault_gate_refuses_before_upstairs_key_is_read() {
+    let mut r = Route::new(mission());
+    r.hacker_on_the_bridge();
+    // Ground -> upper-1 -> upper-2 -> basement (lift wraps), passing the
+    // key floor without holding interact at the key information.
+    r.ride_the_lift();
+    r.ride_the_lift();
+    r.ride_the_lift();
+    assert!(
+        r.sim.state().gates.iter().all(|g| !g.unlocked),
+        "gate still locked without the upstairs key"
+    );
+    // Reach the west side of gated D1, then press east for a bounded
+    // attempt (300 ticks) with the hacker asking for a door hold.
+    r.walk_to(300.0, 6.0);
+    assert!(r.centre() > 290.0, "reached the gated door approach");
+    r.button(Button::Right, true);
+    for tick in 0..300 {
+        if tick % 31 == 0 {
+            r.tick(&[Command::Uplink {
+                kind: ActionKind::Door,
+            }]);
+        } else {
+            r.tick(&[]);
+        }
+        assert!(!r.ended(), "attempt must not end the run");
+    }
+    r.button(Button::Right, false);
+    assert!(
+        r.centre() < 320.0,
+        "infiltrator did not cross gated D1 (centre {:.1})",
+        r.centre()
+    );
+    let d1 = r
+        .sim
+        .state()
+        .doors
+        .iter()
+        .find(|d| d.x == 320.0)
+        .expect("gated door D1 at x 320");
+    assert!(d1.open <= 0.0, "gated door stayed shut");
+    assert!(
+        !r.saw(|e| matches!(e, Event::GateUnlocked { .. })),
+        "no gate release without the upstairs key"
+    );
+    assert!(
+        !r.sim.state().player.has_note,
+        "papers not taken through the locked gate"
     );
 }
