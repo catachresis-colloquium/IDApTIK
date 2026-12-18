@@ -9,10 +9,11 @@
 //! deterministically through the game's own loader, and the route test
 //! below scripts the completable path: upstairs key information releases
 //! the gate, papers are taken from the vault, and extraction ends in a
-//! successful debrief, and a negative control asserts the vault gate
-//! refuses before the upstairs key is read. It does not yet assert a
-//! failable route, and it does not claim foam/jammer/clock
-//! mechanics (later slices of #334).
+//! successful debrief, a negative control asserts the vault gate
+//! refuses before the upstairs key is read, and a failable route
+//! asserts that waiting exposed at the entrance ends in a caught
+//! debrief. It does not claim foam/jammer/clock mechanics (later
+//! slices of #334).
 
 use idaptik_core::package::{load_package, run_package};
 use idaptik_core::scenario::definition::ScenarioDefinition;
@@ -135,7 +136,7 @@ fn each_building_has_its_own_lift_and_the_objectives_are_placed() {
 
 mod route;
 use idaptik_core::scenario::command::{Button, Command};
-use idaptik_core::scenario::common::ExtractMethod;
+use idaptik_core::scenario::common::{ExtractMethod, Outcome};
 use idaptik_core::scenario::complement::{ComplementConfig, HackerComplement};
 use idaptik_core::scenario::event::Event;
 use idaptik_core::scenario::tuning::ActionKind;
@@ -254,5 +255,39 @@ fn vault_gate_refuses_before_upstairs_key_is_read() {
     assert!(
         !r.sim.state().player.has_note,
         "papers not taken through the locked gate"
+    );
+}
+
+/// Failable route (#334): the mission must be losable, not only
+/// completable. An infiltrator who never leaves the embassy entrance
+/// (spawn x 1072, embassy-entrance room) is still standing there when
+/// Billy's arrival timer tips the floor into crisis and he enters at
+/// the fixture's crisis_x 1040 in the same room, within collision
+/// radius of the spawn. Standing exposed through that arrival — past
+/// any one automatic rescue — must end the run caught, with the
+/// papers untaken. The paired positive is
+/// `upstairs_key_then_papers_then_street_extraction_with_debrief`.
+#[test]
+fn waiting_exposed_at_the_entrance_ends_caught() {
+    let mut r = Route::new(mission());
+    // Bounded wait: Standard arrival is 55-75 s; allow four minutes of
+    // ticks for crisis, any rescue displacement, and Billy closing in.
+    for _ in 0..(60 * 240) {
+        if r.ended() {
+            break;
+        }
+        r.tick(&[]);
+    }
+    assert!(
+        r.saw(|e| matches!(e, Event::CrisisBegan { .. })),
+        "Billy's arrival tipped the floor into crisis"
+    );
+    assert!(r.ended(), "the exposed wait ended the run");
+    let debrief = r.sim.debrief().expect("debrief");
+    assert!(!debrief.success, "a caught run is not a success");
+    assert_eq!(debrief.reason, Outcome::Caught);
+    assert!(
+        !r.sim.state().player.has_note,
+        "papers not taken on the failable route"
     );
 }
