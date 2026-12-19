@@ -49,8 +49,10 @@ failures=0
 # from PR #386), the ten restored suites from PRs #374-#385, and
 # this guard itself, ci-receipts-test (dated CI receipt
 # guard, joined in the same change that wired it), and
-# pons-gate-test (Pons gate denominator guard, likewise).
-EXPECTED_DEPS="runtime-doctor-test launcher-fixture-test vendor-winit-test evil-weevil-artifact-test abi-authority-pin-test ci-security-config-test pages-wellknown-test lock-sync-check toolchain-parity-test coordination-k9-test machine-readable-migration-test must-check-test coverage-floor-test pons-scan-test pons-summary-test secret-gate-test fixtures-must-test weevil-adapter-test shared-lock-closure-gate-test abi-model-test fmt-gate-test supply-chain-gate-test config-scenario-gate-test runtime-smoke-gate-test vendor-parity-gate-test secret-scan-gate-test actions-lock-gate-test creusot-ledgers-gate-test creusot-proof-gate-test fixture-wiring-test ci-receipts-test pons-gate-test"
+# pons-gate-test (Pons gate denominator guard, likewise), and
+# pr-closing-keyword-test (negation-blind auto-close guard,
+# likewise).
+EXPECTED_DEPS="runtime-doctor-test launcher-fixture-test vendor-winit-test evil-weevil-artifact-test abi-authority-pin-test ci-security-config-test pages-wellknown-test lock-sync-check toolchain-parity-test coordination-k9-test machine-readable-migration-test must-check-test coverage-floor-test pons-scan-test pons-summary-test secret-gate-test fixtures-must-test weevil-adapter-test shared-lock-closure-gate-test abi-model-test fmt-gate-test supply-chain-gate-test config-scenario-gate-test runtime-smoke-gate-test vendor-parity-gate-test secret-scan-gate-test actions-lock-gate-test creusot-ledgers-gate-test creusot-proof-gate-test fixture-wiring-test ci-receipts-test pons-gate-test pr-closing-keyword-test"
 
 # Restored suites and this guard: recipe -> exact script body.
 EXPECTED_BODIES="abi-model-test:tests/abi_model_negative_control_test.sh
@@ -66,7 +68,8 @@ creusot-proof-gate-test:tests/creusot_proof_gate_negative_control_test.sh
 shared-lock-closure-gate-test:tests/shared_lock_closure_gate_negative_control_test.sh
 fixture-wiring-test:tests/fixture_tests_wiring_negative_control_test.sh
 ci-receipts-test:tests/ci_receipts_negative_control_test.sh
-pons-gate-test:tests/pons_gate_negative_control_test.sh"
+pons-gate-test:tests/pons_gate_negative_control_test.sh
+pr-closing-keyword-test:tests/pr_closing_keyword_negative_control_test.sh"
 
 # check_justfile <file>: 0 only if the wiring denominator holds.
 check_justfile() {
