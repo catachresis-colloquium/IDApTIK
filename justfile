@@ -273,7 +273,7 @@ ci-receipts-test:
     bash tests/ci_receipts_negative_control_test.sh
 
 # Run every offline shell fixture suite (Rust and Elixir gates remain separate).
-fixture-tests: runtime-doctor-test launcher-fixture-test vendor-winit-test evil-weevil-artifact-test abi-authority-pin-test ci-security-config-test pages-wellknown-test lock-sync-check toolchain-parity-test coordination-k9-test machine-readable-migration-test must-check-test coverage-floor-test pons-scan-test pons-summary-test secret-gate-test fixtures-must-test weevil-adapter-test shared-lock-closure-gate-test abi-model-test fmt-gate-test supply-chain-gate-test config-scenario-gate-test runtime-smoke-gate-test vendor-parity-gate-test secret-scan-gate-test actions-lock-gate-test creusot-ledgers-gate-test creusot-proof-gate-test fixture-wiring-test ci-receipts-test
+fixture-tests: runtime-doctor-test launcher-fixture-test vendor-winit-test evil-weevil-artifact-test abi-authority-pin-test ci-security-config-test pages-wellknown-test lock-sync-check toolchain-parity-test coordination-k9-test machine-readable-migration-test must-check-test coverage-floor-test pons-scan-test pons-summary-test secret-gate-test fixtures-must-test weevil-adapter-test shared-lock-closure-gate-test abi-model-test fmt-gate-test supply-chain-gate-test config-scenario-gate-test runtime-smoke-gate-test vendor-parity-gate-test secret-scan-gate-test actions-lock-gate-test creusot-ledgers-gate-test creusot-proof-gate-test fixture-wiring-test ci-receipts-test pons-gate-test
 
 # Negative controls for the weevil-adapter gate denominator (#296):
 # the ci.yml job and scripts/weevil_kernel.sh must declare
@@ -368,6 +368,14 @@ pons-scan-test:
 # Offline fixtures for the Pons workflow's evidence-summary step.
 pons-summary-test:
     bash tests/pons_summary_test.sh
+
+# Negative controls for the Pons gate denominator (#296): structural
+# fail-closed checker over pons-scan.yml + scripts/pons_scan.sh +
+# justfile wiring. Offline; it does not run pons. CI step wiring
+# needs the maintainer workflow patch (fixtures-and-must enumerates
+# steps).
+pons-gate-test:
+    bash tests/pons_gate_negative_control_test.sh
 
 # Validate DEED, K9 components, Nickel runners, and coordination against pinned standards.
 machine-readable-check:

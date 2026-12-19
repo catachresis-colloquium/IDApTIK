@@ -57,8 +57,11 @@ minimised, named seeds.
   (workflow files need the maintainer — the Muse GitHub App gets 403 on
   `.github/workflows/*`, as with #312/#315). Until a recorded campaign
   runs, no fuzz gate is claimed beyond the seeded harness above.
-- Dependabot's cargo ecosystem covers `/` only; `fuzz/Cargo.toml`
-  (libfuzzer-sys) is not yet in its scope.
+- Dependabot's cargo ecosystem now covers `/fuzz` as well as `/`
+  (weekly, capped at two open pull requests, guarded by
+  `tests/ci_security_config_test.sh`), so `fuzz/Cargo.toml`
+  (libfuzzer-sys) pins are observed. That is configuration only:
+  no Dependabot run receipt and no fuzz campaign are claimed here.
 
 #309 stays open until a recorded cargo-fuzz campaign (build + budget run +
 triage of anything found) is evidenced, or the issue is re-scoped. This
