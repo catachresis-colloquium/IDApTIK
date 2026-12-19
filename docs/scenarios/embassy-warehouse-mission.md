@@ -2,8 +2,8 @@
 # Embassy + warehouse mission
 
 Status: **Slice 2 package as loadable content with a scripted completable
-route in tests; not yet a proven playable level.** Reconciled 17/12/2026
-against main `9543f21`. `fixtures/missions/embassy-warehouse.json` pins
+route in tests; not yet a proven playable level.** Reconciled 18/12/2026
+against main `addc9a8`. `fixtures/missions/embassy-warehouse.json` pins
 Jonathan's 15/12/2026 spec, and
 `fixtures/missions/embassy-warehouse.idaptik-package.json` is the
 hand-authored two-building package on existing verbs (embassy basement
@@ -19,14 +19,20 @@ papers (`has_note` asserted), leaves by the service exit, and
 (`Outcome::Extracted`). `hacker_complement_pivots_and_respects_the_gate`
 and `wiring_panel_is_derived_for_the_package` cover the AI hacker pivot
 (no fabricated door ask) and the derived van-deck wiring panel.
+`vault_gate_refuses_before_upstairs_key_is_read` (PR #391, merged as main
+`addc9a8`) is the gate-before-key negative control: going straight to the
+basement without the upstairs key information, pressing at the gated vault
+door with repeated hacker door-hold uplinks must not open it, release the
+gate, or reach the papers. A failable route,
+`waiting_exposed_at_the_entrance_ends_caught`, is asserted in open PR #398;
+it is not merged and carries no CI claim here.
 
-Not yet claimed: a green CI receipt for that route (`test-ghost` was among
-the eight failing gates on the PR #388/#389 heads read 17/12/2026, 29
-checks = 19 success / 8 failure / 2 neutral, so the route test is present
-and asserting but not evidenced green in CI); a failable route (the
-scripted route completes; no failure ending is asserted for this package);
-a gate-before-key negative control (nothing yet asserts the vault route is
-refused before the upstairs key step); foam/jammer/clock mechanics; a
+Not yet claimed: a green CI receipt for these routes (`test-ghost` was
+among the nine failing gates on the PR #391 head, 30 checks = 19 success /
+9 failure / 2 neutral, and among the eight failing gates on the PR #396 and
+#397 heads read 18/12/2026, 29 checks = 19 success / 8 failure / 2 neutral
+on each, so the route tests are present and asserting but not evidenced
+green in CI); a merged failable route; foam/jammer/clock mechanics; a
 second guard; or a playtest. Joshua is free entirely until 16/01/2027
 (Jonathan's ruling 17/12/2026), so the playtest receipt in Sequencing
 item 8 waits for Jonathan's decision after that date.
@@ -147,11 +153,13 @@ and ADR-0016 (electrical infrastructure) in the meantime. Not invented here.
    street between, lift per building, single guard), single-player first,
    completable/failable with debrief. Embassy basement vault + upstairs key.
    Package: `fixtures/missions/embassy-warehouse.idaptik-package.json`;
-   run notes in `embassy-warehouse-slice2.md`. State at 17/12/2026: package
-   and scripted completable route with debrief are in
-   `crates/idaptik-core/tests/embassy_warehouse_package.rs`; still owed for
-   this item are a green CI receipt for the route, a failable-route
-   assertion, and a gate-before-key negative control.
+   run notes in `embassy-warehouse-slice2.md`. State at 18/12/2026: package,
+   scripted completable route with debrief, and the gate-before-key
+   negative control (PR #391) are in
+   `crates/idaptik-core/tests/embassy_warehouse_package.rs` on main
+   `addc9a8`; the failable-route assertion is in open PR #398, not merged.
+   Still owed for this item are a green CI receipt for the routes and the
+   merge of the failable route.
 3. Second guard + radio/contact knowledge sharing (delayed, last-known
    position, witnessed tactics/items), deterministic replay/snapshot.
 4. Foam (one use) + jammer (60 s/cooldown/recoverable) items; hacker

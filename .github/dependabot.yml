@@ -48,3 +48,15 @@ updates:
     schedule:
       interval: "weekly"
     open-pull-requests-limit: 5
+
+  # Rust/Cargo — the cargo-fuzz crate (#309). It is deliberately outside the
+  # root workspace (nightly + libFuzzer), so the `/` block above does not
+  # cover `fuzz/Cargo.toml` (libfuzzer-sys, serde_json); without this block
+  # those pins age unobserved. Capped at two: the fuzz crate is present but
+  # its campaign is not yet evidenced, so its bumps must not flood the queue
+  # ahead of the recorded run that #309 still owes.
+  - package-ecosystem: "cargo"
+    directory: "/fuzz"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 2
