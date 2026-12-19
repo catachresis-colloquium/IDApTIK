@@ -203,6 +203,30 @@ check_dependabot_directories() { # $1 configuration, $2 repository root
   require_nonempty "dependabot directory declarations" "$count"
 }
 
+# ── dependabot: the fuzz crate is in cargo scope (#309) ─────────────────────
+#
+# `fuzz/Cargo.toml` is deliberately outside the root workspace (nightly +
+# libFuzzer), so the root cargo block does not cover libfuzzer-sys. Without
+# its own block those pins age unobserved — the gap recorded in
+# docs/verification/fuzz-seeded-harness.md. Exactly one weekly cargo block
+# for `/fuzz`, capped at two open pull requests: present-but-unrun fuzz
+# bumps must not flood the queue ahead of the recorded campaign #309 owes.
+check_dependabot_fuzz_cargo() { # $1 configuration
+  local blocks
+  blocks="$(yq -p yaml -o=json -I=0 '.' "$1" |
+    jq -c '[.updates[]? | select(."package-ecosystem" == "cargo"
+      and .directory == "/fuzz")]')" || return 1
+  if ! jq -e 'length == 1' <<< "$blocks" >/dev/null; then
+    printf 'expected exactly one cargo update block for /fuzz\n' >&2; return 1
+  fi
+  if ! jq -e '.[0].schedule.interval == "weekly"' <<< "$blocks" >/dev/null; then
+    printf 'cargo /fuzz schedule interval must be weekly\n' >&2; return 1
+  fi
+  if ! jq -e '.[0]."open-pull-requests-limit" == 2' <<< "$blocks" >/dev/null; then
+    printf 'cargo /fuzz open-pull-requests-limit must be integer 2\n' >&2; return 1
+  fi
+}
+
 # ── codeql: entry points, step names, agreement, and the lockfile pin ────────
 check_codeql_pins() { # $1 workflow, $2 lockfile
   local records
@@ -805,6 +829,8 @@ expect_pass "GitHub Actions updates are capped at two open pull requests" \
   check_dependabot_limit "$DEPENDABOT"
 expect_pass "every dependabot ecosystem directory exists in the tree" \
   check_dependabot_directories "$DEPENDABOT" "$REPO_DIR"
+expect_pass "the fuzz crate is in Dependabot cargo scope (issue #309)" \
+  check_dependabot_fuzz_cargo "$DEPENDABOT"
 expect_pass "CodeQL init and analyze agree and are pinned by actions.lock" \
   check_codeql_pins "$CODEQL" "$LOCK"
 expect_pass "a push on main cannot be superseded mid-run (issue #142)" \
@@ -888,6 +914,26 @@ sed 's|directory: "/"|directory: "/server-retired"|' "$DEPENDABOT" \
 expect_fail "an ecosystem pointing at a directory that does not exist is rejected" \
   "does not exist under" \
   check_dependabot_directories "$FIXTURE/dependabot-missing-dir.yml" "$REPO_DIR"
+
+# The #309 gap, reproduced: the fuzz block repointed at the root leaves
+# fuzz/Cargo.toml out of scope while looking configured.
+sed 's|directory: "/fuzz"|directory: "/"|' "$DEPENDABOT" \
+  > "$FIXTURE/dependabot-fuzz-repointed.yml"
+expect_fail "a fuzz cargo block repointed at the root is rejected" \
+  "expected exactly one cargo update block for /fuzz" \
+  check_dependabot_fuzz_cargo "$FIXTURE/dependabot-fuzz-repointed.yml"
+
+# An uncapped fuzz block floods the queue ahead of the recorded campaign.
+awk '
+  /^  - package-ecosystem:/ { in_cargo = 0; in_fuzz = 0 }
+  /^  - package-ecosystem:[[:space:]]*"cargo"/ { in_cargo = 1 }
+  in_cargo && /^    directory:[[:space:]]*"\/fuzz"/ { in_fuzz = 1 }
+  in_fuzz && /^    open-pull-requests-limit:/ { next }
+  { print }
+' "$DEPENDABOT" > "$FIXTURE/dependabot-fuzz-uncapped.yml"
+expect_fail "an uncapped fuzz cargo block is rejected" \
+  "cargo /fuzz open-pull-requests-limit must be integer 2" \
+  check_dependabot_fuzz_cargo "$FIXTURE/dependabot-fuzz-uncapped.yml"
 
 printf 'CodeQL firing fixtures:\n'
 # Movable tag with no lockfile record. NOTE: no `{n}` regex intervals anywhere in
