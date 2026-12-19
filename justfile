@@ -273,7 +273,7 @@ ci-receipts-test:
     bash tests/ci_receipts_negative_control_test.sh
 
 # Run every offline shell fixture suite (Rust and Elixir gates remain separate).
-fixture-tests: runtime-doctor-test launcher-fixture-test vendor-winit-test evil-weevil-artifact-test abi-authority-pin-test ci-security-config-test pages-wellknown-test lock-sync-check toolchain-parity-test coordination-k9-test machine-readable-migration-test must-check-test coverage-floor-test pons-scan-test pons-summary-test secret-gate-test fixtures-must-test weevil-adapter-test shared-lock-closure-gate-test abi-model-test fmt-gate-test supply-chain-gate-test config-scenario-gate-test runtime-smoke-gate-test vendor-parity-gate-test secret-scan-gate-test actions-lock-gate-test creusot-ledgers-gate-test creusot-proof-gate-test fixture-wiring-test ci-receipts-test pons-gate-test
+fixture-tests: runtime-doctor-test launcher-fixture-test vendor-winit-test evil-weevil-artifact-test abi-authority-pin-test ci-security-config-test pages-wellknown-test lock-sync-check toolchain-parity-test coordination-k9-test machine-readable-migration-test must-check-test coverage-floor-test pons-scan-test pons-summary-test secret-gate-test fixtures-must-test weevil-adapter-test shared-lock-closure-gate-test abi-model-test fmt-gate-test supply-chain-gate-test config-scenario-gate-test runtime-smoke-gate-test vendor-parity-gate-test secret-scan-gate-test actions-lock-gate-test creusot-ledgers-gate-test creusot-proof-gate-test fixture-wiring-test ci-receipts-test pons-gate-test pr-closing-keyword-test
 
 # Negative controls for the weevil-adapter gate denominator (#296):
 # the ci.yml job and scripts/weevil_kernel.sh must declare
@@ -376,6 +376,18 @@ pons-summary-test:
 # steps).
 pons-gate-test:
     bash tests/pons_gate_negative_control_test.sh
+
+# Negative controls for the pull-request closing-keyword guard
+# (#296): GitHub's auto-close parser is negation-blind, so a body
+# saying an issue must stay open, written with a closing keyword
+# before the hash reference, auto-closed issues 309, 334 and 296
+# on merge. The checker rejects that shape unless closure is
+# declared with --allow. Structural and offline; it checks the
+# text it is given and does not read GitHub. CI step wiring needs
+# the maintainer workflow patch (fixtures-and-must enumerates
+# steps).
+pr-closing-keyword-test:
+    bash tests/pr_closing_keyword_negative_control_test.sh
 
 # Validate DEED, K9 components, Nickel runners, and coordination against pinned standards.
 machine-readable-check:
