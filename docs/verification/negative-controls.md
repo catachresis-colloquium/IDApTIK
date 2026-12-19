@@ -52,7 +52,7 @@ gap to close, not proof none exists.
 | fixtures-and-must (shell suites + Mustfile probes) | `tests/must_check_test.sh` offline fixtures run the real Must dispatcher in a minimal repository, plus `tests/fixtures_must_negative_control_test.sh` (`just fixtures-must-test`, merged PR #372 `513fdcd`): fail-closed structural checker requiring exactly the 23 declared gate commands of the fixtures-and-must job, each once, exact check name, no `continue-on-error`/`||`/`set +e`; 10 mutants refused by name; declared denominator/wiring only — lane suites not executed by this control, planted-failure CI receipt still owed | evidenced (fixture), partial — local receipt 16/12/2026: 11 checks, 0 failures, always-pass mutant caught (10 failures, exit 1, local only); CI receipt to link |
 | fmt (rustfmt --check) | `tests/fmt_negative_control_test.sh` (`just fmt-test`, merged PR #355 `aad0e6e`): misindented/misspaced throwaway files must be rejected by real `rustfmt --check`, paired formatted file passes, missing rustfmt hard-fails; not in offline `fixture-tests`, not yet CI-wired; plus `tests/fmt_gate_negative_control_test.sh` (merged PR #376): fail-closed structural checker over the fmt ci.yml job + justfile wiring (`cargo fmt --all -- --check`, rc capture/diff/re-exit, exact check name, no swallowing); declared denominator/wiring only — no rustfmt run by this control | evidenced (fixture), partial — local receipt 16/12/2026: 14 checks, 0 failures, always-pass mutant caught (13 failures, exit 1, local only); real-tool harness simulated only, first real rustfmt receipt still owed; CI receipt to link |
 | machine-readable (DEED, K9, Nickel, coordination) | `tests/machine_readable_negative_control_test.sh` (`just machine-readable-negative-control-test`, merged PR #354 `7f88d74`): real pinned DEED linter/K9 validator through `scripts/machine_readable_check.sh` on a throwaway layout — paired positive passes, trailing-form deed, schema-less deed and envelope-less Must K9 (K9-S012) rejected with named diagnostics, mutation guards; plus earlier offline structural/coordination suites. Not yet CI-wired | evidenced (fixture), partial — local receipt 15/12/2026: 18 checks, 0 failures, pinned and fully unstubbed; CI receipt to link |
-| Pons first-party Rust evidence | In-script controls in `scripts/pons_scan.sh`: a planted `x = x;` positive control must yield a `self-assignment` finding and a paired `x = y;` negative control must yield none, both reports validated (`pons validate-report`), before the exhaustive first-party inventory scan (tracked-vs-classified `.rs` denominator compared with `cmp`, `--fail-on-skips`, coverage failures fail); workflow `.github/workflows/pons-scan.yml` is path-triggered (`crates/**`, `scripts/pons_scan.sh`, itself), which is why docs-only PRs do not report it | claimed-unverified — controls read in source 18/12/2026, no dated receipt linked here that they passed; the Pons check on PR #391 head `6ce6fce` was red at read, and a red gate is not itself the control |
+| Pons first-party Rust evidence | In-script controls in `scripts/pons_scan.sh`: a planted `x = x;` positive control must yield a `self-assignment` finding and a paired `x = y;` negative control must yield none, both reports validated (`pons validate-report`), before the exhaustive first-party inventory scan (tracked-vs-classified `.rs` denominator compared with `cmp`, `--fail-on-skips`, coverage failures fail); workflow `.github/workflows/pons-scan.yml` is path-triggered (`crates/**`, `scripts/pons_scan.sh`, itself), which is why docs-only PRs do not report it; plus `tests/pons_gate_negative_control_test.sh` (`just pons-gate-test`, in offline `fixture-tests`, merged PR #397 `80e40ac`): fail-closed structural checker over `pons-scan.yml` (path triggers, read-only permissions, scanner pinned `84f58f9` full revision, exact check name, locked scanner test/build, provenance, retention, no `continue-on-error`), `scripts/pons_scan.sh` (ledger first, tracked-vs-classified `cmp`, planted `x=x`/`x=y` controls before partition scans, `--fail-on-skips` x3, scanned/coverage assertions) and justfile wiring; declared denominator/wiring only — no pons run by this control, dated real-scanner receipt still owed | evidenced (fixture), partial — local receipt 18/12/2026: 17 checks, 0 failures vs main `884db89` files, always-pass mutant caught (16 failures, exit 1, local only); CI receipt to link |
 | scan / gitleaks | `tests/secret_scan_self_test.sh` (`just secret-gate-test`, in `fixture-tests`): planted fake value (never a real secret), cache and history mutations must each change the verdict; runs offline against `tests/fixtures/fake-gitleaks.sh` or a real scanner; plus `tests/secret_scan_gate_negative_control_test.sh` (merged PR #381): fail-closed structural checker over `secret-scanner.yml` (exact check name, full-history checkout, pinned checksum-verified gitleaks 8.18.4, control-before-scan order, one `|| true` + two `exit 0` pinned by count) and the self-test denominator (12 ok cases); declared denominator/wiring only — no gitleaks run by this control | evidenced (fixture), partial — local receipt 17/12/2026: 17 checks, 0 failures, always-pass mutant caught (16 failures, exit 1, local only); CI receipt to link |
 | session-loopback (Burble relay + two-seat determinism gate) | `tests/session_loopback_negative_control_test.sh` (`just session-loopback-test`, merged PR #366 `ba22667`): real `scripts/loopback_check.sh` must refuse missing mix/cargo/capture/live/burble by name before any build/relay start (logging stubs assert non-invocation), refuse already-answering relay port 4002 as unverified, paired positive proceeds to build stage; preflight + unverified-relay refusal only, determinism/digest/PeerLost/resync legs still need a real burble+cargo receipt; not yet CI-wired | evidenced (fixture), partial — local receipt 16/12/2026: 7 checks, 0 failures vs real gate script, always-pass mutant caught (7 failures, exit 1, local only); CI receipt to link |
 | supply-chain (cargo-deny) | `tests/supply_chain_banned_crate_test.sh` (`just supply-chain-test`, merged PR #353 `dccfedf`): throwaway crates carrying ttf-parser/ab_glyph/ab_glyph_rasterizer must be rejected as banned by real cargo-deny under a run-time copy of `deny.toml`, paired clean crate passes; missing cargo-deny hard-fails; not in offline `fixture-tests`, not yet CI-wired; plus `tests/supply_chain_gate_negative_control_test.sh` (merged PR #377): fail-closed structural checker over the supply-chain ci.yml job + justfile wiring (cargo-deny 0.20.2 `--locked` install, full `cargo deny check`, PIPESTATUS capture/re-exit, exact check name, no narrowed leg); declared denominator/wiring only — no cargo-deny run by this control | evidenced (fixture), partial — local receipt 16/12/2026: 14 checks, 0 failures, always-pass mutant caught (13 failures, exit 1, local only); real-tool harness simulated only, first real cargo-deny receipt still owed; CI receipt to link |
@@ -168,6 +168,20 @@ count: 30 gates = 23 evidenced-fixture, 1 claimed-unverified,
 0 none-recorded, 6 external. Enumerations must state whether the PR
 touched `crates/**`, or the denominator silently shrinks.
 
+Eighth update, 19/12/2026 (watchdog, after PRs #396 and #397 merged;
+main `e133d5d`): the Pons row moves claimed-unverified to
+evidenced-fixture (partial) on the dated local receipt of its
+gate-denominator suite (merged PR #397 `80e40ac`; local receipt
+18/12/2026: 17 checks, 0 failures, always-pass mutant caught, local
+only). Scope limit stated in the row: this is a structural/denominator
+control, not an execution of the pons scanner; a dated passing
+real-scanner receipt is still owed, and the red Pons result on PR #391
+is still not claimed as the control. Recount over the same denominator,
+verified by row count: 30 gates = 24 evidenced-fixture,
+0 claimed-unverified, 0 none-recorded, 6 external. No gate added or
+removed. Zero claimed/none-recorded is not the #296 box ticked: partial
+rows, CI receipts and CI wiring (maintainer workflow patch) remain.
+
 ## Recording protocol
 
 For each gate, a control counts only with all of:
@@ -187,10 +201,11 @@ is a gate defect to fix at the cause — never edit the fixture to agree.
 
 ## Next steps in order
 
-1. Link CI run receipts for the 23 evidenced fixtures (partial rows
-   first), and a dated passing receipt for the Pons controls.
-   First real receipts owed: rustfmt (fmt), cargo-deny (supply-chain) and
-   clippy; CI wiring waits on the maintainer workflow patch.
+1. Link CI run receipts for the 24 evidenced fixtures (partial rows
+   first), and a dated passing real-scanner receipt for the Pons
+   controls. First real receipts owed: rustfmt (fmt), cargo-deny
+   (supply-chain), clippy and pons; CI wiring waits on the maintainer
+   workflow patch.
 2. Every gate in the denominator now has a committed control; remaining
    work is receipts, CI wiring and closing the partial scopes (real
    cargo/clippy/CodeQL/Creusot runs), not new denominator fixtures.
