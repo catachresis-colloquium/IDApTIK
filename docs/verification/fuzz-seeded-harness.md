@@ -49,21 +49,26 @@ seeded harness or the owning crate before the fix merges. Corpus entries
 libFuzzer generates during a run are not committed wholesale — only
 minimised, named seeds.
 
-## Remaining #309 gap (honest state)
+## Recorded campaign and remaining #309 gap (honest state)
 
-- The cargo-fuzz targets exist but have **not yet been built or run**:
-  that needs a nightly toolchain with cargo-fuzz, which the authoring
-  environment for this slice did not have, and no CI workflow runs them
-  (workflow files need the maintainer — the Muse GitHub App gets 403 on
-  `.github/workflows/*`, as with #312/#315). Until a recorded campaign
-  runs, no fuzz gate is claimed beyond the seeded harness above.
+- **First recorded campaign run 20/12/2026** at the full budget
+  (10 minutes per target): `package_loader` 2,510,431 runs in 601 s,
+  `envelope_decode` 12,331,136 runs in 601 s, exit 0 both, zero crash
+  artifacts, nothing to minimise or triage. Full denominators,
+  toolchain versions and limits:
+  `docs/verification/fuzz-campaign-2026-12-20.md`.
+- That is a recorded campaign, not a standing gate: no CI workflow
+  runs these targets (workflow files need the maintainer — the Muse
+  GitHub App gets 403 on `.github/workflows/*`, as with #312/#315),
+  so rerunning weekly or before release remains a manual act until
+  a workflow exists.
 - Dependabot's cargo ecosystem now covers `/fuzz` as well as `/`
   (weekly, capped at two open pull requests, guarded by
   `tests/ci_security_config_test.sh`), so `fuzz/Cargo.toml`
   (libfuzzer-sys) pins are observed. That is configuration only:
-  no Dependabot run receipt and no fuzz campaign are claimed here.
+  no Dependabot run receipt is claimed here.
 
-#309 stays open until a recorded cargo-fuzz campaign (build + budget run +
-triage of anything found) is evidenced, or the issue is re-scoped. This
-document claims the seeded harness as a running gate and the cargo-fuzz
-targets as present-but-unrun.
+#309's recorded-campaign evidence now exists; closing #309 is
+Jonathan's decision. This document claims the seeded harness as a
+running gate and the cargo-fuzz targets as built, run at budget once,
+and clean on that run.
