@@ -15,7 +15,7 @@ command -v jq >/dev/null
 [[ ! -e "$out/inventory.tsv" ]] || { echo 'Output directory already used' >&2; exit 2; }
 awk -F '\t' '!/^#/ && NF >= 2 {print $1 "\t" $2}' \
   crates/CREUSOT-CLASSIFICATION.tsv > "$out/inventory.tsv"
-git ls-files crates | grep '\.rs$' | LC_ALL=C sort > "$out/tracked.txt"
+git ls-files crates fuzz | grep '\.rs$' | LC_ALL=C sort > "$out/tracked.txt"
 cut -f2 "$out/inventory.tsv" | LC_ALL=C sort > "$out/classified.txt"
 cmp "$out/tracked.txt" "$out/classified.txt"
 [[ -s "$out/tracked.txt" ]]

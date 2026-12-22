@@ -167,6 +167,8 @@ check_gate() {
     "ledger check before scanning" || bad=1
   require_once "$script" 'cmp "$out/tracked.txt" "$out/classified.txt"' \
     "tracked-vs-classified inventory comparison" || bad=1
+  require_once "$script" 'git ls-files crates fuzz' \
+    "tracked inventory includes fuzz targets" || bad=1
   require_once "$script" "printf 'fn f() { x = x; }\\n'" \
     "planted positive control" || bad=1
   require_once "$script" "printf 'fn f() { x = y; }\\n'" \
@@ -314,6 +316,10 @@ expect_refuse "inventory comparison dropped" \
   "$WORKFLOW" \
   "$(mutant no-cmp 's|cmp "$out/tracked.txt" "$out/classified.txt"|true|' script)" \
   "$JUSTFILE" "tracked-vs-classified inventory comparison"
+expect_refuse "fuzz targets dropped from tracked inventory" \
+  "$WORKFLOW" \
+  "$(mutant no-fuzz-scope 's|git ls-files crates fuzz|git ls-files crates|' script)" \
+  "$JUSTFILE" "tracked inventory includes fuzz targets"
 expect_refuse "positive control defused" \
   "$WORKFLOW" \
   "$(mutant defused "s|x = x|x = y|" script)" \
