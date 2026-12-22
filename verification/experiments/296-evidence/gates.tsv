@@ -1,0 +1,18 @@
+# suite	workflow	job	step (exact name)
+abi_model	ci	abi-model	ABI model gate
+actions_lock_gate	lock-sync-gate	lock-sync	Verify actions.lock against every workflow
+codeql_matrix	codeql	analyze	-
+config_scenario_gate	ci	config-scenario-check	just config-scenario-check
+creusot_ledgers_gate	creusot-proof	ledgers	Classification and proof-debt ledgers vs disk
+creusot_proof_gate	creusot-proof	proof	Prove, and print the denominator
+fixtures_must	ci	fixtures-and-must	Shell fixture suites (doctor, launcher, vendor gate)
+fmt_gate	ci	fmt	cargo fmt --all -- --check
+pons_gate	pons-scan	scan	Record provenance and scan complete Rust inventory
+runtime_smoke_gate	ci	runtime-smoke	just smoke
+secret_scan_gate	secret-scanner	scan	Scan every blob in history
+shared_lock_closure_gate	creusot-shared-canary	lock-closure	Closure checker controls and the reviewed caller graph
+supply_chain_gate	ci	supply-chain	Check advisories, dependencies, licences, and sources
+test_legs	ci	test-ghost	just test-ghost
+test_legs	ci	bevy-frontend	Test selected frontend
+vendor_parity_gate	ci	vendor-parity	Vendored copy matches the published crate
+weevil_adapter	ci	weevil-adapter	cargo test -p idaptik-weevil
