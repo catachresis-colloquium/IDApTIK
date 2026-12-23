@@ -20,9 +20,9 @@ Model (`ProtocolContract.idr`): distinct seat roles, compat-field equality
 as the compatibility relation, version drift incompatible with the current
 version, watermark monotonicity, strict seq increase.
 
-Honest caveats: NOT typechecked — authoring environment has no Idris 2 and
-no CI workflow typechecks this model yet (workflow files need the
-maintainer, #312/#315). #286 stays open.
+Typechecked since 23/12/2026 by the `abi-model` gate, which builds every
+package under `verification/idris`. That is a check of the model only; #286
+stays open.
 
 ## Rung 2 (15/12/2026, main `128a1df`)
 
@@ -46,5 +46,4 @@ Grounded in `envelope.rs` (`Digest`) and `lockstep.rs` (`Resync`,
   neither side by this rung. Model-side example values seed the fixtures.
 
 Remaining gaps: Burble/Elixir-side shapes and fixture consumption,
-snapshot/event-log payload structure, typecheck lane (maintainer
-workflow patch, #312/#315). NOT typechecked, same caveat as rung 1.
+snapshot/event-log payload structure.
