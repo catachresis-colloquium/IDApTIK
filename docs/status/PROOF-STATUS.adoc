@@ -10,9 +10,9 @@ Written against `metadatastician/standards` `3-practice/PROOF-POLICY.adoc` at `9
 
 == Census
 
-*14 proven of 29 obligations; 0 proven-with-postulates, 8 tested-only, 2 argued, 5 open.*
+*18 proven of 33 obligations; 0 proven-with-postulates, 8 tested-only, 2 argued, 5 open.*
 
-Rows by verifier: creusot 13, idris2 4, nickel 2, tests 8, verus 2.
+Rows by verifier: creusot 13, idris2 8, nickel 2, tests 8, verus 2.
 
 Proof Witness Grades: not applicable. Every row is an engineering obligation and there are no theory obligations (PROOF-POLICY §8.1).
 
@@ -155,6 +155,30 @@ Proof Witness Grades: not applicable. Every row is an engineering obligation and
 | `scripts/abi_model_check.sh (steps 4 and 5)`
 | A syntactic diff of names and one constant, not of behaviour.
 
+| *ID-VERIF-ORACLE-ECHO* Oracle and actor lifecycle models: Live is reached only through Warming, Stopped and Offline are terminal, a degraded oracle cannot drive acting, and step is sound and complete for the step relation (liveOnlyViaWarming, stoppedTerminal, offlineTerminal, noActWhenDegraded, stepSound, stepComplete).
+| `proven`
+| Idris2 0.8.0, %default total, escape scan; scripts/abi_model_check.sh step 7
+| `verification/idris/oracle-echo`
+| A design-stage model; no Oracle implementation exists to conform to it.
+
+| *ID-VERIF-PROTOCOL* Protocol model: an accepted protocol version is the current one, compatible hellos agree on version, a sequence number is never strictly after itself, and one seat cannot send the other's command (acceptedIsCurrent, compatibleProtosEqual, hackerCannotSendInfiltratorCommand, infiltratorCannotSendHackerCommand).
+| `proven`
+| Idris2 0.8.0, %default total, escape scan; scripts/abi_model_check.sh step 7
+| `verification/idris/protocol/Protocol.idr`
+| A model. Rust golden tests pin its values; it does not prove the Rust or Burble implementation conforms.
+
+| *ID-VERIF-PROTOCOL-CONTRACT* Design-stage protocol contract: a role is never distinct from itself and a sequence number is never its own next (sameRoleNotDistinct, seqNeverRepeats).
+| `proven`
+| Idris2 0.8.0, %default total, escape scan; scripts/abi_model_check.sh step 7
+| `verification/idris/rust-elixir-contract/ProtocolContract.idr`
+| A design-stage model; it does not prove either implementation conforms.
+
+| *ID-VERIF-ZIGZAG-ASPECTS* Aspect-owned invariants of the zigzag harness: on the stated example observations and transitions, each fault is attributed to the aspects the model names, and a sound observation to none.
+| `proven`
+| Idris2 0.8.0, %default total, escape scan; scripts/abi_model_check.sh step 7
+| `verification/idris/zigzag-aspects/ZigzagAspects.idr`
+| Proved for the examples written in the model, not for all runs; the Rust harness is not verified against it.
+
 | *TE-DETERMINISM* A run is a pure function of (definition, config, seed, command stream) (ADR-0004).
 | `tested-only`
 | cargo test in CI
@@ -296,6 +320,22 @@ A receipt is the CI job that checks the row and the run and commit it was last o
 === ID-HEADER-PARITY
 
 * Receipt: `.github/workflows/ci.yml`, job "abi-model (Idris2 gate)", run 42629156912 at `c6b519d5e8e75dc8b5b754f119589abb99f2814e`.
+
+=== ID-VERIF-ORACLE-ECHO
+
+* Receipt: `.github/workflows/ci.yml`, job "abi-model (Idris2 gate)", run 51252421447 at `88cc5d51b510e3348c36bfeaf95dd20c5e0df114`.
+
+=== ID-VERIF-PROTOCOL
+
+* Receipt: `.github/workflows/ci.yml`, job "abi-model (Idris2 gate)", run 51252421447 at `88cc5d51b510e3348c36bfeaf95dd20c5e0df114`.
+
+=== ID-VERIF-PROTOCOL-CONTRACT
+
+* Receipt: `.github/workflows/ci.yml`, job "abi-model (Idris2 gate)", run 51252421447 at `88cc5d51b510e3348c36bfeaf95dd20c5e0df114`.
+
+=== ID-VERIF-ZIGZAG-ASPECTS
+
+* Receipt: `.github/workflows/ci.yml`, job "abi-model (Idris2 gate)", run 51252421447 at `88cc5d51b510e3348c36bfeaf95dd20c5e0df114`.
 
 === TE-DETERMINISM
 
