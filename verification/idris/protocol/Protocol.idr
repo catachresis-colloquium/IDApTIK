@@ -66,8 +66,9 @@ resyncTag = "net:resync"
 ||| Control tags cannot collide with sim Event tags: they carry the
 ||| `net:` namespace prefix, and are pairwise distinct.
 public export
-helloIsNotCommit : helloTag = commitTag -> Void
-helloIsNotCommit Refl impossible
+helloIsNotCommit : Protocol.helloTag = Protocol.commitTag -> Void
+-- String literals are primitive, so distinctness goes through `==`.
+helloIsNotCommit same = absurd (cong (== Protocol.commitTag) same)
 
 -- Version gate ----------------------------------------------------------
 
@@ -89,11 +90,11 @@ acceptProto p = elem p supportedProtos
 ||| An accepted hello speaks exactly the current protocol: a v1 batch
 ||| seat and a v2 live seat refuse the pairing up front.
 public export
-acceptedIsCurrent : acceptProto p = True -> p = netProto
-acceptedIsCurrent {p = 2} Refl = Refl
-acceptedIsCurrent {p = 0} Refl impossible
-acceptedIsCurrent {p = 1} Refl impossible
-acceptedIsCurrent {p = S (S (S _))} Refl impossible
+acceptedIsCurrent : {p : Nat} -> acceptProto p = True -> p = Protocol.netProto
+acceptedIsCurrent {p = 0} prf = absurd prf
+acceptedIsCurrent {p = 1} prf = absurd prf
+acceptedIsCurrent {p = 2} prf = Refl
+acceptedIsCurrent {p = S (S (S _))} prf = absurd prf
 
 -- Hello handshake ---------------------------------------------------------
 
@@ -183,7 +184,7 @@ goldenHello : Hello
 goldenHello = MkHello netProto Infiltrator 123456 "standard" False 3600 0 False
 
 public export
-goldenHelloAccepted : acceptProto goldenHello.proto = True
+goldenHelloAccepted : acceptProto (proto Protocol.goldenHello) = True
 goldenHelloAccepted = Refl
 
 ||| The golden envelope: seq 1 scheduled at tick 30.
@@ -192,9 +193,9 @@ goldenEnvelope : Envelope
 goldenEnvelope = MkEnvelope "match-a" "epoch-1" Infiltrator 1 30
 
 public export
-goldenSeqFollowsZero : SeqAfter 0 goldenEnvelope.seq
+goldenSeqFollowsZero : SeqAfter 0 (seq Protocol.goldenEnvelope)
 goldenSeqFollowsZero = NextSeq 0
 
 public export
-goldenInSession : InSession "match-a" "epoch-1" goldenEnvelope
+goldenInSession : InSession "match-a" "epoch-1" Protocol.goldenEnvelope
 goldenInSession = MkInSession
