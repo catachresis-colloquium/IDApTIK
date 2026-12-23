@@ -21,6 +21,6 @@ sequence has no such value. The fixture parser/runner that checks
 recorded traces against these types is a later rung, once an
 implementation exists to record traces from.
 
-Not yet typechecked: the authoring environment has no Idris 2, and no
-CI workflow typechecks this model yet (workflow files need the
-maintainer; see #312/#315). No conformance or gameplay claim is made.
+Typechecked since 23/12/2026 by the `abi-model` gate, which builds every
+package under `verification/idris`. No conformance or gameplay claim is
+made.
