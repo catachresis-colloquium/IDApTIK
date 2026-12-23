@@ -7,6 +7,8 @@ module ProtocolContract
 -- Hello.compatible_with, Commit watermark, per-seat "seq" envelope key.
 -- Design-stage contract only: this does not prove either side conforms.
 
+import Data.Nat
+
 %default total
 
 ||| The lockstep protocol version inside net:hello (NET_PROTO).
@@ -57,9 +59,9 @@ data Compatible : HelloCompat -> HelloCompat -> Type where
 ||| current-version hello: version drift fails closed, not silently.
 public export
 versionDriftIncompatible :
-  (h, g : HelloCompat) -> proto h = netProto -> Not (proto g = netProto) ->
+  (h, g : HelloCompat) -> proto h = ProtocolContract.netProto -> Not (proto g = ProtocolContract.netProto) ->
   Compatible h g -> Void
-versionDriftIncompatible h g hp hg CompatRefl = hg hp
+versionDriftIncompatible h h hp hg CompatRefl = hg hp
 
 ||| net:commit watermark: a seat's committed-through tick never retreats.
 public export
@@ -79,7 +81,7 @@ data NextSeq : Nat -> Nat -> Type where
 
 public export
 seqNeverRepeats : NextSeq n n -> Void
-seqNeverRepeats (SeqStep lt) = absurd lt
+seqNeverRepeats (SeqStep lt) = succNotLTEpred lt
 
 -- Rung 2 (15/12/2026): digest + resync payloads and the conformance
 -- mechanism, grounded in envelope.rs / lockstep.rs on main (128a1df).
@@ -106,7 +108,7 @@ public export
 digestMismatchDisagrees :
   (a, b : DigestMsg) -> Not (fnv1a64 a = fnv1a64 b) ->
   DigestAgreement a b -> Void
-digestMismatchDisagrees a b neq (Agree _) = neq Refl
+digestMismatchDisagrees a a neq (Agree a) = neq Refl
 
 ||| One committed-but-unexecuted command inside net:resync. The command
 ||| payload itself is sim vocabulary, modelled opaquely; the contract

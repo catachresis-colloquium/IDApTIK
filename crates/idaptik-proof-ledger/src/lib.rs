@@ -315,4 +315,67 @@ mod tests {
         m.rows[0].status = "open".into();
         assert_ne!(l.render_adoc(), m.render_adoc());
     }
+
+    /// Packages under `verification/` (a folder holding an `.ipkg`) that no
+    /// row's `where` points into.
+    fn unrecorded(ledger: &Ledger, packages: &[String]) -> Vec<String> {
+        packages
+            .iter()
+            .filter(|p| {
+                let inside = format!("{p}/");
+                !ledger
+                    .rows
+                    .iter()
+                    .any(|r| r.location == **p || r.location.starts_with(&inside))
+            })
+            .cloned()
+            .collect()
+    }
+
+    fn verification_packages() -> Vec<String> {
+        fn walk(dir: &std::path::Path, rel: &str, out: &mut Vec<String>) {
+            let entries =
+                std::fs::read_dir(dir).unwrap_or_else(|e| panic!("{}: {e}", dir.display()));
+            for entry in entries {
+                let entry = entry.unwrap();
+                let path = entry.path();
+                let name = entry.file_name().into_string().unwrap();
+                if path.is_dir() && name != "build" {
+                    walk(&path, &format!("{rel}/{name}"), out);
+                } else if name.ends_with(".ipkg") {
+                    out.push(rel.to_string());
+                }
+            }
+        }
+        let mut out = Vec::new();
+        walk(
+            &workspace_root().join("verification"),
+            "verification",
+            &mut out,
+        );
+        out.sort();
+        out
+    }
+
+    #[test]
+    fn every_verification_package_has_a_ledger_row() {
+        let packages = verification_packages();
+        assert!(
+            !packages.is_empty(),
+            "no packages found under verification/"
+        );
+        let missing = unrecorded(&Ledger::load(), &packages);
+        assert!(
+            missing.is_empty(),
+            "no row in config/proof-ledger.ncl for: {missing:?}"
+        );
+    }
+
+    #[test]
+    fn a_package_with_no_row_is_caught() {
+        let mut l = Ledger::load();
+        let p = "verification/idris/protocol".to_string();
+        l.rows.retain(|r| !r.location.starts_with(&p));
+        assert_eq!(unrecorded(&l, std::slice::from_ref(&p)), vec![p]);
+    }
 }
