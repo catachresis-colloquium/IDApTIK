@@ -34,6 +34,14 @@ let creusot_checker = "Creusot 0.14.0 (65349025c67e69fcd7479f1f420fa5904f69bc27)
 let creusot_boundary = "Safe Rust in crates/idaptik-kernel only; the Rust compiler, Creusot's translation and the SMT provers are trusted; callers outside the kernel are not verified." in
 let idris_checker = "Idris2 0.8.0 (Chez backend), %default total, escape scan, proof mutants; scripts/abi_model_check.sh" in
 let idris_boundary = "A model of the C ABI, not the Rust implementation in idaptik-ffi; see BR-ABI-MODEL-TO-RUST." in
+let idris_verif_checker = "Idris2 0.8.0, %default total, escape scan; scripts/abi_model_check.sh step 7" in
+# The verification packages first typechecked together at 88cc5d5 (PR #411).
+let verif_receipt = {
+  workflow = ".github/workflows/ci.yml",
+  job = "abi-model (Idris2 gate)",
+  run = 51252421447,
+  commit = "88cc5d51b510e3348c36bfeaf95dd20c5e0df114",
+} in
 
 {
   schema_version = "1",
@@ -229,6 +237,44 @@ let idris_boundary = "A model of the C ABI, not the Rust implementation in idapt
       checker = "Text diff in CI, on every push",
       trust_boundary = "A syntactic diff of names and one constant, not of behaviour.",
       receipt = ci "abi-model (Idris2 gate)",
+    },
+
+    # --- Idris2: the verification packages (verification/idris) ---------------
+    {
+      id = "ID-VERIF-ORACLE-ECHO",
+      obligation = "Oracle and actor lifecycle models: Live is reached only through Warming, Stopped and Offline are terminal, a degraded oracle cannot drive acting, and step is sound and complete for the step relation (liveOnlyViaWarming, stoppedTerminal, offlineTerminal, noActWhenDegraded, stepSound, stepComplete).",
+      kind = "engineering", verifier = "idris2", status = "proven",
+      where = "verification/idris/oracle-echo",
+      checker = idris_verif_checker,
+      trust_boundary = "A design-stage model; no Oracle implementation exists to conform to it.",
+      receipt = verif_receipt,
+    },
+    {
+      id = "ID-VERIF-PROTOCOL",
+      obligation = "Protocol model: an accepted protocol version is the current one, compatible hellos agree on version, a sequence number is never strictly after itself, and one seat cannot send the other's command (acceptedIsCurrent, compatibleProtosEqual, hackerCannotSendInfiltratorCommand, infiltratorCannotSendHackerCommand).",
+      kind = "engineering", verifier = "idris2", status = "proven",
+      where = "verification/idris/protocol/Protocol.idr",
+      checker = idris_verif_checker,
+      trust_boundary = "A model. Rust golden tests pin its values; it does not prove the Rust or Burble implementation conforms.",
+      receipt = verif_receipt,
+    },
+    {
+      id = "ID-VERIF-PROTOCOL-CONTRACT",
+      obligation = "Design-stage protocol contract: a role is never distinct from itself and a sequence number is never its own next (sameRoleNotDistinct, seqNeverRepeats).",
+      kind = "engineering", verifier = "idris2", status = "proven",
+      where = "verification/idris/rust-elixir-contract/ProtocolContract.idr",
+      checker = idris_verif_checker,
+      trust_boundary = "A design-stage model; it does not prove either implementation conforms.",
+      receipt = verif_receipt,
+    },
+    {
+      id = "ID-VERIF-ZIGZAG-ASPECTS",
+      obligation = "Aspect-owned invariants of the zigzag harness: on the stated example observations and transitions, each fault is attributed to the aspects the model names, and a sound observation to none.",
+      kind = "engineering", verifier = "idris2", status = "proven",
+      where = "verification/idris/zigzag-aspects/ZigzagAspects.idr",
+      checker = idris_verif_checker,
+      trust_boundary = "Proved for the examples written in the model, not for all runs; the Rust harness is not verified against it.",
+      receipt = verif_receipt,
     },
 
     # --- Tests standing where the repository says "enforced" or "proves" ------
