@@ -1,7 +1,9 @@
 <!-- SPDX-License-Identifier: CC-BY-SA-4.0 -->
 # When does a check count as evidence? (#296, proposal)
 
-Status: **proposal for decision, 22/12/2026.** Nothing here is wired into CI and
+Status: **decided 22/12/2026: option A first, and red should block merges once `main`
+is green.** This document is the case that was put. The judge is
+hyperpolymath/proven-cicd-and-workflows#277 (draft). Nothing here is wired into CI and
 no gate, setting or existing test is changed. It ticks no #296 box. Measured at
 `main` `8c843fb` on a 4-core cloud container, except where a CI run is named.
 
@@ -80,7 +82,8 @@ planted fault is a slowdown.
 **A. Judge receipts against a registry, in the proved kernel. Most elegant and correct.**
 The estate kernel (`Assurance.Verdict`) already proves that skipped, stale and
 never-started results block. It decides over the results that *arrived*, so a
-dropped check is invisible. Give each result a name, a count and a planted-fault
+dropped check is invisible to it. (The one adapter built so far does refuse a missing
+job, but in unproved `jq` ahead of the kernel.) Give each result a name, a count and a planted-fault
 flag, and judge against a registry written before the run. The prototype
 `Evidence.idr` proves the missing-check, zero-item and uncontrolled cases cannot
 pass. This belongs upstream, not here.
