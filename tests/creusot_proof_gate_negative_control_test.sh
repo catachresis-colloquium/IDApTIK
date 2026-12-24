@@ -141,6 +141,8 @@ check_gate() {
     "translate legs: kernel, trace mutant, contrast mutants, restored tree" || bad=1
   require_count "$job" 'cargo creusot --only prove' 5 \
     "prove legs: kernel, trace mutant, contrast mutants, restored tree" || bad=1
+  require_count "$job" 'cargo creusot --only prove --no-cache' 4 \
+    "every prove leg ignores a committed prover cache" || bad=1
   require_once "$job" \
     "          n=\"\$(sed -n 's/.*Proved (\\([0-9]\\+\\) files).*/\\1/p' prove.log | tail -1)\"" \
     "proved-file denominator extracted" || bad=1
@@ -311,7 +313,7 @@ expect_refused "$tmp/mut" "$JUSTFILE" "positive-control-dropped"
 mut "$WORKFLOW"; sed -i 's|run: cargo test -p idaptik-kernel --lib|run: true|' "$tmp/mut"
 expect_refused "$tmp/mut" "$JUSTFILE" "kernel-tests-dropped"
 # 13. Prove verdict swallowed.
-mut "$WORKFLOW"; sed -i 's#cargo creusot --only prove 2>&1 | tee prove.log#cargo creusot --only prove 2>\&1 | tee prove.log || true#' "$tmp/mut"
+mut "$WORKFLOW"; sed -i 's#cargo creusot --only prove --no-cache 2>&1 | tee prove.log#cargo creusot --only prove --no-cache 2>\&1 | tee prove.log || true#' "$tmp/mut"
 expect_refused "$tmp/mut" "$JUSTFILE" "prove-swallowed"
 # 14. continue-on-error added to the proof job.
 mut "$WORKFLOW"; sed -i 's|    timeout-minutes: 45|    timeout-minutes: 45\n    continue-on-error: true|' "$tmp/mut"
@@ -324,7 +326,10 @@ expect_refused "$tmp/mut" "$JUSTFILE" "persisted-credentials"
 # 16. Ledger denominator leg turned into a no-op.
 mut "$WORKFLOW"; sed -i 's|creusot-ledger -- run prove.log|creusot-ledger -- inputs|' "$tmp/mut"
 expect_refused "$tmp/mut" "$JUSTFILE" "ledger-denominator-dropped"
-# 17. Justfile fixture-tests wiring dropped.
+# 17. One prove leg allowed to trust a committed prover cache.
+mut "$WORKFLOW"; sed -i '0,/--only prove --no-cache/s//--only prove/' "$tmp/mut"
+expect_refused "$tmp/mut" "$JUSTFILE" "prover-cache-trusted"
+# 18. Justfile fixture-tests wiring dropped.
 mut "$JUSTFILE"; sed -i 's/ creusot-proof-gate-test//' "$tmp/mut"
 expect_refused "$WORKFLOW" "$tmp/mut" "just-wiring-dropped"
 

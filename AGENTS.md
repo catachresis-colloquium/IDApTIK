@@ -183,8 +183,8 @@ proof ledger `config/proof-ledger.ncl`, rendered to
 as the proof.
 
 A Creusot row may say `proven` only while its receipt is about the current
-tree. The receipt records `inputs`, the digest of the kernel source, the prover
-settings and the Creusot pins (`just creusot-inputs`), and
+tree. The receipt records `inputs`, the digest of the kernel crate, the prover and
+Cargo settings and the Creusot pins (`just creusot-inputs`), and
 `cargo test -p idaptik-proof-ledger` fails when that digest, the pins or the
 proof sessions no longer match. After such a change: set the rows to `open`,
 push, and when the `Creusot proof` job is green record its run, its commit and

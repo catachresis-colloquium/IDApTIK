@@ -194,10 +194,14 @@ jobs:
 
       # The denominator is the point. "ok" with no count is how a vacuous gate
       # reads, so the proved-file count is extracted and required to be > 0.
+      #
+      # --no-cache on every prove in this job: why3find trusts .why3find/, so a
+      # committed cache could answer for the provers. A clean runner has none,
+      # and this keeps it that way whatever the tree contains.
       - name: Prove, and print the denominator
         run: |
           set -euo pipefail
-          cargo creusot --only prove 2>&1 | tee prove.log
+          cargo creusot --only prove --no-cache 2>&1 | tee prove.log
           n="$(sed -n 's/.*Proved (\([0-9]\+\) files).*/\1/p' prove.log | tail -1)"
           if [ -z "$n" ]; then
             echo "::error::no 'Proved (N files)' line -- the prover did not report a verdict"; exit 1
@@ -244,7 +248,7 @@ jobs:
             tail -40 mutant-coma.log; restore; exit 1
           fi
 
-          if cargo creusot --only prove > mutant.log 2>&1; then
+          if cargo creusot --only prove --no-cache > mutant.log 2>&1; then
             echo "::error::THE GATE HAS NO TEETH -- the anti-stall mutant still proved"
             cat mutant.log; restore; exit 1
           fi
@@ -295,7 +299,7 @@ jobs:
               echo "::error::contrast mutant '$name' failed to TRANSLATE, so it cannot show a proof failure"
               tail -40 "mutant-contrast-$name-coma.log"; exit 1
             fi
-            if cargo creusot --only prove > "mutant-contrast-$name.log" 2>&1; then
+            if cargo creusot --only prove --no-cache > "mutant-contrast-$name.log" 2>&1; then
               echo "::error::THE CONTRAST GATE HAS NO TEETH -- mutant '$name' still proved"
               cat "mutant-contrast-$name.log"; exit 1
             fi
@@ -321,7 +325,7 @@ jobs:
           git diff --quiet crates/idaptik-kernel/src/trace.rs crates/idaptik-kernel/src/contrast.rs || { echo "::error::tree not restored"; exit 1; }
           touch crates/idaptik-kernel/src/lib.rs
           cargo creusot -p idaptik-kernel --only coma --span-mode relative >/dev/null
-          cargo creusot --only prove 2>&1 | tee restored.log
+          cargo creusot --only prove --no-cache 2>&1 | tee restored.log
           grep -q 'Proved (' restored.log || { echo "::error::clean tree no longer proves"; exit 1; }
 
       - name: The kernel's own tests

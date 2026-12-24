@@ -16,6 +16,8 @@
 #     that checks it, and the run and commit it was last seen passing on);
 #   - a proven Creusot row whose receipt names no `inputs` digest, or that names
 #     no proof session: without both, nothing ties the claim to a run;
+#   - sessions on a row of another verifier, or a proven row whose verifier is
+#     `tests` or `nickel`: relabelling a row must not take it out of the gate;
 #   - an `open` row without a next action: an unrun check is never silent;
 #   - a duplicate id, or a `depends_on` / `covers` naming no row;
 #   - a `proven` row resting on a step that is not itself `proven` (a
@@ -116,6 +118,16 @@ let Row =
           || (std.record.has_field "inputs" r.receipt && std.array.length r.sessions > 0)
         )
         "%{r.id}: a proven Creusot row needs the inputs its receipt proved and the sessions it rests on"
+    ),
+    std.contract.from_validator (fun r =>
+      check
+        (std.array.length r.sessions == 0 || r.verifier == "creusot")
+        "%{r.id}: only a creusot row may name proof sessions"
+    ),
+    std.contract.from_validator (fun r =>
+      check
+        (!(std.array.elem r.status strong) || !(std.array.elem r.verifier ["tests", "nickel"]))
+        "%{r.id}: a %{r.verifier} row cannot be %{r.status}: a check that runs cases is not a proof"
     ),
     std.contract.from_validator (fun r =>
       check
