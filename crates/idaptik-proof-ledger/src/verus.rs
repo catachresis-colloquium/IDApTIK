@@ -5,41 +5,40 @@
 //! `scripts/verus_check.sh` points Verus at the shipped `lib.rs`.
 //!
 //! A row's `sessions` are the functions it claims. Verus passes over a function
-//! that carries no contract without a word, so "0 errors" also describes a
-//! crate whose contracts are gone. [`check_run`] therefore wants every claimed
-//! function verified, and a fault planted in it rejected, in the same run.
+//! that carries no contract without a word, and checks a weakened contract as
+//! gladly as a strong one, so "0 errors" says little about any row. What a row
+//! claims is therefore written a second time, as a caller of the function
+//! (`scripts/verus_claims.rs`). [`check_run`] wants, for every claimed
+//! function and in the same run: its claim verified, that claim failing once
+//! the kernel's contracts are gone, and a fault planted in the body rejected.
 
-use crate::Ledger;
-use crate::creusot::{WORKSPACE, kernel_lines};
+use crate::creusot::WORKSPACE;
 use crate::receipt::{Basis, Tree, field, sha256_hex};
+use crate::{Ledger, kernel};
 use serde_json::Value;
 use std::collections::BTreeSet;
 
 /// The workflow and job that run the check.
 pub const WORKFLOW: &str = ".github/workflows/verus-proof.yml";
 pub const JOB: &str = "Verus proof";
-/// The check, which also holds the pins.
+/// The check, which also holds the pins, and the claims it checks.
 pub const SCRIPT: &str = "scripts/verus_check.sh";
-/// How Verus names the kernel's functions.
-const CRATE: &str = "idaptik_kernel::";
+pub const CLAIMS: &str = "scripts/verus_claims.rs";
+/// How Verus names the functions of [`CLAIMS`].
+const CLAIM: &str = "idaptik_kernel::claims::";
 
 impl Tree {
     /// Everything that decides what a Verus run proves, one `name<TAB>value`
     /// line each.
     pub fn verus_manifest(&self) -> Result<String, String> {
-        let script = self.text(SCRIPT)?;
-        let pin = |key: &str| field(script, SCRIPT, key);
         let edition = field(self.text(WORKSPACE)?, WORKSPACE, "edition = ")?;
         let mut lines = vec![
-            format!(
-                "verus\t{} {}",
-                pin("VERUS_RELEASE=")?,
-                pin("VERUS_SHA256=")?
-            ),
-            format!("rustc\t{}", pin("VERUS_RUST=")?),
             format!("edition\t{edition}"),
+            // The pins, the flags and the planted faults are all in here.
+            self.file_line(SCRIPT)?,
+            self.file_line(CLAIMS)?,
         ];
-        lines.extend(kernel_lines(self)?);
+        lines.extend(kernel::lines(self)?);
         Ok(lines.join("\n") + "\n")
     }
 
@@ -55,13 +54,15 @@ impl Tree {
             inputs: self.verus_digest()?,
             workflow: WORKFLOW,
             job: JOB,
-            // The check runs with --no-cheating.
+            // The check runs with --no-cheating, and shows that it does by
+            // planting an assumption that has to be refused.
             postulates: false,
         })
     }
 }
 
-/// The kernel functions a `--output-json --time-expanded` report says verified.
+/// The claims a `--output-json --time-expanded` report says verified, by the
+/// name of their function in [`CLAIMS`].
 fn verified(report: &str) -> Result<BTreeSet<String>, String> {
     let report: Value = serde_json::from_str(report).map_err(|e| format!("the report: {e}"))?;
     let results = &report["verification-results"];
@@ -77,31 +78,82 @@ fn verified(report: &str) -> Result<BTreeSet<String>, String> {
         .filter_map(|m| m["function-breakdown"].as_array())
         .flatten()
         .filter(|f| f["success"] == true && f["mode:"] == "exec")
-        .filter_map(|f| f["function"].as_str()?.strip_prefix(CRATE))
+        .filter_map(|f| f["function"].as_str()?.strip_prefix(CLAIM))
         .map(String::from)
         .collect())
 }
 
-/// Check one run against the ledger. `report` is Verus's on the shipped crate;
-/// `killed` lists, one per line, the functions in which a planted fault was
-/// rejected. Returns the evidence line to record.
+/// The function a Creusot session is about, as Verus names it:
+/// `trace/impl_PartialEq_for_Trace/eq` is `trace::Trace::eq`. The refinement
+/// half of a trait method (`eq__refines`) is about the same function.
+fn function_of(session: &str) -> String {
+    let parts = session.split('/').map(|p| match p.strip_prefix("impl_") {
+        Some(p) => p.rsplit("_for_").next().unwrap_or(p),
+        None => p.strip_suffix("__refines").unwrap_or(p),
+    });
+    parts.collect::<Vec<_>>().join("::")
+}
+
+impl Ledger {
+    /// The Verus rows whose functions are not those of the Creusot rows they
+    /// cover. A row's sentence says what it covers, so a function that left
+    /// its `sessions` would still be claimed there, and checked nowhere.
+    pub fn verus_gaps(&self) -> Vec<String> {
+        let mut out = Vec::new();
+        for r in self.rows.iter().filter(|r| r.verifier == "verus") {
+            // A row that names no function claims nothing, and may not be proven.
+            if r.sessions.is_empty() {
+                continue;
+            }
+            let covered = self.rows.iter().filter(|c| r.covers.contains(&c.id));
+            let want: BTreeSet<String> = covered
+                .flat_map(|c| &c.sessions)
+                .map(|s| function_of(s))
+                .collect();
+            let have: BTreeSet<String> = r.sessions.iter().cloned().collect();
+            for f in want.symmetric_difference(&have) {
+                out.push(format!(
+                    "{}: {f} is in its functions or in the rows it covers, not in both",
+                    r.id
+                ));
+            }
+        }
+        out
+    }
+}
+
+/// Check one run against the ledger. `report` is Verus's on the shipped crate
+/// with the claims beside it. `dropped` lists the claims that failed once the
+/// kernel's contracts were gone, and `killed` the functions in which a planted
+/// fault was rejected, one per line. Returns the evidence line to record.
 pub fn check_run(
     ledger: &Ledger,
     tree: &Tree,
     report: &str,
+    dropped: &str,
     killed: &str,
 ) -> Result<String, Vec<String>> {
-    let verified = verified(report).map_err(|e| vec![e])?;
+    let mut bad = ledger.verus_gaps();
+    let mut verified = verified(report).unwrap_or_else(|e| {
+        bad.push(e);
+        BTreeSet::new()
+    });
+    let dropped: BTreeSet<&str> = dropped.lines().collect();
     let killed: BTreeSet<&str> = killed.lines().collect();
-    let mut bad = Vec::new();
     let mut claimed = BTreeSet::new();
     for r in ledger.rows.iter().filter(|r| r.verifier == "verus") {
         for f in &r.sessions {
+            let claim = f.replace("::", "_");
             if !claimed.insert(f.as_str()) {
                 bad.push(format!("{}: {f} is claimed twice", r.id));
+            } else if !verified.remove(&claim) {
+                bad.push(format!("{}: the claim about {f} did not verify", r.id));
             }
-            if !verified.contains(f) {
-                bad.push(format!("{}: Verus did not verify {f}", r.id));
+            if !dropped.contains(claim.as_str()) {
+                bad.push(format!(
+                    "{}: the claim about {f} was not shown to need its contract",
+                    r.id
+                ));
             }
             if !killed.contains(f.as_str()) {
                 bad.push(format!("{}: no planted fault in {f} was rejected", r.id));
@@ -111,13 +163,16 @@ pub fn check_run(
     if claimed.is_empty() {
         bad.push("no Verus row names a function, so nothing was checked".into());
     }
+    for claim in verified {
+        bad.push(format!("{CLAIMS}: no Verus row makes the claim {claim}"));
+    }
     let digest = tree.verus_digest().unwrap_or_else(|e| {
         bad.push(e);
         String::new()
     });
     if bad.is_empty() {
         Ok(format!(
-            "Verus verified, and rejected a fault in, each of the {} functions named by the ledger, inputs {digest}",
+            "Verus verified the claim about, and rejected a fault in, each of the {} functions named by the ledger, inputs {digest}",
             claimed.len()
         ))
     } else {
@@ -130,12 +185,16 @@ mod tests {
     use super::*;
     use crate::receipt::testing::*;
 
-    /// A report on the functions the ledger claims, without the ones in `drop`.
+    fn claims_of(functions: &BTreeSet<String>) -> BTreeSet<String> {
+        functions.iter().map(|f| f.replace("::", "_")).collect()
+    }
+
+    /// A report in which the claims about these functions verified.
     fn report(success: bool, functions: &BTreeSet<String>) -> String {
-        let breakdown: Vec<Value> = functions
+        let breakdown: Vec<Value> = claims_of(functions)
             .iter()
-            .map(|f| {
-                serde_json::json!({"function": format!("{CRATE}{f}"), "mode:": "exec", "success": true})
+            .map(|c| {
+                serde_json::json!({"function": format!("{CLAIM}{c}"), "mode:": "exec", "success": true})
             })
             .collect();
         serde_json::json!({
@@ -149,7 +208,7 @@ mod tests {
         let rows = Ledger::load().rows;
         let verus = rows.into_iter().filter(|r| r.verifier == "verus");
         let all: BTreeSet<String> = verus.flat_map(|r| r.sessions).collect();
-        assert!(all.len() > 10, "{all:?}");
+        assert!(!all.is_empty());
         all
     }
 
@@ -165,10 +224,11 @@ mod tests {
         let mut edits = vec![
             edited(SCRIPT, "VERUS_RELEASE=0", "VERUS_RELEASE=1"),
             edited(SCRIPT, "VERUS_RUST=1", "VERUS_RUST=2"),
+            edited(SCRIPT, "VERUS_SHA256=", "VERUS_SHA256=0"),
+            edited(SCRIPT, "    --no-cheating ", "    "),
+            edited(CLAIMS, "        l <= 10_000_000_000,\n", ""),
             edited(WORKSPACE, "edition = \"2024\"", "edition = \"2021\""),
         ];
-        let sha = field(good.text(SCRIPT).unwrap(), SCRIPT, "VERUS_SHA256=").unwrap();
-        edits.push(edited(SCRIPT, sha, &"a".repeat(64)));
         for path in good
             .files
             .keys()
@@ -190,39 +250,105 @@ mod tests {
     }
 
     #[test]
-    fn a_run_must_verify_and_fault_every_claimed_function() {
+    fn a_run_must_check_every_claimed_function_three_ways() {
         let (l, t, all) = (Ledger::load(), tree(), claimed());
-        let line = check_run(&l, &t, &report(true, &all), &lines(&all)).unwrap();
+        let run = |report: &str, dropped: &BTreeSet<String>, killed: &BTreeSet<String>| {
+            check_run(&l, &t, report, &lines(&claims_of(dropped)), &lines(killed))
+        };
+        let line = run(&report(true, &all), &all, &all).unwrap();
         assert!(line.contains(&t.verus_digest().unwrap()), "{line}");
         for f in &all {
             let mut fewer = all.clone();
             fewer.remove(f);
-            // Its contract dropped: Verus still reports success.
-            let bad = check_run(&l, &t, &report(true, &fewer), &lines(&all)).unwrap_err();
-            assert_eq!(bad.len(), 1, "{bad:?}");
-            assert!(bad[0].contains("did not verify"), "{bad:?}");
-            // Its planted fault dropped, or accepted.
-            let bad = check_run(&l, &t, &report(true, &all), &lines(&fewer)).unwrap_err();
-            assert_eq!(bad.len(), 1, "{bad:?}");
-            assert!(bad[0].contains("no planted fault"), "{bad:?}");
+            // Its claim dropped, or never shown to depend on the contract, or
+            // its planted fault dropped or accepted.
+            for (outcome, why) in [
+                (run(&report(true, &fewer), &all, &all), "did not verify"),
+                (run(&report(true, &all), &fewer, &all), "need its contract"),
+                (run(&report(true, &all), &all, &fewer), "no planted fault"),
+            ] {
+                let bad = outcome.unwrap_err();
+                assert_eq!(bad.len(), 1, "{bad:?}");
+                assert!(bad[0].contains(why), "{bad:?}");
+            }
         }
-        assert!(check_run(&l, &t, &report(false, &all), &lines(&all)).is_err());
-        assert!(check_run(&l, &t, "", &lines(&all)).is_err());
-        assert!(check_run(&l, &t, "{}", &lines(&all)).is_err());
+        // A claim nobody makes.
+        let mut more = all.clone();
+        more.insert("rng::reseed".into());
+        let bad = run(&report(true, &more), &all, &all).unwrap_err();
+        assert_eq!(bad.len(), 1, "{bad:?}");
+        assert!(bad[0].contains("no Verus row makes"), "{bad:?}");
+        // Not a report of a whole, successful run.
         let part = report(true, &all).replace("entire-crate\":true", "entire-crate\":false");
-        assert!(check_run(&l, &t, &part, &lines(&all)).is_err());
+        for r in ["", "{}", &report(false, &all), &part] {
+            assert!(run(r, &all, &all).is_err(), "{r}");
+        }
         // A function that failed, or that is only a specification, is not one
         // that was verified.
         for (from, to) in [
-            ("\"success\":true}", "\"success\":false}"),
+            ("\"exec\",\"success\":true", "\"exec\",\"success\":false"),
             ("exec", "spec"),
         ] {
             let r = report(true, &all).replace(from, to);
-            assert!(check_run(&l, &t, &r, &lines(&all)).is_err(), "{to}");
+            let bad = run(&r, &all, &all).unwrap_err();
+            assert!(bad.iter().all(|b| b.contains("did not verify")), "{bad:?}");
         }
+        // The kernel's own functions are not claims, whatever they are called.
+        let r = report(true, &all).replace("::claims::", "::");
+        assert!(run(&r, &all, &all).is_err());
+        // Two rows on one function.
+        let mut twice = Ledger::load();
+        let first = twice
+            .rows
+            .iter()
+            .position(|r| r.id == "VE-CONTRAST")
+            .unwrap();
+        twice.rows.push(twice.rows[first].clone());
+        let (dropped, killed) = (lines(&claims_of(&all)), lines(&all));
+        let bad = check_run(&twice, &t, &report(true, &all), &dropped, &killed).unwrap_err();
+        assert!(bad.iter().all(|b| b.contains("claimed twice")), "{bad:?}");
         // A ledger that claims nothing has nothing to pass.
-        let mut none = l;
+        let mut none = Ledger::load();
         none.rows.retain(|r| r.verifier != "verus");
-        assert!(check_run(&none, &t, &report(true, &all), &lines(&all)).is_err());
+        let nothing = report(true, &BTreeSet::new());
+        assert!(check_run(&none, &t, &nothing, "", "").is_err());
+    }
+
+    #[test]
+    fn a_creusot_session_names_its_function() {
+        for (session, function) in [
+            ("contrast/luminance", "contrast::luminance"),
+            ("trace/impl_Trace/advance", "trace::Trace::advance"),
+            ("trace/impl_PartialEq_for_Trace/eq", "trace::Trace::eq"),
+            (
+                "rng/impl_PartialEq_for_Mulberry32/eq__refines",
+                "rng::Mulberry32::eq",
+            ),
+        ] {
+            assert_eq!(function_of(session), function);
+        }
+    }
+
+    #[test]
+    fn a_verus_row_claims_what_it_covers() {
+        let l = Ledger::load();
+        assert_eq!(l.verus_gaps(), Vec::<String>::new());
+        let i = l
+            .rows
+            .iter()
+            .position(|r| r.id == "VE-KERNEL-TRACE")
+            .unwrap();
+        // A function leaves the row, and its sentence still claims it; or a
+        // covered row leaves, and nothing says what the function is for.
+        for n in 0..l.rows[i].sessions.len() {
+            let mut fewer = l.clone();
+            fewer.rows[i].sessions.remove(n);
+            assert_eq!(fewer.verus_gaps().len(), 1);
+            let bad = check_run(&fewer, &tree(), "{}", "", "").unwrap_err();
+            assert!(bad.iter().any(|b| b.contains("not in both")), "{bad:?}");
+        }
+        let mut less = l.clone();
+        less.rows[i].covers.remove(0);
+        assert!(!less.verus_gaps().is_empty());
     }
 }

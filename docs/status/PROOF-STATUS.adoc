@@ -85,25 +85,25 @@ Proof Witness Grades: not applicable. Every row is an engineering obligation and
 
 | *VE-KERNEL-RNG* The rng contracts of CR-RNG-NEW, CR-RNG-NEXT and CR-RNG-EQ, restated for Verus: new starts from the seed, next_u32 cannot overflow or panic, and eq is equality of states.
 | `open`
-| Verus 0.2026.12.20.7c69201 (7c69201dc9760da87be2306d74fc2f281a4fbf50) with the Z3 and vstd in its release archive, Rust 1.100.1; scripts/verus_check.sh, --no-cheating, one planted fault per function
+| Verus 0.2026.12.20.7c69201 (7c69201dc9760da87be2306d74fc2f281a4fbf50) with the Z3 and vstd in its release archive, Rust 1.100.1; scripts/verus_check.sh, --no-cheating, each claim checked as a caller (scripts/verus_claims.rs), one planted fault per function
 | `crates/idaptik-kernel/src/rng.rs`
 | Not independent of Creusot, and not a second witness: both read the same source through a Rust compiler, both rest on SMT solving with Z3 among the solvers, and the Verus contracts were restated from Creusot's, so a wrong contract would pass twice. What Verus adds is a second translation of the code and a second statement of the same properties. The Rust compiler, Verus's translation, vstd's specifications of the integer operations and Z3 are trusted; callers outside the kernel are not verified.
 
 | *VE-KERNEL-TRACE* The trace contracts of CR-TRACE-NEW, CR-TRACE-ADVANCE, CR-TRACE-ACCESSORS and CR-TRACE-EQ, restated for Verus, the anti-stall guarantee included. progress_model and threshold_model stand where Creusot writes self.progress@ and self.threshold@.
 | `open`
-| Verus 0.2026.12.20.7c69201 (7c69201dc9760da87be2306d74fc2f281a4fbf50) with the Z3 and vstd in its release archive, Rust 1.100.1; scripts/verus_check.sh, --no-cheating, one planted fault per function
+| Verus 0.2026.12.20.7c69201 (7c69201dc9760da87be2306d74fc2f281a4fbf50) with the Z3 and vstd in its release archive, Rust 1.100.1; scripts/verus_check.sh, --no-cheating, each claim checked as a caller (scripts/verus_claims.rs), one planted fault per function
 | `crates/idaptik-kernel/src/trace.rs`
 | Not independent of Creusot, and not a second witness: both read the same source through a Rust compiler, both rest on SMT solving with Z3 among the solvers, and the Verus contracts were restated from Creusot's, so a wrong contract would pass twice. What Verus adds is a second translation of the code and a second statement of the same properties. The Rust compiler, Verus's translation, vstd's specifications of the integer operations and Z3 are trusted; callers outside the kernel are not verified.
 
 | *VE-CONTRAST* The contracts of CR-CONTRAST-LUMINANCE and CR-CONTRAST-MEETS, restated for Verus with the same bounds and the same literals.
 | `open`
-| Verus 0.2026.12.20.7c69201 (7c69201dc9760da87be2306d74fc2f281a4fbf50) with the Z3 and vstd in its release archive, Rust 1.100.1; scripts/verus_check.sh, --no-cheating, one planted fault per function
+| Verus 0.2026.12.20.7c69201 (7c69201dc9760da87be2306d74fc2f281a4fbf50) with the Z3 and vstd in its release archive, Rust 1.100.1; scripts/verus_check.sh, --no-cheating, each claim checked as a caller (scripts/verus_claims.rs), one planted fault per function
 | `crates/idaptik-kernel/src/contrast.rs`
 | meets is checked with Z3's nonlinear arithmetic, which can be fragile; it verified under seven solver seeds on 2026-12-24. Not independent of Creusot, and not a second witness: both read the same source through a Rust compiler, both rest on SMT solving with Z3 among the solvers, and the Verus contracts were restated from Creusot's, so a wrong contract would pass twice. What Verus adds is a second translation of the code and a second statement of the same properties. The Rust compiler, Verus's translation, vstd's specifications of the integer operations and Z3 are trusted; callers outside the kernel are not verified.
 
 | *VE-KERNEL-DERIVES* Verus leg for the derived Clone, Debug and Eq impls.
 | `open`
-| Verus 0.2026.12.20.7c69201 (7c69201dc9760da87be2306d74fc2f281a4fbf50) with the Z3 and vstd in its release archive, Rust 1.100.1; scripts/verus_check.sh, --no-cheating, one planted fault per function
+| Verus 0.2026.12.20.7c69201 (7c69201dc9760da87be2306d74fc2f281a4fbf50) with the Z3 and vstd in its release archive, Rust 1.100.1; scripts/verus_check.sh, --no-cheating, each claim checked as a caller (scripts/verus_claims.rs), one planted fault per function
 | `crates/idaptik-kernel/src/{rng,trace}.rs`
 | Verus reports these functions, and the two float ones, as verified, but with almost empty queries for most of them. What that shows has not been worked out, so nothing is claimed.
 
@@ -244,7 +244,7 @@ PROOF-POLICY §6 wants proof tools installed through Guix or the repository's co
 ** Why not Guix: guix.scm has no Creusot package, and Creusot's own installer needs opam.
 * *verus* (open). Verus on crates/idaptik-kernel: `Verus proof` in verus-proof.yml.
 ** Tool: Verus 0.2026.12.20.7c69201 with its vstd and Z3, from its release archive, and Rust 1.100.1 from rustup.
-** Asserted: The archive's SHA-256, eadaef1792343e7bb8c220d63411d228d898085f5a66bca79e15754cf443b365, before it is unpacked, and Verus's version before it is used.
+** Asserted: The archive's SHA-256, eadaef1792343e7bb8c220d63411d228d898085f5a66bca79e15754cf443b365, before it is unpacked, and the versions of Verus and of its Rust before they are used.
 ** Why not Guix: guix.scm has no Verus package.
 * *idris2* (open). Idris2 on the ABI model and the verification packages: `abi-model` in ci.yml.
 ** Tool: Idris2 v0.8.0 on Chez Scheme v10.4.1, both built from source.

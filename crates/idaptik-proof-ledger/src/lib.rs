@@ -24,6 +24,7 @@ use std::collections::BTreeMap;
 
 pub mod creusot;
 pub mod idris2;
+mod kernel;
 pub mod receipt;
 pub mod verus;
 

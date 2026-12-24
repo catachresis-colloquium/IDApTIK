@@ -176,9 +176,12 @@ In this repository the scope of both Rust verifiers is `crates/idaptik-kernel`.
 Verus is run by `.github/workflows/verus-proof.yml` through
 `scripts/verus_check.sh` (`just verus-check`); its contracts are
 `cfg_attr(verus_keep_ghost, ..)` attributes on the shipped functions, beside
-Creusot's. A function Verus is to claim needs a planted fault in that script and
-its name in the row's `sessions`. The two are not independent witnesses; the
-ledger says why. Creusot is run by
+Creusot's. A function Verus is to claim needs its claim in
+`scripts/verus_claims.rs`, a planted fault in that script and its name in the
+row's `sessions`. The two are not independent witnesses; the
+ledger says why. In the kernel, conditional compilation keeps to the closed list
+in `crates/idaptik-proof-ledger/src/kernel.rs`, so that what ships is what was
+verified; both digests refuse anything else. Creusot is run by
 `.github/workflows/creusot-proof.yml`; the classification and debt ledgers are
 `crates/CREUSOT-CLASSIFICATION.tsv` and `crates/CREUSOT-PROOF-DEBT.tsv`, and
 Creusot's translation is committed under `verif/` with its proof sessions under
@@ -191,7 +194,7 @@ as the proof.
 A row may say `proven` only while its receipt is about the current tree. The
 receipt records `inputs`, the digest of what the run proved (`just proof-inputs`):
 for Creusot the kernel crate, the prover and Cargo settings and the toolchain
-pins; for Verus the kernel crate and the release archive; for Idris2 one package, its local dependencies and the compiler.
+pins; for Verus the kernel crate, the claims and the check script; for Idris2 one package, its local dependencies and the compiler.
 `cargo test -p idaptik-proof-ledger` fails when that digest, the pins or the
 Creusot sessions no longer match. After such a change: set the rows to `open`,
 push, and when the row's job (`Creusot proof`, `Verus proof` or `abi-model`) is green record its

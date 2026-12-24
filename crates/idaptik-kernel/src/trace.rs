@@ -119,11 +119,11 @@ impl Trace {
     /// — otherwise a hacker could pivot through enough machines to divide the
     /// integer rate down to 0 and stall the trace indefinitely.
     ///
-    /// The three `ensures` below are that paragraph, machine-checked: the
-    /// threshold is never moved, progress never passes it, and an active
-    /// intrusion short of the threshold always gains ground. The third is the
-    /// anti-stall guarantee, and deleting the `.max(1)` in the body — the exact
-    /// bug the paragraph warns about — makes it fail.
+    /// The three `ensures` below are what is proved: the threshold never moves,
+    /// progress never passes it, and an active intrusion short of it always
+    /// gains ground. Deleting the `.max(1)` in the body, the bug the paragraph
+    /// warns about, breaks the third. How much a hop slows the trace, and that
+    /// `base == 0` adds nothing, are tested below and not proved.
     #[cfg_attr(creusot, creusot_std::macros::ensures((^self).threshold@ == (*self).threshold@))]
     #[cfg_attr(creusot, creusot_std::macros::ensures((^self).progress@ <= (*self).threshold@))]
     #[cfg_attr(creusot, creusot_std::macros::ensures(

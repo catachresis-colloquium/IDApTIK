@@ -764,9 +764,10 @@ proof-ledger-regen:
     cargo test -q -p idaptik-proof-ledger regenerate_proof_status_adoc -- --ignored
     @echo "proof-ledger: proof-ledger.json and PROOF-STATUS.adoc regenerated"
 
-# Verify the shipped kernel with Verus: every function the ledger claims, and one
-# planted fault in each. A missing Verus is a failure; `just install-verus`
-# fetches the pinned release.
+# Verify the shipped kernel with Verus: what the ledger claims about each
+# function, that the claim needs the function's contract, and one planted fault in
+# each. A missing Verus is a failure; `just install-verus` fetches the pinned
+# release.
 verus-check:
     bash scripts/verus_check.sh
 

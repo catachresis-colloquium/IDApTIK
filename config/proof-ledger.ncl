@@ -36,7 +36,7 @@ let creusot_boundary = "Safe Rust in crates/idaptik-kernel only; the Rust compil
 # Why the Creusot rows are open again: the Verus contracts are in the kernel's
 # source, so this is not the source the last run proved.
 let creusot_pending = "Record the first green `Creusot proof` run on this source, with the inputs its log prints. The last recorded run, 51608255307 on 1ae6391, proved the same functions before their Verus contracts were added; no contract of Creusot's and no function body has changed since." in
-let verus_checker = "Verus 0.2026.12.20.7c69201 (7c69201dc9760da87be2306d74fc2f281a4fbf50) with the Z3 and vstd in its release archive, Rust 1.100.1; scripts/verus_check.sh, --no-cheating, one planted fault per function" in
+let verus_checker = "Verus 0.2026.12.20.7c69201 (7c69201dc9760da87be2306d74fc2f281a4fbf50) with the Z3 and vstd in its release archive, Rust 1.100.1; scripts/verus_check.sh, --no-cheating, each claim checked as a caller (scripts/verus_claims.rs), one planted fault per function" in
 # Creusot and Verus are two readings of one source, not two witnesses.
 let verus_boundary = "Not independent of Creusot, and not a second witness: both read the same source through a Rust compiler, both rest on SMT solving with Z3 among the solvers, and the Verus contracts were restated from Creusot's, so a wrong contract would pass twice. What Verus adds is a second translation of the code and a second statement of the same properties. The Rust compiler, Verus's translation, vstd's specifications of the integer operations and Z3 are trusted; callers outside the kernel are not verified." in
 let verus_pending = "Record the first green `Verus proof` run, with the inputs its log prints. The check passes locally on this source; no GitHub run has proved it yet, because the job is new." in
@@ -74,7 +74,7 @@ let abi_receipt = idris_receipt & { inputs = "432aa8c8f3ff3bd7631043f9521a3d3c57
       verifier = "verus",
       leg = "Verus on crates/idaptik-kernel: `Verus proof` in verus-proof.yml.",
       tool = "Verus 0.2026.12.20.7c69201 with its vstd and Z3, from its release archive, and Rust 1.100.1 from rustup.",
-      asserted = "The archive's SHA-256, eadaef1792343e7bb8c220d63411d228d898085f5a66bca79e15754cf443b365, before it is unpacked, and Verus's version before it is used.",
+      asserted = "The archive's SHA-256, eadaef1792343e7bb8c220d63411d228d898085f5a66bca79e15754cf443b365, before it is unpacked, and the versions of Verus and of its Rust before they are used.",
       reason = "guix.scm has no Verus package.",
       state = "open",
     },

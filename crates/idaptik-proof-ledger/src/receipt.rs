@@ -101,7 +101,7 @@ impl Tree {
     pub fn load(root: &Path) -> Result<Tree, String> {
         let mut paths = creusot::input_paths(root)?;
         paths.extend(idris2::input_paths(root)?);
-        paths.push(verus::SCRIPT.into());
+        paths.extend([verus::SCRIPT, verus::CLAIMS].map(String::from));
         let mut files = BTreeMap::new();
         for p in paths {
             let bytes = std::fs::read(root.join(&p)).map_err(|e| format!("{p}: {e}"))?;

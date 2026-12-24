@@ -4,26 +4,33 @@
 # Verify the shipped kernel (crates/idaptik-kernel) with Verus.
 #
 # The contracts sit on the shipped functions as `cfg_attr(verus_keep_ghost, ..)`
-# attributes, beside Creusot's. Verus reads the crate's own source, so nothing
-# is copied and no function body is written for the prover.
+# attributes, beside Creusot's. Verus reads the crate's own source, so no
+# function body is written for the prover. What the proof ledger says about each
+# function is written once more, as a caller of it, in scripts/verus_claims.rs.
 #
-#   1. verify    Verus on src/lib.rs, with --no-cheating: no assume, admit or
-#                external_body.
-#   2. mutants   one planted fault per claimed function. Each must fail, in
-#                that function, on the proof and not on the build.
-#   3. claims    every function the proof ledger's Verus rows name was verified
-#                in step 1 and had its fault rejected in step 2.
+#   1. verify     Verus on the kernel with the claims beside it, and with
+#                 --no-cheating: no assume, admit or external_body.
+#   2. contracts  the kernel with its contracts taken away. Every claim must
+#                 fail, or it does not say what it seems to.
+#   3. faults     one planted fault per claimed function. Each must fail, in
+#                 that function, on the proof and not on the build.
+#   4. ledger     every function the proof ledger's Verus rows name passed all
+#                 three, and nothing else is claimed.
 #
-# Step 3 is the point. Verus passes over a function that carries no contract
-# without a word, so "0 errors" also describes a crate whose contracts are gone.
+# Step 4 is the point. Verus passes over a function that carries no contract
+# without a word, and a weakened contract verifies as well as a strong one, so
+# "0 errors" also describes a crate that proves nothing the ledger says.
 #
 # usage: verus_check.sh            run the check
 #        verus_check.sh --install  fetch the pinned release and its Rust
 #
-# $VERUS names the binary; without it the pinned release is looked for where
-# --install puts it. A missing tool is a failure, never a skip.
+# The pinned release is used from where --install puts it. A missing tool is a
+# failure, never a skip.
 
 set -euo pipefail
+
+# Verus reads its solver and its own library from these when they are set.
+unset "${!VERUS_@}"
 
 # The release archive holds Verus, its library and its Z3, so one digest pins
 # all three. The commit is in the release's name.
@@ -34,8 +41,9 @@ VERUS_RUST=1.100.1
 
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 KERNEL="$REPO_DIR/crates/idaptik-kernel"
+CLAIMS="$REPO_DIR/scripts/verus_claims.rs"
 HOME_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/idaptik-verus/$VERUS_RELEASE"
-VERUS="${VERUS:-$HOME_DIR/verus-x86-linux/verus}"
+VERUS="$HOME_DIR/verus-x86-linux/verus"
 
 fail() { printf 'verus-check: FAIL %s\n' "$1" >&2; exit 1; }
 
@@ -55,51 +63,93 @@ install_verus() {
 case "${1:-}" in
   --install) install_verus; exit 0 ;;
   "") ;;
-  *) sed -n '3,27p' "${BASH_SOURCE[0]}" >&2; exit 2 ;;
+  *) sed -n '3,29p' "${BASH_SOURCE[0]}" >&2; exit 2 ;;
 esac
 
 command -v jq >/dev/null || fail "jq is not installed"
 [ -x "$VERUS" ] || fail "no Verus at $VERUS: run $0 --install"
-got="$("$VERUS" --version --output-json 2>/dev/null | jq -r .verus.version)"
+version="$("$VERUS" --version --output-json 2>/dev/null)"
+got="$(jq -r .verus.version <<<"$version")"
 [ "$got" = "$VERUS_RELEASE" ] || fail "$VERUS is $got, not $VERUS_RELEASE"
+got="$(jq -r .verus.toolchain <<<"$version")"
+case "$got" in
+  "$VERUS_RUST"-*) ;;
+  *) fail "$VERUS runs Rust $got, not $VERUS_RUST" ;;
+esac
 edition="$(sed -n 's/^edition = "\(.*\)"$/\1/p' "$REPO_DIR/Cargo.toml")"
 [ -n "$edition" ] || fail "no edition in Cargo.toml"
 
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 
-verify() { # <crate dir> <report>
+# Verify a copy of the kernel with the claims beside it. The copy is made anew
+# each time, and each <sed expression> is applied to one <file> of it.
+verify() { # <report> [<file> <sed expression>]...
+  local report="$1" src="$work/src"
+  shift
+  rm -rf "$src"
+  cp -r "$KERNEL/src" "$src"
+  while [ $# -gt 0 ]; do
+    cp "$src/$1" "$work/before"
+    sed -i "$2" "$src/$1"
+    if cmp -s "$work/before" "$src/$1"; then
+      fail "the edit $2 did not apply to $1, so it shows nothing"
+    fi
+    shift 2
+  done
+  cp "$CLAIMS" "$src/claims.rs"
+  printf 'mod claims;\n' >> "$src/lib.rs"
   "$VERUS" --crate-type=lib --crate-name idaptik_kernel --edition="$edition" \
-    --no-cheating --output-json --time-expanded "$1/src/lib.rs" >"$2" 2>"$2.err"
+    --no-cheating --output-json --time-expanded "$src/lib.rs" >"$report" 2>"$report.err"
 }
 
-# --- 1. the shipped crate ----------------------------------------------------
-if ! verify "$KERNEL" "$work/kernel.json"; then
+# The functions whose proof failed. No answer when the crate did not get as far
+# as a proof: a mutant that does not compile, or that Verus cannot translate,
+# would be refused by a checker that proves nothing.
+failed() { # <report>
+  jq -er 'select(."verification-results" | ."encountered-vir-error" == false and .errors > 0)
+          | ."times-ms".smt."smt-run-module-times"[]."function-breakdown"[]
+          | select(.success == false) | .function | ltrimstr("idaptik_kernel::")' "$1" 2>/dev/null
+}
+
+# --- 1. the shipped crate and the claims about it ----------------------------
+if ! verify "$work/kernel.json"; then
   cat "$work/kernel.json.err" >&2
-  fail "the kernel does not verify"
+  fail "the kernel does not verify, or does not keep a claim"
 fi
 
-# --- 2. one planted fault per claimed function -------------------------------
+# --- 2. the claims without the contracts -------------------------------------
+# A contract is one line, or a block that ends in a line of `))]`.
+contracts() { # <what stands in their place>
+  local all='^ *#\[cfg_attr(verus_keep_ghost, verus_spec('
+  printf '%s' "/$all.*))\\]\$/{s/verus_spec(.*/verus_spec($1))]/;b};/$all/,/^ *))\\]\$/c\\#[cfg_attr(verus_keep_ghost, verus_spec($1))]"
+}
+: > "$work/dropped"
+drop() { # <edits as verify takes them>
+  if verify "$work/dropped.json" "$@"; then
+    fail "the claims hold without the contracts"
+  fi
+  failed "$work/dropped.json" | sed -n 's/^claims:://p' >> "$work/dropped" \
+    || { cat "$work/dropped.json.err" >&2; fail "taking the contracts away broke the build, not the claims"; }
+}
+# Nothing promised: a claim about a result must fail. `eq` promises through its
+# specification instead of a contract.
+promise='/fn obeys_eq_spec/,/}/s/true/false/'
+drop trace.rs "$(contracts '')" rng.rs "$(contracts '')" contrast.rs "$(contracts '')" \
+  trace.rs "$promise" rng.rs "$promise"
+# Nothing accepted: a claim must fail when its call is not allowed. This is the
+# one that shows next_u32's claim, which is about no result.
+drop trace.rs "$(contracts 'requires false')" rng.rs "$(contracts 'requires false')" \
+  contrast.rs "$(contracts 'requires false')"
+
+# --- 3. one planted fault per claimed function -------------------------------
 : > "$work/killed"
 plant() { # <function> <file> <sed expression>
-  local function="$1" file="$2" expr="$3" m="$work/mutant"
-  rm -rf "$m"
-  mkdir "$m"
-  cp -r "$KERNEL/src" "$m/src"
-  sed -i "$expr" "$m/src/$file"
-  if cmp -s "$KERNEL/src/$file" "$m/src/$file"; then
-    fail "the fault for $function did not apply, so it shows nothing"
-  fi
-  if verify "$m" "$work/mutant.json"; then
+  local function="$1"
+  if verify "$work/mutant.json" "$2" "$3"; then
     fail "a fault in $function still verifies"
   fi
-  # Failed, but on what? A mutant that does not compile, or that Verus cannot
-  # translate, would be refused by a checker that proves nothing.
-  jq -e --arg f "idaptik_kernel::$function" '
-      (."verification-results" | ."encountered-vir-error" == false and .errors > 0)
-      and ([."times-ms".smt."smt-run-module-times"[]."function-breakdown"[]
-            | select(.success == false) | .function] == [$f])
-    ' "$work/mutant.json" >/dev/null 2>&1 \
+  [ "$(failed "$work/mutant.json")" = "$function" ] \
     || { cat "$work/mutant.json.err" >&2; fail "the fault in $function did not fail the proof of $function alone"; }
   printf '%s\n' "$function" >> "$work/killed"
   printf 'verus-check: rejected a fault in %s\n' "$function"
@@ -117,7 +167,16 @@ plant rng::Mulberry32::eq rng.rs '/^impl PartialEq for Mulberry32/,/^}/s/self\.s
 plant contrast::luminance contrast.rs 's/7152 \* (g as u64)/7153 * (g as u64)/'
 plant contrast::meets contrast.rs 's|LUMINANCE_SCALE / 20;|LUMINANCE_SCALE / 21;|'
 
-# --- 3. what the ledger claims ------------------------------------------------
+# An assumption is refused, even where it would hide a fault.
+if verify "$work/assumed.json" trace.rs \
+  's|(base / hops\.max(1))\.max(1)|proof! { assume(false); } base / hops.max(1)|'; then
+  fail "a proof that assumes its result was accepted"
+fi
+grep -q 'not allowed with `--no-cheating`' "$work/assumed.json.err" \
+  || { cat "$work/assumed.json.err" >&2; fail "the planted assumption failed for another reason"; }
+echo 'verus-check: refused an assumption'
+
+# --- 4. what the ledger claims ------------------------------------------------
 cd "$REPO_DIR"
 cargo run -q -p idaptik-proof-ledger --bin proof-receipt -- \
-  verus run "$work/kernel.json" "$work/killed"
+  verus run "$work/kernel.json" "$work/dropped" "$work/killed"

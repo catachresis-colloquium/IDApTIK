@@ -13,8 +13,8 @@
 //!    ([`Ledger::session_mismatches`], [`check_run`]) "More than zero files"
 //!    is not a denominator; the list in the ledger is.
 
-use crate::Ledger;
 use crate::receipt::{Basis, Tree, field, sha256_hex, walk};
+use crate::{Ledger, kernel};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
@@ -29,7 +29,6 @@ pub const SESSIONS: &str = "verif/idaptik_kernel_rlib";
 
 const LOCK: &str = "Cargo.lock";
 pub(crate) const WORKSPACE: &str = "Cargo.toml";
-const KERNEL: &str = "crates/idaptik-kernel";
 const PROVER_CONFIG: &str = "why3find.json";
 /// Cargo settings that can replace a dependency without touching the lock file
 /// (`paths = [..]`). Usually absent, which the manifest also records.
@@ -65,7 +64,7 @@ pub(crate) fn input_paths(root: &Path) -> Result<Vec<String>, String> {
         .collect();
     // The whole crate, not only `src/**/*.rs`: a build script or an included
     // file decides what is compiled as much as `lib.rs` does.
-    walk(root, KERNEL, "", &mut paths)?;
+    walk(root, kernel::DIR, "", &mut paths)?;
     Ok(paths)
 }
 
@@ -79,34 +78,6 @@ pub(crate) fn sessions_on_disk(root: &Path) -> Result<BTreeSet<String>, String> 
         .filter_map(|p| p.strip_suffix(".coma"))
         .map(String::from)
         .collect())
-}
-
-/// The digest covers the kernel's directory, so its source may not name a file
-/// by path: that file could be outside it.
-fn refuse_outside_source(path: &str, text: &str) -> Result<(), String> {
-    let by_path = ["#[path", "include!", "include_str!", "include_bytes!"];
-    let code = text.lines().filter(|l| !l.trim_start().starts_with("//"));
-    match code
-        .into_iter()
-        .find(|l| by_path.iter().any(|n| l.contains(n)))
-    {
-        Some(l) => Err(format!(
-            "{path}: `{}` names a file by path, which the receipt digest would not cover",
-            l.trim()
-        )),
-        None => Ok(()),
-    }
-}
-
-/// The manifest lines for the kernel crate, the source both Rust verifiers read.
-pub(crate) fn kernel_lines(tree: &Tree) -> Result<Vec<String>, String> {
-    let files = tree.files.iter().filter(|(p, _)| p.starts_with(KERNEL));
-    files
-        .map(|(path, text)| {
-            refuse_outside_source(path, text)?;
-            tree.file_line(path)
-        })
-        .collect()
 }
 
 /// `version` and `checksum` of the one `[[package]]` with this name.
@@ -181,7 +152,7 @@ impl Tree {
                 lines.push(format!("{path}\tabsent"));
             }
         }
-        lines.extend(kernel_lines(self)?);
+        lines.extend(kernel::lines(self)?);
         for path in self.files.keys() {
             if path == PROVER_CONFIG || CARGO_CONFIG.contains(&path.as_str()) {
                 lines.push(self.file_line(path)?);
@@ -415,7 +386,7 @@ mod tests {
             edits.push(edited(LOCK, checksum, &"b".repeat(64)));
         }
         for path in good.files.keys() {
-            if path.starts_with(KERNEL) || path == PROVER_CONFIG {
+            if path.starts_with(kernel::DIR) || path == PROVER_CONFIG {
                 let mut t = good.clone();
                 t.files.get_mut(path).unwrap().push(' ');
                 edits.push(t);
@@ -460,7 +431,7 @@ mod tests {
         assert_eq!(seen[0], good.creusot_digest().unwrap());
         assert_eq!(copy.sessions, good.sessions);
         for added in [
-            "crates/idaptik-kernel/build.rs",
+            "crates/idaptik-kernel/notes.txt",
             "crates/idaptik-kernel/src/table.in",
             ".cargo/config.toml",
             ".cargo/config",
@@ -478,30 +449,6 @@ mod tests {
             seen.push(d);
         }
         std::fs::remove_dir_all(&dir).unwrap();
-    }
-
-    #[test]
-    fn source_that_names_a_file_by_path_is_refused() {
-        let rng = "crates/idaptik-kernel/src/rng.rs";
-        for line in [
-            "#[path = \"../../other/x.rs\"] mod x;",
-            "include!(\"../../other/x.rs\");",
-            "const X: &str = include_str!(\"../../x\");",
-            "const Y: &[u8] = include_bytes!(\"../../y\");",
-        ] {
-            let mut t = tree();
-            t.files.get_mut(rng).unwrap().push_str(line);
-            assert!(
-                t.creusot_digest().unwrap_err().contains("by path"),
-                "{line}"
-            );
-        }
-        let mut t = tree();
-        t.files
-            .get_mut(rng)
-            .unwrap()
-            .push_str("// include!(..) in prose\n");
-        assert!(t.creusot_digest().is_ok());
     }
 
     #[test]
