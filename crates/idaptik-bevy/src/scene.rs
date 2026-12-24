@@ -766,6 +766,7 @@ pub fn sync_billy(
 /// that host no mole. Depth draws him below the floor line and fades him;
 /// pose follows his state (digging, thinking, walking). Render only: no
 /// companion truth is decided here.
+#[allow(clippy::type_complexity, clippy::too_many_arguments)]
 pub fn sync_molter(
     sim: Res<SimState>,
     map: Res<SceneMap>,
