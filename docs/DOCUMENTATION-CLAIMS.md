@@ -36,7 +36,7 @@ under `.github/workflows/` or `scripts/`. It deliberately does *not* try to
 prove that a gate re-derives the value, because that is not decidable from the
 text; re-derivation is the gate's own job, and `abi-conformance.yml` does it
 with `sha256sum` against a pinned revision. One gate keeps its digests
-elsewhere: a proof receipt's `inputs` in `config/proof-ledger.ncl` counts too,
+elsewhere: a proof receipt's `inputs` in `docs/status/proof-ledger.json` counts too,
 because `cargo test -p idaptik-proof-ledger` recomputes each one from the tree.
 A digest anywhere else in that file does not count. What this check forbids is the
 case that actually bit us: a hash recorded as fact in a document and known to

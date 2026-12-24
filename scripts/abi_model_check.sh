@@ -11,7 +11,8 @@
 #                     before the toolchain check, so it gates even where
 #                     no Idris2 compiler exists.
 #   2. typecheck    - idris2 --build under %default total: every property
-#                     the model states is machine-checked
+#                     the model states is machine-checked, and no module
+#                     leaves a hole or a signature with no definition
 #   3. run          - the smoke session executes end-to-end under the Chez
 #                     backend (typechecking proved it; this runs it)
 #   4. header diff  - the model's exportedFunctions list is one-for-one with
@@ -104,6 +105,27 @@ fi
 grep -qE '^opts[[:space:]]*=[[:space:]]*"[^"]*--total' "$ABI_DIR/idaptik-abi.ipkg" \
   || fail "idaptik-abi.ipkg no longer passes --total; the clean rebuild above proved nothing"
 
+# MEASURED: a signature with no definition is not an error. Idris2 0.8.0
+# exits 0, --total included, on a module that says `bad : 1 = 2` and stops
+# there, and on `bad = ?later`. The compiler does know: its `:m` command
+# lists both. So every module is asked, and any other answer is a failure.
+holes_asked=0
+require_no_holes() { # <package dir> <source dir within it>
+  local pkg="$1" src="$2" module answer asked=0
+  while IFS= read -r module; do
+    # The module path is resolved from where the command stands.
+    answer="$(cd "$pkg/$src" && printf ':m\n' | "$IDRIS2" --no-banner --no-color --total \
+      --build-dir "$pkg/build" "$module" 2>&1)" \
+      || fail "could not ask Idris2 for the holes in $module: $answer"
+    printf '%s\n' "$answer" | grep -qE '^[A-Za-z0-9_.]+> No holes$' \
+      || fail "$module leaves something unproved: $answer"
+    asked=$((asked + 1))
+  done < <(cd "$pkg/$src" && find . -name '*.idr' -not -path './build/*' | sed 's|^\./||' | sort)
+  [ "$asked" -gt 0 ] || fail "no module of $pkg was asked for holes"
+  holes_asked=$((holes_asked + asked))
+}
+require_no_holes "$ABI_DIR" src
+
 # --- 3. runtime smoke ------------------------------------------------------
 if ! (cd "$ABI_DIR" && "$IDRIS2" --install idaptik-abi.ipkg) >"$BUILD_LOG" 2>&1; then
   dump_log "package install"
@@ -185,8 +207,9 @@ for pkg_dir in "$verif_root"/*/; do
   fi
   grep -qE '^opts[[:space:]]*=[[:space:]]*"[^"]*--total' "$pkg_dir/$ipkg" \
     || fail "$ipkg no longer passes --total"
+  require_no_holes "${pkg_dir%/}" .
   verif_count=$((verif_count + 1))
 done
 [ "$verif_count" -gt 0 ] || fail "no verification Idris packages found under $verif_root"
 
-echo "abi-model: ok (escapes scanned, typechecked, smoke ran, mutants killed, header + format parity, $verif_count verification package(s) typechecked)"
+echo "abi-model: ok (escapes scanned, typechecked, no holes in $holes_asked modules, smoke ran, mutants killed, header + format parity, $verif_count verification package(s) typechecked)"

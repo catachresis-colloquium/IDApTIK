@@ -182,13 +182,15 @@ proof ledger `config/proof-ledger.ncl`, rendered to
 `docs/status/PROOF-STATUS.adoc`; add or change a row there in the same change
 as the proof.
 
-A Creusot row may say `proven` only while its receipt is about the current
-tree. The receipt records `inputs`, the digest of the kernel crate, the prover and
-Cargo settings and the Creusot pins (`just creusot-inputs`), and
+A row may say `proven` only while its receipt is about the current tree. The
+receipt records `inputs`, the digest of what the run proved (`just proof-inputs`):
+for Creusot the kernel crate, the prover and Cargo settings and the toolchain
+pins; for Idris2 one package, its local dependencies and the compiler.
 `cargo test -p idaptik-proof-ledger` fails when that digest, the pins or the
-proof sessions no longer match. After such a change: set the rows to `open`,
-push, and when the `Creusot proof` job is green record its run, its commit and
-the inputs its log prints. Never copy a new digest onto an old run.
+Creusot sessions no longer match. After such a change: set the rows to `open`,
+push, and when the row's job (`Creusot proof` or `abi-model`) is green record its
+run, its commit and the inputs its log prints. Never copy a new digest onto an
+old run.
 
 Callers outside the kernel
 are not verified, so they check a kernel function's precondition themselves
