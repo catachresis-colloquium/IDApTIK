@@ -295,7 +295,7 @@ test-legs-test:
     bash tests/test_legs_negative_control_test.sh
 
 # Run every offline shell fixture suite (Rust and Elixir gates remain separate).
-fixture-tests: codeql-matrix-test test-legs-test runtime-doctor-test launcher-fixture-test vendor-winit-test evil-weevil-artifact-test abi-authority-pin-test ci-security-config-test pages-wellknown-test lock-sync-check toolchain-parity-test coordination-k9-test machine-readable-migration-test must-check-test coverage-floor-test pons-scan-test pons-summary-test secret-gate-test fixtures-must-test weevil-adapter-test shared-lock-closure-gate-test abi-model-test fmt-gate-test supply-chain-gate-test config-scenario-gate-test runtime-smoke-gate-test vendor-parity-gate-test secret-scan-gate-test actions-lock-gate-test creusot-ledgers-gate-test creusot-proof-gate-test fixture-wiring-test ci-receipts-test pons-gate-test pr-closing-keyword-test
+fixture-tests: codeql-matrix-test test-legs-test runtime-doctor-test launcher-fixture-test vendor-winit-test evil-weevil-artifact-test abi-authority-pin-test ci-security-config-test pages-wellknown-test lock-sync-check toolchain-parity-test coordination-k9-test machine-readable-migration-test must-check-test coverage-floor-test pons-scan-test pons-summary-test secret-gate-test fixtures-must-test weevil-adapter-test shared-lock-closure-gate-test abi-model-test fmt-gate-test supply-chain-gate-test config-scenario-gate-test runtime-smoke-gate-test vendor-parity-gate-test secret-scan-gate-test actions-lock-gate-test creusot-ledgers-gate-test creusot-proof-gate-test fixture-wiring-test ci-receipts-test pons-gate-test pr-closing-keyword-test shell-suite-runner-test
 
 # Negative controls for the weevil-adapter gate denominator (#296):
 # the ci.yml job and scripts/weevil_kernel.sh must declare
@@ -313,7 +313,7 @@ must-check-test:
     bash tests/must_check_test.sh
 
 # Negative controls for the fixtures-and-must lane denominator (#296):
-# the ci.yml job must declare exactly its 23 gate commands, each once,
+# the ci.yml job must declare exactly its 24 gate commands, each once,
 # under its exact check name, with no continue-on-error, `||`
 # swallowing or `set +e`. Structural and offline; it does not execute
 # the lane's suites. CI step wiring needs the maintainer workflow
@@ -861,3 +861,8 @@ weevil-run PROFILE="cautious-sentry" SEED="7":
 # is the build without the feature.
 weevil-run-classic:
     cargo run -q -p idaptik-bevy
+
+# Negative controls for scripts/run_shell_suites.sh, which CI uses to run
+# every tests/*_test.sh.
+shell-suite-runner-test:
+    bash tests/shell_suite_runner_test.sh
