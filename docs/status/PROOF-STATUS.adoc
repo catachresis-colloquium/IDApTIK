@@ -290,13 +290,13 @@ A receipt is the CI job that checks the row and the run and commit it was last o
 
 * Receipt: none.
 * Covers: CR-RNG-NEW, CR-RNG-NEXT, CR-RNG-EQ, CR-TRACE-NEW, CR-TRACE-ADVANCE, CR-TRACE-ACCESSORS, CR-TRACE-EQ, CR-KERNEL-DERIVES.
-* Next action: Not run. Add a pinned CI job for Verus with a PROOF-POLICY §6 deviation record, then state the same postconditions over the shipped functions and record how the statements correspond. The earlier blocker is gone: on 2026-12-24 the prebuilt release 0.2026.12.20.7c69201 (with its own Z3 and Rust 1.100.1) ran in a cloud session without an install script.
+* Next action: Not run on the kernel, but nothing blocks it: on 2026-12-24 the prebuilt release 0.2026.12.20.7c69201 (its own Z3, Rust 1.100.1) ran in a cloud session without an install script. Put the postconditions on the shipped functions as conditional verus_spec attributes, as Creusot's are; that form was tried on the text of luminance, verified, and rejected its mutant. Copies of the rng and trace functions verified without hints; the derives and the two float functions are outside. Then add vstd as a verifier-only dependency, a pinned CI job with the same mutants and a PROOF-POLICY §6 deviation record, and say in crates/idaptik-proof-ledger what a Verus run covers. Until that last step a proven Verus row is refused.
 
 === VE-CONTRAST
 
 * Receipt: none.
 * Covers: CR-CONTRAST-LUMINANCE, CR-CONTRAST-MEETS.
-* Next action: As VE-KERNEL-RNG-TRACE. On 2026-12-24 that release verified a copy of both functions and rejected the two CI contrast mutants on it. A copy is not the shipped code, so nothing is claimed. meets needed a nonlinear-arithmetic hint for its overflow bound; the shipped function will need the same.
+* Next action: As VE-KERNEL-RNG-TRACE. Copies of both functions verified on 2026-12-24 and both CI contrast mutants were rejected; a copy is not the shipped code, so nothing is claimed. meets needs a nonlinear-arithmetic hint for its overflow bound.
 
 === PD-TRACE-FRACTION
 

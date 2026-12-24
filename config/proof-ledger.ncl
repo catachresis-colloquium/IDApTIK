@@ -183,7 +183,7 @@ let abi_receipt = idris_receipt & { inputs = "82dfdc7d5d70fc17b3b242b5b95dbd6467
       checker = "Verus (not run on the kernel)",
       trust_boundary = "Nothing is claimed until a Verus run is recorded. Verus would share SMT trust with Creusot, which is recorded, not claimed as independence.",
       covers = ["CR-RNG-NEW", "CR-RNG-NEXT", "CR-RNG-EQ", "CR-TRACE-NEW", "CR-TRACE-ADVANCE", "CR-TRACE-ACCESSORS", "CR-TRACE-EQ", "CR-KERNEL-DERIVES"],
-      next_action = "Not run. Add a pinned CI job for Verus with a PROOF-POLICY §6 deviation record, then state the same postconditions over the shipped functions and record how the statements correspond. The earlier blocker is gone: on 2026-12-24 the prebuilt release 0.2026.12.20.7c69201 (with its own Z3 and Rust 1.100.1) ran in a cloud session without an install script.",
+      next_action = "Not run on the kernel, but nothing blocks it: on 2026-12-24 the prebuilt release 0.2026.12.20.7c69201 (its own Z3, Rust 1.100.1) ran in a cloud session without an install script. Put the postconditions on the shipped functions as conditional verus_spec attributes, as Creusot's are; that form was tried on the text of luminance, verified, and rejected its mutant. Copies of the rng and trace functions verified without hints; the derives and the two float functions are outside. Then add vstd as a verifier-only dependency, a pinned CI job with the same mutants and a PROOF-POLICY §6 deviation record, and say in crates/idaptik-proof-ledger what a Verus run covers. Until that last step a proven Verus row is refused.",
     },
     {
       id = "VE-CONTRAST",
@@ -193,7 +193,7 @@ let abi_receipt = idris_receipt & { inputs = "82dfdc7d5d70fc17b3b242b5b95dbd6467
       checker = "Verus (not run on the kernel)",
       trust_boundary = "Nothing is claimed until a Verus run is recorded. A separately written Verus model would not prove the shipped functions; the harness must verify them or be recorded as a model.",
       covers = ["CR-CONTRAST-LUMINANCE", "CR-CONTRAST-MEETS"],
-      next_action = "As VE-KERNEL-RNG-TRACE. On 2026-12-24 that release verified a copy of both functions and rejected the two CI contrast mutants on it. A copy is not the shipped code, so nothing is claimed. meets needed a nonlinear-arithmetic hint for its overflow bound; the shipped function will need the same.",
+      next_action = "As VE-KERNEL-RNG-TRACE. Copies of both functions verified on 2026-12-24 and both CI contrast mutants were rejected; a copy is not the shipped code, so nothing is claimed. meets needs a nonlinear-arithmetic hint for its overflow bound.",
     },
 
     # --- Proof debt: what the kernel deliberately does not prove -------------
