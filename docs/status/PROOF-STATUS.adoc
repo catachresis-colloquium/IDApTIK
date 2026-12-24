@@ -10,7 +10,7 @@ Written against `metadatastician/standards` `3-practice/PROOF-POLICY.adoc` at `9
 
 == Census
 
-*18 proven of 33 obligations; 0 proven-with-postulates, 8 tested-only, 2 argued, 5 open.*
+*8 proven of 33 obligations; 0 proven-with-postulates, 8 tested-only, 2 argued, 15 open.*
 
 Rows by verifier: creusot 13, idris2 8, nickel 2, tests 8, verus 2.
 
@@ -24,62 +24,62 @@ Proof Witness Grades: not applicable. Every row is an engineering obligation and
 | Obligation | Status | Checker (version, flags) | Where | Trust boundary
 
 | *CR-RNG-NEW* Mulberry32::new starts from exactly the seed (its deep model is the seed).
-| `proven`
-| Creusot 0.14.0 (65349025c67e69fcd7479f1f420fa5904f69bc27), Pearlite contracts, Why3 with alt-ergo, cvc4, cvc5 and z3 as provisioned by creusot-install; proof sessions in verif/
+| `open`
+| Creusot 0.16.0 (bd2a1c60706e73bbf0ab720f2399467d5d22ec8c), Pearlite contracts, Why3 with alt-ergo, cvc4, cvc5 and z3 as provisioned by creusot-install; translation in verif/, proof sessions in why3find.proofs/
 | `crates/idaptik-kernel/src/rng.rs:Mulberry32::new`
 | Safe Rust in crates/idaptik-kernel only; the Rust compiler, Creusot's translation and the SMT provers are trusted; callers outside the kernel are not verified.
 
 | *CR-RNG-NEXT* Mulberry32::next_u32 is free of panics and overflow for all 2^32 states. No functional contract, by design (PD-06).
-| `proven`
-| Creusot 0.14.0 (65349025c67e69fcd7479f1f420fa5904f69bc27), Pearlite contracts, Why3 with alt-ergo, cvc4, cvc5 and z3 as provisioned by creusot-install; proof sessions in verif/
+| `open`
+| Creusot 0.16.0 (bd2a1c60706e73bbf0ab720f2399467d5d22ec8c), Pearlite contracts, Why3 with alt-ergo, cvc4, cvc5 and z3 as provisioned by creusot-install; translation in verif/, proof sessions in why3find.proofs/
 | `crates/idaptik-kernel/src/rng.rs:Mulberry32::next_u32`
 | Absence of run-time errors only; the output sequence is pinned by the unit test seed_123456_u32_vector, not proved. Safe Rust in crates/idaptik-kernel only; the Rust compiler, Creusot's translation and the SMT provers are trusted; callers outside the kernel are not verified.
 
 | *CR-RNG-EQ* Mulberry32's hand-written PartialEq is equality of deep models.
-| `proven`
-| Creusot 0.14.0 (65349025c67e69fcd7479f1f420fa5904f69bc27), Pearlite contracts, Why3 with alt-ergo, cvc4, cvc5 and z3 as provisioned by creusot-install; proof sessions in verif/
+| `open`
+| Creusot 0.16.0 (bd2a1c60706e73bbf0ab720f2399467d5d22ec8c), Pearlite contracts, Why3 with alt-ergo, cvc4, cvc5 and z3 as provisioned by creusot-install; translation in verif/, proof sessions in why3find.proofs/
 | `crates/idaptik-kernel/src/rng.rs:PartialEq for Mulberry32`
 | Safe Rust in crates/idaptik-kernel only; the Rust compiler, Creusot's translation and the SMT provers are trusted; callers outside the kernel are not verified.
 
 | *CR-TRACE-NEW* Trace::new starts at zero progress with the given threshold.
-| `proven`
-| Creusot 0.14.0 (65349025c67e69fcd7479f1f420fa5904f69bc27), Pearlite contracts, Why3 with alt-ergo, cvc4, cvc5 and z3 as provisioned by creusot-install; proof sessions in verif/
+| `open`
+| Creusot 0.16.0 (bd2a1c60706e73bbf0ab720f2399467d5d22ec8c), Pearlite contracts, Why3 with alt-ergo, cvc4, cvc5 and z3 as provisioned by creusot-install; translation in verif/, proof sessions in why3find.proofs/
 | `crates/idaptik-kernel/src/trace.rs:Trace::new`
 | Safe Rust in crates/idaptik-kernel only; the Rust compiler, Creusot's translation and the SMT provers are trusted; callers outside the kernel are not verified.
 
 | *CR-TRACE-ADVANCE* Trace::advance never moves the threshold, never passes it, and an active intrusion short of the threshold always gains ground (the anti-stall guarantee).
-| `proven`
-| Creusot 0.14.0 (65349025c67e69fcd7479f1f420fa5904f69bc27), Pearlite contracts, Why3 with alt-ergo, cvc4, cvc5 and z3 as provisioned by creusot-install; proof sessions in verif/
+| `open`
+| Creusot 0.16.0 (bd2a1c60706e73bbf0ab720f2399467d5d22ec8c), Pearlite contracts, Why3 with alt-ergo, cvc4, cvc5 and z3 as provisioned by creusot-install; translation in verif/, proof sessions in why3find.proofs/
 | `crates/idaptik-kernel/src/trace.rs:Trace::advance`
 | The CI job's mutant control (deleting the .max(1)) must fail on Coma.vc_advance. Safe Rust in crates/idaptik-kernel only; the Rust compiler, Creusot's translation and the SMT provers are trusted; callers outside the kernel are not verified.
 
 | *CR-TRACE-ACCESSORS* Trace::traced, progress and threshold return exactly what they name.
-| `proven`
-| Creusot 0.14.0 (65349025c67e69fcd7479f1f420fa5904f69bc27), Pearlite contracts, Why3 with alt-ergo, cvc4, cvc5 and z3 as provisioned by creusot-install; proof sessions in verif/
+| `open`
+| Creusot 0.16.0 (bd2a1c60706e73bbf0ab720f2399467d5d22ec8c), Pearlite contracts, Why3 with alt-ergo, cvc4, cvc5 and z3 as provisioned by creusot-install; translation in verif/, proof sessions in why3find.proofs/
 | `crates/idaptik-kernel/src/trace.rs:Trace::{traced, progress, threshold}`
 | Safe Rust in crates/idaptik-kernel only; the Rust compiler, Creusot's translation and the SMT provers are trusted; callers outside the kernel are not verified.
 
 | *CR-TRACE-EQ* The hand-written PartialEq for Trace and for Alert is equality of deep models.
-| `proven`
-| Creusot 0.14.0 (65349025c67e69fcd7479f1f420fa5904f69bc27), Pearlite contracts, Why3 with alt-ergo, cvc4, cvc5 and z3 as provisioned by creusot-install; proof sessions in verif/
+| `open`
+| Creusot 0.16.0 (bd2a1c60706e73bbf0ab720f2399467d5d22ec8c), Pearlite contracts, Why3 with alt-ergo, cvc4, cvc5 and z3 as provisioned by creusot-install; translation in verif/, proof sessions in why3find.proofs/
 | `crates/idaptik-kernel/src/trace.rs:PartialEq for Trace, Alert`
 | Safe Rust in crates/idaptik-kernel only; the Rust compiler, Creusot's translation and the SMT provers are trusted; callers outside the kernel are not verified.
 
 | *CR-KERNEL-DERIVES* The derived Clone, Debug and Eq impls in the kernel are free of panics.
-| `proven`
-| Creusot 0.14.0 (65349025c67e69fcd7479f1f420fa5904f69bc27), Pearlite contracts, Why3 with alt-ergo, cvc4, cvc5 and z3 as provisioned by creusot-install; proof sessions in verif/
+| `open`
+| Creusot 0.16.0 (bd2a1c60706e73bbf0ab720f2399467d5d22ec8c), Pearlite contracts, Why3 with alt-ergo, cvc4, cvc5 and z3 as provisioned by creusot-install; translation in verif/, proof sessions in why3find.proofs/
 | `verif/idaptik_kernel_rlib/{rng,trace}/impl_{Clone,Debug,Eq}_*`
 | Safe Rust in crates/idaptik-kernel only; the Rust compiler, Creusot's translation and the SMT provers are trusted; callers outside the kernel are not verified.
 
 | *CR-CONTRAST-LUMINANCE* contrast::luminance is exactly 2126 R + 7152 G + 722 B for channels at most 10^6, and at most 10^10.
-| `proven`
-| Creusot 0.14.0 (65349025c67e69fcd7479f1f420fa5904f69bc27), Pearlite contracts, Why3 with alt-ergo, cvc4, cvc5 and z3 as provisioned by creusot-install; proof sessions in verif/
+| `open`
+| Creusot 0.16.0 (bd2a1c60706e73bbf0ab720f2399467d5d22ec8c), Pearlite contracts, Why3 with alt-ergo, cvc4, cvc5 and z3 as provisioned by creusot-install; translation in verif/, proof sessions in why3find.proofs/
 | `crates/idaptik-kernel/src/contrast.rs:luminance`
 | The CI job's mutant control (one weight off by one) must fail on Coma.vc_luminance. Safe Rust in crates/idaptik-kernel only; the Rust compiler, Creusot's translation and the SMT provers are trusted; callers outside the kernel are not verified.
 
 | *CR-CONTRAST-MEETS* contrast::meets returns exactly (lighter + 5*10^8) * den >= (darker + 5*10^8) * num, in either argument order, without overflow, for luminances at most 10^10 and 0 < den, num <= 10^6.
-| `proven`
-| Creusot 0.14.0 (65349025c67e69fcd7479f1f420fa5904f69bc27), Pearlite contracts, Why3 with alt-ergo, cvc4, cvc5 and z3 as provisioned by creusot-install; proof sessions in verif/
+| `open`
+| Creusot 0.16.0 (bd2a1c60706e73bbf0ab720f2399467d5d22ec8c), Pearlite contracts, Why3 with alt-ergo, cvc4, cvc5 and z3 as provisioned by creusot-install; translation in verif/, proof sessions in why3find.proofs/
 | `crates/idaptik-kernel/src/contrast.rs:meets`
 | The CI job's mutant control (the offset at 1/21) must fail on Coma.vc_meets. That this integer test is WCAG's ratio test is BR-CONTRAST-RATIO. Safe Rust in crates/idaptik-kernel only; the Rust compiler, Creusot's translation and the SMT provers are trusted; callers outside the kernel are not verified.
 
@@ -97,19 +97,19 @@ Proof Witness Grades: not applicable. Every row is an engineering obligation and
 
 | *PD-TRACE-FRACTION* Trace::fraction (f32) has no proof: #[trusted] with an empty contract (CREUSOT-PROOF-DEBT PD-01).
 | `open`
-| Creusot 0.14.0 (65349025c67e69fcd7479f1f420fa5904f69bc27), Pearlite contracts, Why3 with alt-ergo, cvc4, cvc5 and z3 as provisioned by creusot-install; proof sessions in verif/
+| Creusot 0.16.0 (bd2a1c60706e73bbf0ab720f2399467d5d22ec8c), Pearlite contracts, Why3 with alt-ergo, cvc4, cvc5 and z3 as provisioned by creusot-install; translation in verif/, proof sessions in why3find.proofs/
 | `crates/idaptik-kernel/src/trace.rs:Trace::fraction`
 | Creusot 0.14 has no logical model of IEEE-754. Display-only: nothing in the determinism kernel reads it.
 
 | *PD-RNG-NEXT-F64* Mulberry32::next_f64 has no proof: #[trusted] with an empty contract (PD-02). The integer step it wraps is CR-RNG-NEXT.
 | `open`
-| Creusot 0.14.0 (65349025c67e69fcd7479f1f420fa5904f69bc27), Pearlite contracts, Why3 with alt-ergo, cvc4, cvc5 and z3 as provisioned by creusot-install; proof sessions in verif/
+| Creusot 0.16.0 (bd2a1c60706e73bbf0ab720f2399467d5d22ec8c), Pearlite contracts, Why3 with alt-ergo, cvc4, cvc5 and z3 as provisioned by creusot-install; translation in verif/, proof sessions in why3find.proofs/
 | `crates/idaptik-kernel/src/rng.rs:Mulberry32::next_f64`
 | No float model in Creusot; byte-exactness of the division rests on TE-DETERMINISM and the libm pin (ADR-0004).
 
 | *PD-KERNEL-SERDE-HASH* The kernel's Serialize, Deserialize and Hash impls are compiled out of the proof (PD-03, PD-04, PD-05).
 | `open`
-| Creusot 0.14.0 (65349025c67e69fcd7479f1f420fa5904f69bc27), Pearlite contracts, Why3 with alt-ergo, cvc4, cvc5 and z3 as provisioned by creusot-install; proof sessions in verif/
+| Creusot 0.16.0 (bd2a1c60706e73bbf0ab720f2399467d5d22ec8c), Pearlite contracts, Why3 with alt-ergo, cvc4, cvc5 and z3 as provisioned by creusot-install; translation in verif/, proof sessions in why3find.proofs/
 | `crates/idaptik-kernel`
 | Outside the proof boundary by decision: determinism is about values, not their wire form, and Hash is in no invariant.
 
@@ -215,56 +215,76 @@ Proof Witness Grades: not applicable. Every row is an engineering obligation and
 | `config/brand-schema.ncl, config/brand-fixtures/, just brand-check`
 | Contracts are checked at export time on the committed tokens and fixtures.
 
-| *TE-PROOF-LEDGER* This ledger satisfies proof-ledger-schema.ncl, which rejects each bad fixture, and the committed JSON and PROOF-STATUS.adoc equal a fresh rendering.
+| *TE-PROOF-LEDGER* This ledger satisfies proof-ledger-schema.ncl, which rejects each bad fixture; the committed JSON and PROOF-STATUS.adoc equal a fresh rendering; and no proven Creusot row has a receipt for other inputs than this tree's.
 | `tested-only`
 | Nickel 1.16 contracts and cargo test in CI
-| `config/proof-ledger-schema.ncl, config/proof-ledger-fixtures/, just proof-ledger-check`
-| The schema checks the ledger's shape and its stated dependencies; whether a row's claim is true is the receipt's business.
+| `config/proof-ledger-schema.ncl, config/proof-ledger-fixtures/, crates/idaptik-proof-ledger/src/creusot.rs, just proof-ledger-check`
+| The schema checks the ledger's shape and its stated dependencies. A Creusot receipt is compared with the tree by digest; nothing fetches the run it cites, and rows of the other verifiers carry no digest.
 |===
 
 == Receipts, dependencies and next actions
 
-A receipt is the CI job that checks the row and the run and commit it was last observed passing on. The job re-checks on every push; a receipt is not carried forward as a promise.
+A receipt is the CI job that checks the row and the run and commit it was last observed passing on. The job re-checks on every push; a receipt is not carried forward as a promise. A Creusot receipt also names the digest of what the run proved (kernel source, prover settings, toolchain), and `just proof-ledger-check` refuses the row once the tree no longer matches it.
 
 === CR-RNG-NEW
 
-* Receipt: `.github/workflows/creusot-proof.yml`, job "Creusot proof", run 42629156882 at `c6b519d5e8e75dc8b5b754f119589abb99f2814e`.
+* Receipt: none.
+* Sessions: `rng/impl_Mulberry32/new`.
+* Next action: Record the first green `Creusot proof` run on this tree, with the inputs its log prints. The last green run was 48765870721 (81c2336, 2026-12-11) on creusot-std 0.15.0; #285 then moved the crate to 0.16.0 under a 0.15.0 toolchain, and no obligation was checked again.
 
 === CR-RNG-NEXT
 
-* Receipt: `.github/workflows/creusot-proof.yml`, job "Creusot proof", run 42629156882 at `c6b519d5e8e75dc8b5b754f119589abb99f2814e`.
+* Receipt: none.
+* Sessions: `rng/impl_Mulberry32/next_u32`.
+* Next action: Record the first green `Creusot proof` run on this tree, with the inputs its log prints. The last green run was 48765870721 (81c2336, 2026-12-11) on creusot-std 0.15.0; #285 then moved the crate to 0.16.0 under a 0.15.0 toolchain, and no obligation was checked again.
 
 === CR-RNG-EQ
 
-* Receipt: `.github/workflows/creusot-proof.yml`, job "Creusot proof", run 42629156882 at `c6b519d5e8e75dc8b5b754f119589abb99f2814e`.
+* Receipt: none.
+* Sessions: `rng/impl_PartialEq_for_Mulberry32/eq`, `rng/impl_PartialEq_for_Mulberry32/eq__refines`.
+* Next action: Record the first green `Creusot proof` run on this tree, with the inputs its log prints. The last green run was 48765870721 (81c2336, 2026-12-11) on creusot-std 0.15.0; #285 then moved the crate to 0.16.0 under a 0.15.0 toolchain, and no obligation was checked again.
 
 === CR-TRACE-NEW
 
-* Receipt: `.github/workflows/creusot-proof.yml`, job "Creusot proof", run 42629156882 at `c6b519d5e8e75dc8b5b754f119589abb99f2814e`.
+* Receipt: none.
+* Sessions: `trace/impl_Trace/new`.
+* Next action: Record the first green `Creusot proof` run on this tree, with the inputs its log prints. The last green run was 48765870721 (81c2336, 2026-12-11) on creusot-std 0.15.0; #285 then moved the crate to 0.16.0 under a 0.15.0 toolchain, and no obligation was checked again.
 
 === CR-TRACE-ADVANCE
 
-* Receipt: `.github/workflows/creusot-proof.yml`, job "Creusot proof", run 42629156882 at `c6b519d5e8e75dc8b5b754f119589abb99f2814e`.
+* Receipt: none.
+* Sessions: `trace/impl_Trace/advance`.
+* Next action: Record the first green `Creusot proof` run on this tree, with the inputs its log prints. The last green run was 48765870721 (81c2336, 2026-12-11) on creusot-std 0.15.0; #285 then moved the crate to 0.16.0 under a 0.15.0 toolchain, and no obligation was checked again.
 
 === CR-TRACE-ACCESSORS
 
-* Receipt: `.github/workflows/creusot-proof.yml`, job "Creusot proof", run 42629156882 at `c6b519d5e8e75dc8b5b754f119589abb99f2814e`.
+* Receipt: none.
+* Sessions: `trace/impl_Trace/traced`, `trace/impl_Trace/progress`, `trace/impl_Trace/threshold`.
+* Next action: Record the first green `Creusot proof` run on this tree, with the inputs its log prints. The last green run was 48765870721 (81c2336, 2026-12-11) on creusot-std 0.15.0; #285 then moved the crate to 0.16.0 under a 0.15.0 toolchain, and no obligation was checked again.
 
 === CR-TRACE-EQ
 
-* Receipt: `.github/workflows/creusot-proof.yml`, job "Creusot proof", run 42629156882 at `c6b519d5e8e75dc8b5b754f119589abb99f2814e`.
+* Receipt: none.
+* Sessions: `trace/impl_PartialEq_for_Trace/eq`, `trace/impl_PartialEq_for_Trace/eq__refines`, `trace/impl_PartialEq_for_Alert/eq`, `trace/impl_PartialEq_for_Alert/eq__refines`.
+* Next action: Record the first green `Creusot proof` run on this tree, with the inputs its log prints. The last green run was 48765870721 (81c2336, 2026-12-11) on creusot-std 0.15.0; #285 then moved the crate to 0.16.0 under a 0.15.0 toolchain, and no obligation was checked again.
 
 === CR-KERNEL-DERIVES
 
-* Receipt: `.github/workflows/creusot-proof.yml`, job "Creusot proof", run 42629156882 at `c6b519d5e8e75dc8b5b754f119589abb99f2814e`.
+* Receipt: none.
+* Sessions: `rng/impl_Clone_for_Mulberry32/clone`, `rng/impl_Debug_for_Mulberry32/fmt`, `rng/impl_Eq_for_Mulberry32/assert_fields_are_eq`, `trace/impl_Clone_for_Trace/clone`, `trace/impl_Debug_for_Trace/fmt`, `trace/impl_Eq_for_Trace/assert_fields_are_eq`, `trace/impl_Clone_for_Alert/clone`, `trace/impl_Debug_for_Alert/fmt`.
+* Next action: Record the first green `Creusot proof` run on this tree, with the inputs its log prints. The last green run was 48765870721 (81c2336, 2026-12-11) on creusot-std 0.15.0; #285 then moved the crate to 0.16.0 under a 0.15.0 toolchain, and no obligation was checked again.
 
 === CR-CONTRAST-LUMINANCE
 
-* Receipt: `.github/workflows/creusot-proof.yml`, job "Creusot proof", run 42629156882 at `c6b519d5e8e75dc8b5b754f119589abb99f2814e`.
+* Receipt: none.
+* Sessions: `contrast/luminance`.
+* Next action: Record the first green `Creusot proof` run on this tree, with the inputs its log prints. The last green run was 48765870721 (81c2336, 2026-12-11) on creusot-std 0.15.0; #285 then moved the crate to 0.16.0 under a 0.15.0 toolchain, and no obligation was checked again.
 
 === CR-CONTRAST-MEETS
 
-* Receipt: `.github/workflows/creusot-proof.yml`, job "Creusot proof", run 42629156882 at `c6b519d5e8e75dc8b5b754f119589abb99f2814e`.
+* Receipt: none.
+* Sessions: `contrast/meets`.
+* Next action: Record the first green `Creusot proof` run on this tree, with the inputs its log prints. The last green run was 48765870721 (81c2336, 2026-12-11) on creusot-std 0.15.0; #285 then moved the crate to 0.16.0 under a 0.15.0 toolchain, and no obligation was checked again.
 
 === VE-KERNEL-RNG-TRACE
 
