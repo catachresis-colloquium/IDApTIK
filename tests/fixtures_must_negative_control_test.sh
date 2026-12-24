@@ -18,7 +18,7 @@
 #
 # Scope, stated plainly: this guards the declared denominator and
 # failure propagation of the fixtures-and-must job in
-# .github/workflows/ci.yml -- exactly the 23 gate commands listed
+# .github/workflows/ci.yml -- exactly the 24 gate commands listed
 # in EXPECTED below, each exactly once, under the exact check
 # name, with no continue-on-error, no `||` swallowing and no
 # `set +e` in the job. It does NOT execute those suites and does
@@ -43,7 +43,7 @@ trap 'rm -rf "$tmp"' EXIT
 checks=0
 failures=0
 
-# The 23 gate commands the lane declares, in lane order. Checkout,
+# The 24 gate commands the lane declares, in lane order. Checkout,
 # toolchain provisioning and the pinned YAML reader are setup, not
 # gates, and are deliberately not in this denominator.
 EXPECTED='bash tests/runtime_doctor_test.sh
@@ -68,7 +68,8 @@ bash tests/must_check_test.sh
 ./scripts/idris_escape_scan.sh --self-test
 ./scripts/idris_escape_scan.sh
 ./scripts/doc_claims_check.sh --self-test
-./scripts/doc_claims_check.sh'
+./scripts/doc_claims_check.sh
+./scripts/run_shell_suites.sh'
 
 # check_lane <ci.yml>: prints one FAIL line per violated
 # expectation to stderr and returns 1 if any fired; silent and 0
@@ -144,7 +145,7 @@ mutant() {
 }
 
 # Paired positive: the real workflow, as committed.
-expect_pass "real ci.yml declares all 23 fixtures-and-must gate commands, wired to fail" "$WORKFLOW"
+expect_pass "real ci.yml declares all 24 fixtures-and-must gate commands, wired to fail" "$WORKFLOW"
 
 # Each mutant breaks exactly one expectation and must be refused
 # by name. Deletions are scoped to the first matching line so a
@@ -171,6 +172,10 @@ expect_fail "dropping the Must rejection fixtures is refused" "$f" \
 f=$(drop_first no-doc-scan 'run: ./scripts/doc_claims_check.sh')
 expect_fail "keeping the doc-claims self-test but dropping its scan is refused" "$f" \
   "found 0: ./scripts/doc_claims_check.sh"
+
+f=$(drop_first no-all-suites 'run: ./scripts/run_shell_suites.sh')
+expect_fail "dropping the whole-directory suite run is refused" "$f" \
+  "found 0: ./scripts/run_shell_suites.sh"
 
 f=$(drop_first no-secret-control 'run: bash tests/secret_scan_self_test.sh')
 expect_fail "dropping the secret-gate control is refused" "$f" \
