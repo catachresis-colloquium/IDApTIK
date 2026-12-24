@@ -23,11 +23,15 @@ and `wiring_panel_is_derived_for_the_package` cover the AI hacker pivot
 `addc9a8`) is the gate-before-key negative control: going straight to the
 basement without the upstairs key information, pressing at the gated vault
 door with repeated hacker door-hold uplinks must not open it, release the
-gate, or reach the papers. A failable route,
-`waiting_exposed_at_the_entrance_ends_caught` (PR #398, merged as main
-`22c576b`), waits exposed at the embassy-entrance spawn through Billy's
-arrival and asserts `CrisisBegan`, a run ended with debrief
-`success=false`, `Outcome::Caught`, and the papers untaken.
+gate, or reach the papers. Two failable routes wait at the embassy-entrance
+spawn. `waiting_exposed_at_the_entrance_ends_caught` (PR #398, merged as main
+`22c576b`; corrected 24/12/2026) has the hacker keep the entrance camera
+looped through Billy's arrival and asserts `CrisisBegan`, a run ended with
+debrief `success=false`, `Outcome::Caught`, and the papers untaken.
+`waiting_in_view_of_the_entrance_camera_ends_in_lockdown` leaves the camera
+alone: it sweeps the spawn, and the run ends in `Outcome::Lockdown` before
+Billy arrives. As first merged, the caught route omitted the hacker and so
+failed on main, because that lockdown came first.
 
 Not yet claimed: a green CI receipt for these routes (`test-ghost` was
 among the nine failing gates on the PR #391 head, 30 checks = 19 success /

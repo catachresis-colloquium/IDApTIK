@@ -10,10 +10,10 @@
 //! below scripts the completable path: upstairs key information releases
 //! the gate, papers are taken from the vault, and extraction ends in a
 //! successful debrief, a negative control asserts the vault gate
-//! refuses before the upstairs key is read, and a failable route
-//! asserts that waiting exposed at the entrance ends in a caught
-//! debrief. It does not claim foam/jammer/clock mechanics (later
-//! slices of #334).
+//! refuses before the upstairs key is read, and two failable routes
+//! assert that waiting at the entrance ends caught when the hacker keeps
+//! its camera looped and in lockdown when nobody does. It does not claim
+//! foam/jammer/clock mechanics (later slices of #334).
 
 use idaptik_core::package::{load_package, run_package};
 use idaptik_core::scenario::definition::ScenarioDefinition;
@@ -258,6 +258,11 @@ fn vault_gate_refuses_before_upstairs_key_is_read() {
     );
 }
 
+/// Four minutes of ticks: the bound on both waits below. Standard arrival is
+/// 55-75 s, which leaves room for crisis, any rescue displacement, and Billy
+/// closing in.
+const WAIT_BUDGET: u32 = 60 * 240;
+
 /// Failable route (#334): the mission must be losable, not only
 /// completable. An infiltrator who never leaves the embassy entrance
 /// (spawn x 1072, embassy-entrance room) is still standing there when
@@ -265,19 +270,36 @@ fn vault_gate_refuses_before_upstairs_key_is_read() {
 /// the fixture's crisis_x 1040 in the same room, within collision
 /// radius of the spawn. Standing exposed through that arrival — past
 /// any one automatic rescue — must end the run caught, with the
-/// papers untaken. The paired positive is
+/// papers untaken.
+///
+/// The hacker has to keep `cam-entrance` looped for the wait to last that
+/// long: its sweep covers the spawn, and left alone it locks the building
+/// down before Billy's earliest arrival (the paired
+/// `waiting_in_view_of_the_entrance_camera_ends_in_lockdown`). The loop
+/// hides nothing from Billy himself. The paired positive is
 /// `upstairs_key_then_papers_then_street_extraction_with_debrief`.
 #[test]
 fn waiting_exposed_at_the_entrance_ends_caught() {
     let mut r = Route::new(mission());
-    // Bounded wait: Standard arrival is 55-75 s; allow four minutes of
-    // ticks for crisis, any rescue displacement, and Billy closing in.
-    for _ in 0..(60 * 240) {
+    r.hacker_on_the_bridge();
+    // Just past the camera action's cooldown, so every ask is accepted.
+    let every = (r.sim.definition().actions[&ActionKind::Camera].cooldown * 60.0) as u32 + 3;
+    for tick in 0..WAIT_BUDGET {
         if r.ended() {
             break;
         }
-        r.tick(&[]);
+        if tick % every == 0 {
+            r.tick(&[Command::Uplink {
+                kind: ActionKind::Camera,
+            }]);
+        } else {
+            r.tick(&[]);
+        }
     }
+    assert!(
+        !r.saw(|e| matches!(e, Event::CameraFlag { .. })),
+        "the looped camera never flagged the infiltrator"
+    );
     assert!(
         r.saw(|e| matches!(e, Event::CrisisBegan { .. })),
         "Billy's arrival tipped the floor into crisis"
@@ -286,6 +308,37 @@ fn waiting_exposed_at_the_entrance_ends_caught() {
     let debrief = r.sim.debrief().expect("debrief");
     assert!(!debrief.success, "a caught run is not a success");
     assert_eq!(debrief.reason, Outcome::Caught);
+    assert!(
+        !r.sim.state().player.has_note,
+        "papers not taken on the failable route"
+    );
+}
+
+/// The other way to lose by waiting (#334): with nobody on the cameras,
+/// `cam-entrance` flags the infiltrator standing at the spawn again and
+/// again, each flag raises the alert, and the building locks down before
+/// Billy's countdown has run out.
+#[test]
+fn waiting_in_view_of_the_entrance_camera_ends_in_lockdown() {
+    let mut r = Route::new(mission());
+    for _ in 0..WAIT_BUDGET {
+        if r.ended() {
+            break;
+        }
+        r.tick(&[]);
+    }
+    assert!(
+        r.saw(|e| matches!(e, Event::CameraFlag { room } if room.as_str() == "embassy-entrance")),
+        "the entrance camera flagged the infiltrator"
+    );
+    assert!(
+        !r.saw(|e| matches!(e, Event::CrisisBegan { .. })),
+        "the lockdown came before Billy did"
+    );
+    assert!(r.ended(), "the watched wait ended the run");
+    let debrief = r.sim.debrief().expect("debrief");
+    assert!(!debrief.success, "a lockdown is not a success");
+    assert_eq!(debrief.reason, Outcome::Lockdown);
     assert!(
         !r.sim.state().player.has_note,
         "papers not taken on the failable route"
