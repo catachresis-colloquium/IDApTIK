@@ -116,3 +116,24 @@ It carries 17 fixtures, each a `Refl`; the Rust test
 
 Checked locally with Idris 2 0.8.0: builds with `--total`, the escape scan
 reports no escapes, and a wrong owner in a fixture is rejected.
+
+## Events
+
+The earlier rules read events to classify a tick. These hold the events
+themselves to the commands the tick was given and to the state before
+and after:
+
+- `EventTrans`: one tick as the event rules read it.
+- `startObeys`, `pausedAnswers`, `pauseChains`, `denialObeys`, `hopsObey`,
+  `ledgerObeys`, `endObeys`, `alarmObeys`, `causeObeys`: nine rules.
+- `brokenByEvents`: Security owns alarms; Network the uplink and the
+  session; AI objectives and the crisis; Persistence the run's identity;
+  UI the pause and the end. A tick that restarts the run is held only to
+  the start rule.
+
+It carries 39 fixtures, each a `Refl`. The Rust test
+`event_rules_match_the_idris_fixtures` carries the same rows.
+
+Checked locally with Idris 2 0.8.0: builds with `--total`, the escape
+scan reports no escapes, and a wrong owner in an event fixture is
+rejected.

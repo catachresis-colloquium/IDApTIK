@@ -243,14 +243,15 @@ if any, and how strong that invariant is.
 [cols="1,3,1,1",options="header"]
 |===
 | Strength | Meaning | Fields (of 55) | Event kinds (of 69)
-| exact | a rule fixes the value from the value before and the tick's commands or events | 3 | 3
-| bounded | a rule limits how it may move on some ticks | 5 | 0
+| exact | a rule fixes the value from the value before and the tick's commands or events | 3 | 10
+| bounded | a rule limits how it may move on some ticks | 5 | 5
 | range | only a range, finiteness or one-state relation is checked | 4 | 0
-| read | a rule reads it to classify a tick; nothing constrains it | 2 | 10
-| none | nothing reads it | 41 | 56
+| read | a rule reads it to classify a tick or to check an event; nothing constrains it | 9 | 9
+| none | nothing reads it | 34 | 45
 |===
 
-So 41 of 55 fields and 56 of 69 event kinds have no owned invariant. A
+So 34 of 55 fields and 45 of 69 event kinds are read by no rule, and
+another 9 of each are read without being constrained. A
 fault that changes only those is not noticed by any rule here. The
 in-memory snapshot round-trip covers every field, but only against a
 fault in save or restore.
@@ -297,3 +298,48 @@ applies only while the clock stands still. The rest say what a body may
 not do in one tick. None says what the guard should decide, where he
 should walk, or what he should see. The measurement is in
 zigzag-testing, `docs/experiments/E3-body-rules.adoc`.
+
+== What one tick may report
+
+Nine rules on events. The earlier rules read events to classify a tick;
+these hold the events themselves to the commands the tick was given and
+to the state before and after.
+
+[cols="2,1,4",options="header"]
+|===
+| Rule | Owner | Must hold
+| The run announces itself | Persistence | A run's first two events are `RunStarted` then `SeedAnnounced`, both carrying its seed; `RunStarted` carries the configured difficulty and reduced-motion flag, and says `outside` exactly when the floor has an exterior.
+| A paused run answers and does nothing else | UI | In a tick after which the run is paused, the only events are `Paused`, `Resumed` and `HackerInputPaused`, and the last name exactly the tick's hacker-input commands, in order.
+| Pause events chain | UI | The tick's `Paused` and `Resumed` events run from the paused flag before to the flag after, and none repeats the value it starts from.
+| A denial names the gate that closed | Network | In a tick whose one command is an uplink, on a run neither paused nor ended: every uplink event names that kind; an acceptance needs the cooldown at zero and bandwidth at least the cost; each denial's reason is the gate the state before would hit.
+| A pivot reports the session | Network | The tick's last `PivotOpened` or `PivotClosed` carries the hacker's hop count after the tick.
+| Objectives are announced when they change | AI | No `ObjectivesUpdated` in a tick that leaves the ledger as it was; otherwise at least one, the last carrying the ledger after.
+| The end is announced once and nothing follows | UI | Exactly one `RunEnded` and one phase change into the result phase in the tick the run ends, neither in any other; a tick that starts ended emits nothing but pause events.
+| An alarm event flips the alarm | Security | Each `AlarmChanged` reports the opposite of what the alarm was, and the alarms followed through events are the ones the state holds.
+| A crisis names its cause | AI | `CrisisBegan` and the phase change into crisis carry the same reason; a USB reason needs a `UsbTaken` in the tick, a test reason the force-crisis command, a timer reason neither and the quiet time remaining at zero.
+|===
+
+A tick that restarts the run is held only to the first rule.
+
+Stated in `verification/idris/zigzag-aspects` (`EventTrans`,
+`brokenByEvents`) with 39 fixtures, mirrored in the harness by
+`event_rules_match_the_idris_fixtures`.
+`a_misreported_pivot_names_its_owner` shows two of the rules fail on a
+real tick when what it reported is altered.
+
+Three parts are held by fixtures only, because no run in the harness
+reaches them: no run sounds an alarm, none takes the USB stick in the
+quiet phase, and none takes a tick after it has ended.
+
+What an experiment found, plainly. These rules were tested on twenty
+faults written by an author who had seen neither the rules nor the
+harness. Twelve changed some run. The harness flagged five of the
+twelve, and *none of the five needed a rule from this section*: four are
+flagged by earlier rules, and the fifth by an earlier rule once these
+are switched off. On faults seen before the rules were written they add
+eight flags. So they reject real departures, and they did not raise the
+share of unseen faults caught. The same experiment tried naming an owner
+from where a changed run first differs from an unchanged one, using no
+rule at all, and that agreed with an independent reader on ten of the
+twelve. The write-up is in zigzag-testing,
+`docs/experiments/E3-event-rules.adoc`.
