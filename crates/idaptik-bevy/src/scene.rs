@@ -762,7 +762,6 @@ pub fn sync_billy(
     }
 }
 
-
 /// Molter: placed from the canonical hosted-companion state, hidden on floors
 /// that host no mole. Depth draws him below the floor line and fades him;
 /// pose follows his state (digging, thinking, walking). Render only: no
