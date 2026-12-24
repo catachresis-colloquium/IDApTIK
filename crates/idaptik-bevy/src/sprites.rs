@@ -104,16 +104,6 @@ impl PaintedSprites {
             guard_stand: png!("guard_stand"),
             hacker_stand: png!("hacker_stand"),
             hacker_sit: png!("hacker_sit"),
-            molter_idle: molter_painted(images, MolterFrame::Idle),
-            molter_walk: (0..4)
-                .map(|f| molter_painted(images, MolterFrame::Walk(f)))
-                .collect(),
-            molter_dig: (0..4)
-                .map(|f| molter_painted(images, MolterFrame::Dig(f)))
-                .collect(),
-            molter_think: (0..4)
-                .map(|f| molter_painted(images, MolterFrame::Think(f)))
-                .collect(),
             van: png!("van"),
             counter: png!("counter"),
             fridge: png!("fridge"),
@@ -138,6 +128,16 @@ impl PaintedSprites {
             hacker_walk: frames!("hacker_walk", 0, 1, 2, 3, 4, 5),
             infiltrator_type: frames!("infiltrator_type", 0, 1, 2, 3),
             hacker_type: frames!("hacker_type", 0, 1, 2, 3),
+            molter_idle: molter_painted(images, MolterFrame::Idle),
+            molter_walk: (0..4)
+                .map(|f| molter_painted(images, MolterFrame::Walk(f)))
+                .collect(),
+            molter_dig: (0..4)
+                .map(|f| molter_painted(images, MolterFrame::Dig(f)))
+                .collect(),
+            molter_think: (0..4)
+                .map(|f| molter_painted(images, MolterFrame::Think(f)))
+                .collect(),
         }
     }
 
@@ -252,7 +252,7 @@ pub fn molter_frame(frame: MolterFrame) -> (usize, usize, Vec<u8>) {
         MolterFrame::Think(f) => i64::from((f / 2) % 2),
         MolterFrame::Idle => 0,
     };
-    let mut set = |data: &mut Vec<u8>, x: i64, y: i64, rgba: [u8; 4]| {
+    let set = |data: &mut Vec<u8>, x: i64, y: i64, rgba: [u8; 4]| {
         if x >= 0 && y >= 0 && (x as usize) < w && (y as usize) < h {
             let i = (y as usize * w + x as usize) * 4;
             data[i..i + 4].copy_from_slice(&rgba);
