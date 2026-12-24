@@ -227,6 +227,39 @@ check_dependabot_fuzz_cargo() { # $1 configuration
   fi
 }
 
+# ── dependabot: creusot-std must not be bumped on its own ────────────────────
+#
+# creusot-std is paired with the Creusot tool pins in the workflows
+# (creusot-proof.yml CREUSOT_VERSION/CREUSOT_REF plus its rust nightly, and
+# creusot-shared-canary.yml creusot_version). Dependabot bumping the crate
+# alone has turned every Creusot leg red three times, most recently
+# creusot-std 0.16.0 against v0.15.0 workflow pins. The root cargo block must
+# therefore carry a full (unversioned) ignore for creusot-std; it moves only
+# in a hand-made change that re-pins the workflows in the same commit. An
+# ignore on another block, or one restricted to some versions, does not
+# satisfy this: the next unpaired bump is exactly what must not arrive.
+check_dependabot_creusot_ignore() { # $1 configuration
+  local blocks
+  blocks="$(yq -p yaml -o=json -I=0 '.' "$1" |
+    jq -c '[.updates[]? | select(."package-ecosystem" == "cargo"
+      and .directory == "/")]')" || return 1
+  if ! jq -e 'length == 1' <<< "$blocks" >/dev/null; then
+    printf 'expected exactly one cargo update block for /\n' >&2; return 1
+  fi
+  if ! jq -e '[.[0].ignore[]?
+      | select(."dependency-name" == "creusot-std")] | length == 1' \
+      <<< "$blocks" >/dev/null; then
+    printf 'root cargo block must ignore creusot-std exactly once\n' >&2
+    return 1
+  fi
+  if ! jq -e '[.[0].ignore[]?
+      | select(."dependency-name" == "creusot-std")
+      | select(has("versions"))] | length == 0' <<< "$blocks" >/dev/null; then
+    printf 'creusot-std ignore must not be restricted to some versions\n' >&2
+    return 1
+  fi
+}
+
 # ── codeql: entry points, step names, agreement, and the lockfile pin ────────
 check_codeql_pins() { # $1 workflow, $2 lockfile
   local records
@@ -831,6 +864,8 @@ expect_pass "every dependabot ecosystem directory exists in the tree" \
   check_dependabot_directories "$DEPENDABOT" "$REPO_DIR"
 expect_pass "the fuzz crate is in Dependabot cargo scope (issue #309)" \
   check_dependabot_fuzz_cargo "$DEPENDABOT"
+expect_pass "Dependabot will not bump creusot-std away from its workflow pins" \
+  check_dependabot_creusot_ignore "$DEPENDABOT"
 expect_pass "CodeQL init and analyze agree and are pinned by actions.lock" \
   check_codeql_pins "$CODEQL" "$LOCK"
 expect_pass "a push on main cannot be superseded mid-run (issue #142)" \
@@ -934,6 +969,34 @@ awk '
 expect_fail "an uncapped fuzz cargo block is rejected" \
   "cargo /fuzz open-pull-requests-limit must be integer 2" \
   check_dependabot_fuzz_cargo "$FIXTURE/dependabot-fuzz-uncapped.yml"
+
+# The unpaired-bump defect, reproduced three ways: the ignore removed, the
+# ignore renamed to another crate, and the ignore restricted to some
+# versions (which still admits the next unpaired major/minor bump).
+awk '
+  /^    ignore:/ { in_ignore = 1; next }
+  in_ignore && /^      - dependency-name:/ { in_ignore = 0; next }
+  { print }
+' "$DEPENDABOT" > "$FIXTURE/dependabot-creusot-ignore-missing.yml"
+expect_fail "a missing creusot-std ignore is rejected" \
+  "root cargo block must ignore creusot-std exactly once" \
+  check_dependabot_creusot_ignore "$FIXTURE/dependabot-creusot-ignore-missing.yml"
+
+sed 's|dependency-name: "creusot-std"|dependency-name: "serde"|' "$DEPENDABOT" \
+  > "$FIXTURE/dependabot-creusot-ignore-renamed.yml"
+expect_fail "an ignore for another crate does not satisfy the creusot-std policy" \
+  "root cargo block must ignore creusot-std exactly once" \
+  check_dependabot_creusot_ignore "$FIXTURE/dependabot-creusot-ignore-renamed.yml"
+
+awk '
+  { print }
+  /^      - dependency-name:[[:space:]]*"creusot-std"/ {
+    print "        versions: [\"0.16.x\"]"
+  }
+' "$DEPENDABOT" > "$FIXTURE/dependabot-creusot-ignore-versioned.yml"
+expect_fail "a version-restricted creusot-std ignore is rejected" \
+  "creusot-std ignore must not be restricted to some versions" \
+  check_dependabot_creusot_ignore "$FIXTURE/dependabot-creusot-ignore-versioned.yml"
 
 printf 'CodeQL firing fixtures:\n'
 # Movable tag with no lockfile record. NOTE: no `{n}` regex intervals anywhere in

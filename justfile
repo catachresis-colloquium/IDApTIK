@@ -272,8 +272,30 @@ fixture-wiring-test:
 ci-receipts-test:
     bash tests/ci_receipts_negative_control_test.sh
 
+# Negative controls for the CodeQL matrix denominator (#296):
+# codeql.yml must declare exactly the actions+rust legs
+# (build-mode none, fail-fast false, matrix-sourced init
+# inputs, per-language SARIF category). Structural and
+# offline; it does not run CodeQL. Wired here so the suite
+# is invoked by something (issue #141); CI step wiring
+# needs the maintainer workflow patch (fixtures-and-must
+# enumerates steps).
+codeql-matrix-test:
+    bash tests/codeql_matrix_negative_control_test.sh
+
+# Negative controls for the test-ghost/bevy-frontend test
+# legs (#296): ci.yml + justfile must declare the test and
+# clippy packages, fmt line, exact check names and exit-code
+# propagation, with no continue-on-error or swallowing.
+# Structural and offline; it does not run cargo test.
+# Wired here so the suite is invoked by something
+# (issue #141); CI step wiring needs the maintainer
+# workflow patch (fixtures-and-must enumerates steps).
+test-legs-test:
+    bash tests/test_legs_negative_control_test.sh
+
 # Run every offline shell fixture suite (Rust and Elixir gates remain separate).
-fixture-tests: runtime-doctor-test launcher-fixture-test vendor-winit-test evil-weevil-artifact-test abi-authority-pin-test ci-security-config-test pages-wellknown-test lock-sync-check toolchain-parity-test coordination-k9-test machine-readable-migration-test must-check-test coverage-floor-test pons-scan-test pons-summary-test secret-gate-test fixtures-must-test weevil-adapter-test shared-lock-closure-gate-test abi-model-test fmt-gate-test supply-chain-gate-test config-scenario-gate-test runtime-smoke-gate-test vendor-parity-gate-test secret-scan-gate-test actions-lock-gate-test creusot-ledgers-gate-test creusot-proof-gate-test fixture-wiring-test ci-receipts-test pons-gate-test pr-closing-keyword-test
+fixture-tests: codeql-matrix-test test-legs-test runtime-doctor-test launcher-fixture-test vendor-winit-test evil-weevil-artifact-test abi-authority-pin-test ci-security-config-test pages-wellknown-test lock-sync-check toolchain-parity-test coordination-k9-test machine-readable-migration-test must-check-test coverage-floor-test pons-scan-test pons-summary-test secret-gate-test fixtures-must-test weevil-adapter-test shared-lock-closure-gate-test abi-model-test fmt-gate-test supply-chain-gate-test config-scenario-gate-test runtime-smoke-gate-test vendor-parity-gate-test secret-scan-gate-test actions-lock-gate-test creusot-ledgers-gate-test creusot-proof-gate-test fixture-wiring-test ci-receipts-test pons-gate-test pr-closing-keyword-test
 
 # Negative controls for the weevil-adapter gate denominator (#296):
 # the ci.yml job and scripts/weevil_kernel.sh must declare
