@@ -85,13 +85,13 @@ Proof Witness Grades: not applicable. Every row is an engineering obligation and
 
 | *VE-KERNEL-RNG-TRACE* Verus leg for the rng and trace contracts.
 | `open`
-| Verus (not installed)
+| Verus (not run on the kernel)
 | `crates/idaptik-kernel/src/{rng,trace}.rs`
 | Nothing is claimed until a Verus run is recorded. Verus would share SMT trust with Creusot, which is recorded, not claimed as independence.
 
 | *VE-CONTRAST* Verus leg for contrast::luminance and contrast::meets.
 | `open`
-| Verus (not installed)
+| Verus (not run on the kernel)
 | `crates/idaptik-kernel/src/contrast.rs`
 | Nothing is claimed until a Verus run is recorded. A separately written Verus model would not prove the shipped functions; the harness must verify them or be recorded as a model.
 
@@ -219,7 +219,7 @@ Proof Witness Grades: not applicable. Every row is an engineering obligation and
 | `tested-only`
 | Nickel 1.16 contracts and cargo test in CI
 | `config/proof-ledger-schema.ncl, config/proof-ledger-fixtures/, crates/idaptik-proof-ledger/src/creusot.rs, just proof-ledger-check`
-| The schema checks the ledger's shape and its stated dependencies. A Creusot receipt is compared with the tree by digest; nothing fetches the run it cites, and rows of the other verifiers carry no digest.
+| The schema checks the ledger's shape and its stated dependencies. A Creusot receipt is compared with the tree by digest. Nothing fetches the run it cites, nothing judges whether a row's sentence says what its sessions prove, and rows of the other verifiers carry no digest.
 |===
 
 == Receipts, dependencies and next actions
@@ -290,13 +290,13 @@ A receipt is the CI job that checks the row and the run and commit it was last o
 
 * Receipt: none.
 * Covers: CR-RNG-NEW, CR-RNG-NEXT, CR-RNG-EQ, CR-TRACE-NEW, CR-TRACE-ADVANCE, CR-TRACE-ACCESSORS, CR-TRACE-EQ, CR-KERNEL-DERIVES.
-* Next action: Provision a pinned Verus release and the Z3 it requires (4.16.0 at verus-lang/verus main on 2026-11-09), through an environment setup script or a pinned CI job with a PROOF-POLICY §6 deviation record; then state the same postconditions in a verus! harness over the shipped code and record how the statements correspond. Blocked on 2026-11-09: the agent session's permission classifier refused to run the toolchain's install script.
+* Next action: Not run. Add a pinned CI job for Verus with a PROOF-POLICY §6 deviation record, then state the same postconditions over the shipped functions and record how the statements correspond. The earlier blocker is gone: on 2026-12-24 the prebuilt release 0.2026.12.20.7c69201 (with its own Z3 and Rust 1.100.1) ran in a cloud session without an install script.
 
 === VE-CONTRAST
 
 * Receipt: none.
 * Covers: CR-CONTRAST-LUMINANCE, CR-CONTRAST-MEETS.
-* Next action: As VE-KERNEL-RNG-TRACE. The owner asked for a Verus spike on 2026-11-09; it is pending the toolchain.
+* Next action: As VE-KERNEL-RNG-TRACE. On 2026-12-24 that release verified a copy of both functions and rejected the two CI contrast mutants on it. A copy is not the shipped code, so nothing is claimed. meets needed a nonlinear-arithmetic hint for its overflow bound; the shipped function will need the same.
 
 === PD-TRACE-FRACTION
 
