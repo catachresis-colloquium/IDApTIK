@@ -1,0 +1,14 @@
+SPDX-License-Identifier: AGPL-3.0-or-later
+Deliberate fault D10 for a testing experiment. Do not apply to a branch that ships. See ../README.md.
+
+--- a/crates/idaptik-core/src/scenario/sim/systems.rs
++++ b/crates/idaptik-core/src/scenario/sim/systems.rs
+@@ -127,7 +127,7 @@
+         };
+         let speed = base * if crouch { c::CROUCH_SPEED } else { 1.0 } * wade;
+         let target_vx = dir * speed;
+-        let accel = if dir != 0.0 {
++        let accel = if dir == 0.0 {
+             c::ACCEL_DRIVE
+         } else {
+             c::ACCEL_BRAKE

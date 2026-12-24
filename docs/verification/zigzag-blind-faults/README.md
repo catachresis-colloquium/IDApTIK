@@ -99,3 +99,26 @@ when they wrote. So these faults were written without sight of the
 rules' content, and not without a hint of their topics. Which way that
 moves the counts above is not known. A set from an author with no shared
 context, or from a person, would settle it.
+
+## A third set
+
+`set-3/` holds twenty more (`D01` to `D20`), written the same way by a
+third author who was given the lists of both earlier sets and told to
+choose different sites. They were written after six one-tick rules for
+the player, the guard and a frozen clock had been frozen (PR #360), to
+test those rules on faults their author had not seen. The write-up is
+zigzag-testing, `docs/experiments/E3-body-rules.adoc`.
+
+- 14 of the 20 change some run (not D06, D09, D11, D14, D15, D18).
+- Owned invariants flag 3 of those 14: D03, D12, D20. None of the three
+  is flagged by one of the six new rules.
+- 11 are missed.
+
+The criterion set in advance was two in five. It was not met. Over the
+three sets the harness flags 11 of 47 faults that change some run, and
+the share has not moved as rules were added. Six of this set's misses
+send a wrong event while leaving the state right or nearly so.
+
+The correction above applies to this author too: it was started from
+the zigzag-testing directory, and the session titles in its context
+included "Guard and player rules".
