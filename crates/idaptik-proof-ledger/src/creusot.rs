@@ -318,10 +318,17 @@ impl Ledger {
         let mut out = Vec::new();
         // A row that names sessions is a Creusot row whatever it calls its
         // verifier; the schema refuses the mismatch, and so does this.
-        let rows = self
+        let (rows, others): (Vec<&crate::Row>, Vec<_>) = self
             .rows
             .iter()
-            .filter(|r| r.is_proven() && (r.verifier == "creusot" || !r.sessions.is_empty()));
+            .partition(|r| r.is_proven() && (r.verifier == "creusot" || !r.sessions.is_empty()));
+        // Only the first kind has its inputs recomputed, so any other row that
+        // names some records a digest nothing checks.
+        for r in others {
+            if r.receipt.as_ref().is_some_and(|x| x.inputs.is_some()) {
+                out.push(format!("{}: names inputs that nothing recomputes", r.id));
+            }
+        }
         for r in rows {
             if !r.checker.starts_with(&checker) {
                 out.push(format!(
@@ -727,10 +734,29 @@ mod tests {
                     l.rows[i].verifier = "tests".into();
                     assert_eq!(l.creusot_overclaims(&t).unwrap(), bad);
                 }
-                // The same row claims nothing once it stops saying `proven`.
+                // The same row claims nothing once it stops saying `proven`
+                // and drops its receipt.
                 l.rows[i].status = "open".into();
+                l.rows[i].receipt = None;
                 assert_eq!(l.creusot_overclaims(&t).unwrap(), Vec::<String>::new());
             }
+        }
+    }
+
+    #[test]
+    fn inputs_nothing_recomputes_are_refused() {
+        // The documentation gate accepts a digest because this one recomputes
+        // it, so a row outside the gate may not carry one.
+        let t = tree();
+        let good = honest(&t);
+        let from = good.rows.iter().position(|r| r.id == "CR-RNG-NEW").unwrap();
+        for id in ["ID-HEADER-PARITY", "ID-ABI-WIRE", "TE-DETERMINISM"] {
+            let mut l = good.clone();
+            let i = l.rows.iter().position(|r| r.id == id).unwrap();
+            l.rows[i].receipt = good.rows[from].receipt.clone();
+            let bad = l.creusot_overclaims(&t).unwrap();
+            assert_eq!(bad.len(), 1, "{bad:?}");
+            assert!(bad[0].contains("nothing recomputes"), "{bad:?}");
         }
     }
 
