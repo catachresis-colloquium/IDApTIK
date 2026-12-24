@@ -1,0 +1,14 @@
+SPDX-License-Identifier: AGPL-3.0-or-later
+Deliberate fault D08 for a testing experiment. Do not apply to a branch that ships. See ../README.md.
+
+--- a/crates/idaptik-core/src/scenario/sim/systems.rs
++++ b/crates/idaptik-core/src/scenario/sim/systems.rs
+@@ -57,7 +57,7 @@
+                 }
+             }
+         }
+-        let regen_factor = c::BW_REGEN_A + s.support * c::BW_REGEN_B;
++        let regen_factor = c::BW_REGEN_B + s.support * c::BW_REGEN_A;
+         s.bandwidth = clamp(
+             s.bandwidth + self.preset.bandwidth_regen * regen_factor * dt,
+             0.0,

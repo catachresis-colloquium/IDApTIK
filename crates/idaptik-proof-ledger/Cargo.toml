@@ -14,3 +14,5 @@ serde_json = { workspace = true }
 # The estate's I-JSON/JCS canonicaliser lives with the brand tokens, its first
 # user; the ledger is its second.
 idaptik-brand = { workspace = true }
+# The digest a Creusot receipt records; the same crate idaptik-weevil uses.
+sha2 = "0.11"

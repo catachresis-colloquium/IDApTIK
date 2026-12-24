@@ -270,7 +270,7 @@ expect_refuse "smoke leg filtered to one test" \
   "$SMOKE_RS" "filtered smoke leg"
 expect_refuse "suite dropped from fixture-tests" \
   "$WORKFLOW" \
-  "$(mutant just-no-lane 's| fixtures-must-test runtime-smoke-gate-test| fixtures-must-test|' just)" \
+  "$(mutant just-no-lane '/^fixture-tests:/s| runtime-smoke-gate-test||' just)" \
   "$SMOKE_RS" "fixture-tests must include runtime-smoke-gate-test"
 expect_refuse "real TUI test removed" \
   "$WORKFLOW" "$JUSTFILE" \

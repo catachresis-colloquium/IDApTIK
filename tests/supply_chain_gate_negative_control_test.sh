@@ -253,7 +253,7 @@ expect_refuse "supply-chain recipe narrowed" \
   "supply-chain recipe body"
 expect_refuse "suite dropped from fixture-tests" \
   "$WORKFLOW" \
-  "$(mutant just-no-lane 's| fixtures-must-test supply-chain-gate-test| fixtures-must-test|' just)" \
+  "$(mutant just-no-lane '/^fixture-tests:/s| supply-chain-gate-test||' just)" \
   "fixture-tests must include supply-chain-gate-test"
 expect_refuse "real-cargo-deny suite unwired" \
   "$WORKFLOW" \

@@ -1,0 +1,14 @@
+SPDX-License-Identifier: AGPL-3.0-or-later
+Deliberate fault D11 for a testing experiment. Do not apply to a branch that ships. See ../README.md.
+
+--- a/crates/idaptik-core/src/scenario/sim/systems.rs
++++ b/crates/idaptik-core/src/scenario/sim/systems.rs
+@@ -1286,7 +1286,7 @@
+         let initial = from + width / 2.0;
+         let final_center = end + width / 2.0;
+         for door in &self.state.doors {
+-            if (door.open > 0.0 || door.unlocked) && (initial < door.x) != (final_center < door.x) {
++            if (door.open > 0.0 || door.unlocked) && (initial < door.x) == (final_center < door.x) {
+                 self.events.push(Event::FieldAgentCrossedDoor {
+                     door: door.id.clone(),
+                     via,

@@ -4,9 +4,9 @@
 
 let%span srng = "crates/idaptik-kernel/src/rng.rs" 40 53 40 102
 let%span srng'0 = "crates/idaptik-kernel/src/rng.rs" 33 8 33 31
-let%span snum = "../../tools/opt/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/creusot-std-0.13.0/src/std/num.rs" 27 28 27 33
-let%span smodel = "../../tools/opt/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/creusot-std-0.13.0/src/model.rs" 37 8 37 28
-let%span scmp = "../../tools/opt/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/creusot-std-0.13.0/src/std/cmp.rs" 14 26 14 75
+let%span snum = "../../../.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/creusot-std-0.16.0/src/std/num.rs" 66 28 66 33
+let%span smodel = "../../../.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/creusot-std-0.16.0/src/model.rs" 99 8 99 28
+let%span scmp = "../../../.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/creusot-std-0.16.0/src/std/cmp.rs" 22 26 22 75
 
 use creusot.int.UInt32
 
@@ -27,6 +27,6 @@ meta "compute_max_steps" 1000000
 
 meta "select_lsinst" "all"
 
-goal refines: forall self_: t_Mulberry32, rhs: t_Mulberry32. forall result: bool. ([%#srng] result
-        = (deep_model_ref_Mulberry32 self_ = deep_model_ref_Mulberry32 rhs))
-      -> ([%#scmp] result = (deep_model_ref_Mulberry32 self_ = deep_model_ref_Mulberry32 rhs))
+goal refines: forall self: t_Mulberry32, other: t_Mulberry32. forall result: bool. ([%#srng] result
+        = (deep_model_ref_Mulberry32 self = deep_model_ref_Mulberry32 other))
+      -> ([%#scmp] result = (deep_model_ref_Mulberry32 self = deep_model_ref_Mulberry32 other))
