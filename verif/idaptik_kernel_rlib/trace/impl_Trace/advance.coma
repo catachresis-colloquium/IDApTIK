@@ -2,10 +2,12 @@
 
 (* trace::Trace *)
 
-let%span snum = "../../tools/opt/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/creusot-std-0.13.0/src/std/num.rs" 347 20 348 51
-let%span snum'0 = "../../tools/opt/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/creusot-std-0.13.0/src/std/num.rs" 351 26 351 83
-let%span snum'1 = "../../tools/opt/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/creusot-std-0.13.0/src/std/num.rs" 352 26 352 83
-let%span snum'2 = "../../tools/opt/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/creusot-std-0.13.0/src/std/num.rs" 27 28 27 33
+let%span sord = "../../../.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/creusot-std-0.16.0/src/logic/ord.rs" 58 8 58 20
+let%span sord'0 = "../../../.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/creusot-std-0.16.0/src/logic/ord.rs" 70 8 70 21
+let%span snum = "../../../.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/creusot-std-0.16.0/src/std/num.rs" 447 20 448 51
+let%span snum'0 = "../../../.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/creusot-std-0.16.0/src/std/num.rs" 451 26 451 83
+let%span snum'1 = "../../../.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/creusot-std-0.16.0/src/std/num.rs" 452 26 452 83
+let%span snum'2 = "../../../.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/creusot-std-0.16.0/src/std/num.rs" 66 28 66 33
 let%span strace = "crates/idaptik-kernel/src/trace.rs" 82 30 82 31
 let%span strace'0 = "crates/idaptik-kernel/src/trace.rs" 83 12 83 13
 let%span strace'1 = "crates/idaptik-kernel/src/trace.rs" 85 29 85 30
@@ -18,18 +20,16 @@ let%span strace'7 = "crates/idaptik-kernel/src/trace.rs" 87 24 87 78
 let%span strace'8 = "crates/idaptik-kernel/src/trace.rs" 76 53 76 93
 let%span strace'9 = "crates/idaptik-kernel/src/trace.rs" 77 53 77 92
 let%span strace'10 = "crates/idaptik-kernel/src/trace.rs" 79 8 80 53
-let%span scmp = "../../tools/opt/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/creusot-std-0.13.0/src/std/cmp.rs" 66 26 66 66
-let%span scmp'0 = "../../tools/opt/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/creusot-std-0.13.0/src/std/cmp.rs" 67 26 67 63
-let%span scmp'1 = "../../tools/opt/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/creusot-std-0.13.0/src/std/cmp.rs" 68 36 68 40
-let%span scmp'2 = "../../tools/opt/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/creusot-std-0.13.0/src/std/cmp.rs" 69 26 69 30
-let%span scmp'3 = "../../tools/opt/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/creusot-std-0.13.0/src/std/cmp.rs" 70 75 70 79
-let%span scmp'4 = "../../tools/opt/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/creusot-std-0.13.0/src/std/cmp.rs" 76 26 76 66
-let%span scmp'5 = "../../tools/opt/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/creusot-std-0.13.0/src/std/cmp.rs" 77 26 77 63
-let%span scmp'6 = "../../tools/opt/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/creusot-std-0.13.0/src/std/cmp.rs" 78 36 78 40
-let%span scmp'7 = "../../tools/opt/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/creusot-std-0.13.0/src/std/cmp.rs" 79 26 79 79
-let%span scmp'8 = "../../tools/opt/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/creusot-std-0.13.0/src/std/cmp.rs" 80 26 80 77
-let%span sord = "../../tools/opt/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/creusot-std-0.13.0/src/logic/ord.rs" 22 8 22 20
-let%span sord'0 = "../../tools/opt/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/creusot-std-0.13.0/src/logic/ord.rs" 34 8 34 21
+let%span scmp = "../../../.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/creusot-std-0.16.0/src/std/cmp.rs" 74 26 74 66
+let%span scmp'0 = "../../../.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/creusot-std-0.16.0/src/std/cmp.rs" 75 26 75 63
+let%span scmp'1 = "../../../.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/creusot-std-0.16.0/src/std/cmp.rs" 76 26 76 55
+let%span scmp'2 = "../../../.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/creusot-std-0.16.0/src/std/cmp.rs" 77 26 77 30
+let%span scmp'3 = "../../../.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/creusot-std-0.16.0/src/std/cmp.rs" 78 75 78 79
+let%span scmp'4 = "../../../.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/creusot-std-0.16.0/src/std/cmp.rs" 84 26 84 66
+let%span scmp'5 = "../../../.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/creusot-std-0.16.0/src/std/cmp.rs" 85 26 85 63
+let%span scmp'6 = "../../../.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/creusot-std-0.16.0/src/std/cmp.rs" 86 26 86 55
+let%span scmp'7 = "../../../.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/creusot-std-0.16.0/src/std/cmp.rs" 87 26 87 80
+let%span scmp'8 = "../../../.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/creusot-std-0.16.0/src/std/cmp.rs" 88 26 88 76
 
 use creusot.int.UInt32
 use creusot.prelude.MutBorrow
@@ -44,13 +44,13 @@ function deep_model_u32 [@inline:trivial] (self: UInt32.t) : int = [%#snum'2] UI
 
 meta "rewrite_def" function deep_model_u32
 
-let max_u32 (self_: UInt32.t) (o: UInt32.t) (return (x: UInt32.t)) = any
+let max_u32 (self: UInt32.t) (other: UInt32.t) (return (x: UInt32.t)) = any
   [ return (result: UInt32.t) ->
-  {[@stop_split] [@expl:max_u32 ensures] ([@stop_split] [@expl:max ensures #0] [%#scmp] ge_log_Int (deep_model_u32 result) (deep_model_u32 self_))
-    /\ ([@stop_split] [@expl:max ensures #1] [%#scmp'0] ge_log_Int (deep_model_u32 result) (deep_model_u32 o))
-    /\ ([@stop_split] [@expl:max ensures #2] [%#scmp'1] result = self_ \/ result = o)
-    /\ ([@stop_split] [@expl:max ensures #3] [%#scmp'2] deep_model_u32 self_ <= deep_model_u32 o -> result = o)
-    /\ ([@stop_split] [@expl:max ensures #4] [%#scmp'3] deep_model_u32 o < deep_model_u32 self_ -> result = self_)}
+  {[@stop_split] [@expl:max_u32 ensures] ([@stop_split] [@expl:max ensures #0] [%#scmp] ge_log_Int (deep_model_u32 result) (deep_model_u32 self))
+    /\ ([@stop_split] [@expl:max ensures #1] [%#scmp'0] ge_log_Int (deep_model_u32 result) (deep_model_u32 other))
+    /\ ([@stop_split] [@expl:max ensures #2] [%#scmp'1] result = self \/ result = other)
+    /\ ([@stop_split] [@expl:max ensures #3] [%#scmp'2] deep_model_u32 self <= deep_model_u32 other -> result = other)
+    /\ ([@stop_split] [@expl:max ensures #4] [%#scmp'3] deep_model_u32 other < deep_model_u32 self -> result = self)}
     (! return {result}) ]
 
 type t_Trace = { progress: UInt32.t; threshold: UInt32.t }
@@ -63,26 +63,26 @@ predicate gt_log_Int [@inline:trivial] (self: int) (other: int) = [%#sord] other
 
 meta "rewrite_def" predicate gt_log_Int
 
-let saturating_add (self_: UInt32.t) (rhs: UInt32.t) (return (x: UInt32.t)) = any
+let saturating_add (self: UInt32.t) (rhs: UInt32.t) (return (x: UInt32.t)) = any
   [ return (result: UInt32.t) ->
-  {[@stop_split] [@expl:saturating_add ensures] ([@stop_split] [@expl:saturating_add ensures #0] [%#snum] ge_log_Int (UInt32.t'int self_
+  {[@stop_split] [@expl:saturating_add ensures] ([@stop_split] [@expl:saturating_add ensures #0] [%#snum] ge_log_Int (UInt32.t'int self
           + UInt32.t'int rhs) (UInt32.t'int const_MIN)
-        /\ UInt32.t'int self_ + UInt32.t'int rhs <= UInt32.t'int const_MAX
-      -> UInt32.t'int result = UInt32.t'int self_ + UInt32.t'int rhs)
-    /\ ([@stop_split] [@expl:saturating_add ensures #1] [%#snum'0] UInt32.t'int self_ + UInt32.t'int rhs
+        /\ UInt32.t'int self + UInt32.t'int rhs <= UInt32.t'int const_MAX
+      -> UInt32.t'int result = UInt32.t'int self + UInt32.t'int rhs)
+    /\ ([@stop_split] [@expl:saturating_add ensures #1] [%#snum'0] UInt32.t'int self + UInt32.t'int rhs
         < UInt32.t'int const_MIN -> UInt32.t'int result = UInt32.t'int const_MIN)
-    /\ ([@stop_split] [@expl:saturating_add ensures #2] [%#snum'1] gt_log_Int (UInt32.t'int self_
+    /\ ([@stop_split] [@expl:saturating_add ensures #2] [%#snum'1] gt_log_Int (UInt32.t'int self
       + UInt32.t'int rhs) (UInt32.t'int const_MAX) -> UInt32.t'int result = UInt32.t'int const_MAX)}
     (! return {result}) ]
 
-let min_u32 (self_: UInt32.t) (o: UInt32.t) (return (x: UInt32.t)) = any
+let min_u32 (self: UInt32.t) (other: UInt32.t) (return (x: UInt32.t)) = any
   [ return (result: UInt32.t) ->
   {[@stop_split] [@expl:min_u32 ensures] ([@stop_split] [@expl:min ensures #0] [%#scmp'4] deep_model_u32 result
-      <= deep_model_u32 self_)
-    /\ ([@stop_split] [@expl:min ensures #1] [%#scmp'5] deep_model_u32 result <= deep_model_u32 o)
-    /\ ([@stop_split] [@expl:min ensures #2] [%#scmp'6] result = self_ \/ result = o)
-    /\ ([@stop_split] [@expl:min ensures #3] [%#scmp'7] deep_model_u32 self_ < deep_model_u32 o -> result = self_)
-    /\ ([@stop_split] [@expl:min ensures #4] [%#scmp'8] deep_model_u32 o <= deep_model_u32 self_ -> result = o)}
+      <= deep_model_u32 self)
+    /\ ([@stop_split] [@expl:min ensures #1] [%#scmp'5] deep_model_u32 result <= deep_model_u32 other)
+    /\ ([@stop_split] [@expl:min ensures #2] [%#scmp'6] result = self \/ result = other)
+    /\ ([@stop_split] [@expl:min ensures #3] [%#scmp'7] deep_model_u32 self <= deep_model_u32 other -> result = self)
+    /\ ([@stop_split] [@expl:min ensures #4] [%#scmp'8] deep_model_u32 other < deep_model_u32 self -> result = other)}
     (! return {result}) ]
 
 predicate resolve_refmut_Trace [@inline:trivial] (_1: MutBorrow.t t_Trace) = _1.final = _1.current

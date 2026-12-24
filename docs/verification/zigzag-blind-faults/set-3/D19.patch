@@ -1,0 +1,14 @@
+SPDX-License-Identifier: AGPL-3.0-or-later
+Deliberate fault D19 for a testing experiment. Do not apply to a branch that ships. See ../README.md.
+
+--- a/crates/idaptik-core/src/scenario/agents.rs
++++ b/crates/idaptik-core/src/scenario/agents.rs
+@@ -96,7 +96,7 @@
+ /// The lights-out window, honouring reduced motion exactly as `perform_action`
+ /// does: the flag lives on [`RunConfig`], not on the definition.
+ fn lights_duration(cfg: RunConfig) -> f64 {
+-    if cfg.reduced_motion {
++    if !cfg.reduced_motion {
+         c::LIGHTS_DUR_RM
+     } else {
+         c::LIGHTS_DUR

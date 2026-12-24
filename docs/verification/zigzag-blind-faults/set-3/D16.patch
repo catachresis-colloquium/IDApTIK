@@ -1,0 +1,13 @@
+SPDX-License-Identifier: AGPL-3.0-or-later
+Deliberate fault D16 for a testing experiment. Do not apply to a branch that ships. See ../README.md.
+
+--- a/crates/idaptik-core/src/scenario/sim/systems.rs
++++ b/crates/idaptik-core/src/scenario/sim/systems.rs
+@@ -1377,7 +1377,6 @@
+         };
+         let ledger = (note, misdirect, exit);
+         if ledger != self.state.objective_ledger {
+-            self.state.objective_ledger = ledger;
+             self.events.push(Event::ObjectivesUpdated {
+                 note,
+                 misdirect,

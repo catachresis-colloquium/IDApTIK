@@ -1,0 +1,14 @@
+SPDX-License-Identifier: AGPL-3.0-or-later
+Deliberate fault D09 for a testing experiment. Do not apply to a branch that ships. See ../README.md.
+
+--- a/crates/idaptik-core/src/scenario/sim/systems.rs
++++ b/crates/idaptik-core/src/scenario/sim/systems.rs
+@@ -45,7 +45,7 @@
+         s.net_hack_cd = (s.net_hack_cd - dt).max(0.0);
+         let mut hold_events: Vec<Event> = Vec::new();
+         for door in &mut s.doors {
+-            door.open = (door.open - dt).max(0.0);
++            door.open = door.open.max(0.0);
+             if door.pending > 0.0 {
+                 door.pending -= dt;
+                 if door.pending <= 0.0 {

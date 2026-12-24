@@ -1,0 +1,14 @@
+SPDX-License-Identifier: AGPL-3.0-or-later
+Deliberate fault D17 for a testing experiment. Do not apply to a branch that ships. See ../README.md.
+
+--- a/crates/idaptik-core/src/scenario/sim/mod.rs
++++ b/crates/idaptik-core/src/scenario/sim/mod.rs
+@@ -252,7 +252,7 @@
+             seed: self.seed,
+             difficulty: self.cfg.difficulty,
+             reduced_motion: self.cfg.reduced_motion,
+-            outside: self.def.exterior.is_some(),
++            outside: self.def.exterior.is_none(),
+         });
+         self.events.push(Event::SeedAnnounced { seed: self.seed });
+     }

@@ -2,8 +2,8 @@
 
 (* trace::Trace *)
 
+let%span sord = "../../../.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/creusot-std-0.16.0/src/logic/ord.rs" 70 8 70 21
 let%span strace = "crates/idaptik-kernel/src/trace.rs" 91 53 91 98
-let%span sord = "../../tools/opt/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/creusot-std-0.13.0/src/logic/ord.rs" 34 8 34 21
 
 use creusot.int.UInt32
 use creusot.prelude.Any
