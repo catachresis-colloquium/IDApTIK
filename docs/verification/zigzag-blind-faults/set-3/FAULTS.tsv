@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# The third fault author's own list, unedited: id, file, function, what the change does wrong.
+D01	crates/idaptik-core/src/scenario/sim/mod.rs	tick	While paused, HackerInputPaused is emitted for the commands that are not hacker inputs (is_none for is_some), and never for a refused hacker input
+D02	crates/idaptik-core/src/scenario/sim/mod.rs	update	The arrival-timer crisis is started with reason Usb instead of Timer, so the events name the wrong cause and the larger USB alert boost applies
+D03	crates/idaptik-core/src/scenario/sim/mod.rs	begin_crisis	The idempotence guard uses && for ||, so begin_crisis runs again when the floor is already in crisis (guard teleported back to the entrance, phase and crisis events repeated)
+D04	crates/idaptik-core/src/scenario/sim/mod.rs	perform_action_on	A press denied by the cooldown gate reports DenyReason::Bandwidth instead of Cooldown
+D05	crates/idaptik-core/src/scenario/sim/mod.rs	perform_action_on	A successful uplink subtracts its alert gain from the alert meter instead of adding it
+D06	crates/idaptik-core/src/scenario/sim/mod.rs	nearest_door	The comparison is reversed, so nearest_door returns the farthest door (wrong door targeted by the door uplink and latched by the blocked guard)
+D07	crates/idaptik-core/src/scenario/sim/mod.rs	ssh_and_report	PivotOpened reports the infiltrator session's hop count instead of the hacker's, so a successful pivot announces 0 hops
+D08	crates/idaptik-core/src/scenario/sim/systems.rs	system_timers	The two bandwidth-regen constants are swapped, so the base rate and the support-scaled rate are exchanged
+D09	crates/idaptik-core/src/scenario/sim/systems.rs	system_timers	A door's open timer is no longer counted down, so a held or badged door stays open for the rest of the run
+D10	crates/idaptik-core/src/scenario/sim/systems.rs	system_player	Drive and brake accelerations are swapped: the player accelerates at the braking rate and brakes at the driving rate
+D11	crates/idaptik-core/src/scenario/sim/systems.rs	move_player_through_doors	The crossing test is inverted, so FieldAgentCrossedDoor is emitted for every open door the player did not cross and not for the one crossed
+D12	crates/idaptik-core/src/scenario/sim/mod.rs	snapshot	The snapshot records the tick counter one too high, so a restored run is one tick ahead of the run it was taken from
+D13	crates/idaptik-core/src/scenario/sim/systems.rs	system_billy	On reaching the snack the shock timer is set from the call duration (call_t) instead of the shock duration (shock_t), so the guard stands in shock too long
+D14	crates/idaptik-core/src/scenario/sim/systems.rs	billy_assess	The patrol turn-around compares the wrong way, so on reaching an end of his beat the guard picks the same end again and stops patrolling
+D15	crates/idaptik-core/src/scenario/sim/mod.rs	move_billy_toward	The badge-log latch is tested inverted, so the guard badging through a door never emits BillyBadgedDoor and never sets the latch
+D16	crates/idaptik-core/src/scenario/sim/systems.rs	system_objectives	The new objective ledger is never stored, so once it differs from the initial one ObjectivesUpdated is emitted every tick
+D17	crates/idaptik-core/src/scenario/sim/mod.rs	emit_start	RunStarted reports outside as true on a floor with no exterior (is_none for is_some)
+D18	crates/idaptik-core/src/scenario/agents.rs	apply_effects	Running the vacuum no longer sets vacuum.active, so the action is charged and VacuumRouted is emitted but the vacuum never moves
+D19	crates/idaptik-core/src/scenario/agents.rs	lights_duration	The reduced-motion test is inverted, so a normal run gets the short reduced-motion lights-out window
+D20	crates/idaptik-core/src/scenario/sim/mod.rs	restore	Restore re-seeds the RNG from the seed instead of taking the snapshot's RNG stream position

@@ -1,0 +1,14 @@
+SPDX-License-Identifier: AGPL-3.0-or-later
+Deliberate fault D14 for a testing experiment. Do not apply to a branch that ships. See ../README.md.
+
+--- a/crates/idaptik-core/src/scenario/sim/systems.rs
++++ b/crates/idaptik-core/src/scenario/sim/systems.rs
+@@ -1061,7 +1061,7 @@
+             self.preset.billy_speed * self.actor.stats.assess_speed,
+         );
+         if dist(self.state.billy.x, self.state.billy.patrol_target) < 10.0 {
+-            self.state.billy.patrol_target = if self.state.billy.patrol_target < patrol_pivot {
++            self.state.billy.patrol_target = if self.state.billy.patrol_target > patrol_pivot {
+                 patrol_hi
+             } else {
+                 patrol_lo
