@@ -32,8 +32,13 @@ let ci = fun name => {
 } in
 let creusot_checker = "Creusot 0.16.0 (bd2a1c60706e73bbf0ab720f2399467d5d22ec8c), Pearlite contracts, Why3 with alt-ergo, cvc4, cvc5 and z3 as provisioned by creusot-install; translation in verif/, proof sessions in why3find.proofs/" in
 let creusot_boundary = "Safe Rust in crates/idaptik-kernel only; the Rust compiler, Creusot's translation and the SMT provers are trusted; callers outside the kernel are not verified." in
-# Why the Creusot rows are open: no CI run has proved this tree yet.
-let creusot_pending = "Record the first green `Creusot proof` run on this tree, with the inputs its log prints. The last green run was 48765870721 (81c2336, 2026-12-11) on creusot-std 0.15.0; #285 then moved the crate to 0.16.0 under a 0.15.0 toolchain, and no obligation was checked again." in
+let creusot_receipt = {
+  workflow = ".github/workflows/creusot-proof.yml",
+  job = "Creusot proof",
+  run = 51608255307,
+  commit = "1ae63911136c8195d5468400233fad4da6e23a1d",
+  inputs = "a932e1c5842cca24040e8c0e334c50a395cab25cf6826f438089809c9178cef9",
+} in
 let idris_checker = "Idris2 0.8.0 (Chez backend), %default total, escape scan, proof mutants; scripts/abi_model_check.sh" in
 let idris_boundary = "A model of the C ABI, not the Rust implementation in idaptik-ffi; see BR-ABI-MODEL-TO-RUST." in
 let idris_verif_checker = "Idris2 0.8.0, %default total, escape scan; scripts/abi_model_check.sh step 7" in
@@ -57,66 +62,66 @@ let verif_receipt = {
     {
       id = "CR-RNG-NEW",
       obligation = "Mulberry32::new starts from exactly the seed (its deep model is the seed).",
-      kind = "engineering", verifier = "creusot", status = "open",
+      kind = "engineering", verifier = "creusot", status = "proven",
       where = "crates/idaptik-kernel/src/rng.rs:Mulberry32::new",
       sessions = ["rng/impl_Mulberry32/new"],
-      checker = creusot_checker, trust_boundary = creusot_boundary, next_action = creusot_pending,
+      checker = creusot_checker, trust_boundary = creusot_boundary, receipt = creusot_receipt,
     },
     {
       id = "CR-RNG-NEXT",
       obligation = "Mulberry32::next_u32 is free of panics and overflow for all 2^32 states. No functional contract, by design (PD-06).",
-      kind = "engineering", verifier = "creusot", status = "open",
+      kind = "engineering", verifier = "creusot", status = "proven",
       where = "crates/idaptik-kernel/src/rng.rs:Mulberry32::next_u32",
       sessions = ["rng/impl_Mulberry32/next_u32"],
       checker = creusot_checker,
       trust_boundary = "Absence of run-time errors only; the output sequence is pinned by the unit test seed_123456_u32_vector, not proved. %{creusot_boundary}",
-      next_action = creusot_pending,
+      receipt = creusot_receipt,
     },
     {
       id = "CR-RNG-EQ",
       obligation = "Mulberry32's hand-written PartialEq is equality of deep models.",
-      kind = "engineering", verifier = "creusot", status = "open",
+      kind = "engineering", verifier = "creusot", status = "proven",
       where = "crates/idaptik-kernel/src/rng.rs:PartialEq for Mulberry32",
       sessions = [
         "rng/impl_PartialEq_for_Mulberry32/eq",
         "rng/impl_PartialEq_for_Mulberry32/eq__refines",
       ],
-      checker = creusot_checker, trust_boundary = creusot_boundary, next_action = creusot_pending,
+      checker = creusot_checker, trust_boundary = creusot_boundary, receipt = creusot_receipt,
     },
     {
       id = "CR-TRACE-NEW",
       obligation = "Trace::new starts at zero progress with the given threshold.",
-      kind = "engineering", verifier = "creusot", status = "open",
+      kind = "engineering", verifier = "creusot", status = "proven",
       where = "crates/idaptik-kernel/src/trace.rs:Trace::new",
       sessions = ["trace/impl_Trace/new"],
-      checker = creusot_checker, trust_boundary = creusot_boundary, next_action = creusot_pending,
+      checker = creusot_checker, trust_boundary = creusot_boundary, receipt = creusot_receipt,
     },
     {
       id = "CR-TRACE-ADVANCE",
       obligation = "Trace::advance never moves the threshold, never passes it, and an active intrusion short of the threshold always gains ground (the anti-stall guarantee).",
-      kind = "engineering", verifier = "creusot", status = "open",
+      kind = "engineering", verifier = "creusot", status = "proven",
       where = "crates/idaptik-kernel/src/trace.rs:Trace::advance",
       sessions = ["trace/impl_Trace/advance"],
       checker = creusot_checker,
       trust_boundary = "The CI job's mutant control (deleting the .max(1)) must fail on Coma.vc_advance. %{creusot_boundary}",
-      next_action = creusot_pending,
+      receipt = creusot_receipt,
     },
     {
       id = "CR-TRACE-ACCESSORS",
       obligation = "Trace::traced, progress and threshold return exactly what they name.",
-      kind = "engineering", verifier = "creusot", status = "open",
+      kind = "engineering", verifier = "creusot", status = "proven",
       where = "crates/idaptik-kernel/src/trace.rs:Trace::{traced, progress, threshold}",
       sessions = [
         "trace/impl_Trace/traced",
         "trace/impl_Trace/progress",
         "trace/impl_Trace/threshold",
       ],
-      checker = creusot_checker, trust_boundary = creusot_boundary, next_action = creusot_pending,
+      checker = creusot_checker, trust_boundary = creusot_boundary, receipt = creusot_receipt,
     },
     {
       id = "CR-TRACE-EQ",
       obligation = "The hand-written PartialEq for Trace and for Alert is equality of deep models.",
-      kind = "engineering", verifier = "creusot", status = "open",
+      kind = "engineering", verifier = "creusot", status = "proven",
       where = "crates/idaptik-kernel/src/trace.rs:PartialEq for Trace, Alert",
       sessions = [
         "trace/impl_PartialEq_for_Trace/eq",
@@ -124,12 +129,12 @@ let verif_receipt = {
         "trace/impl_PartialEq_for_Alert/eq",
         "trace/impl_PartialEq_for_Alert/eq__refines",
       ],
-      checker = creusot_checker, trust_boundary = creusot_boundary, next_action = creusot_pending,
+      checker = creusot_checker, trust_boundary = creusot_boundary, receipt = creusot_receipt,
     },
     {
       id = "CR-KERNEL-DERIVES",
       obligation = "The derived Clone, Debug and Eq impls in the kernel are free of panics.",
-      kind = "engineering", verifier = "creusot", status = "open",
+      kind = "engineering", verifier = "creusot", status = "proven",
       where = "verif/idaptik_kernel_rlib/{rng,trace}/impl_{Clone,Debug,Eq}_*",
       # No session for Alert's derived Eq: it has no fields, and rustc from
       # nightly-2026-10-26 emits no method there, so nothing is owed.
@@ -143,27 +148,27 @@ let verif_receipt = {
         "trace/impl_Clone_for_Alert/clone",
         "trace/impl_Debug_for_Alert/fmt",
       ],
-      checker = creusot_checker, trust_boundary = creusot_boundary, next_action = creusot_pending,
+      checker = creusot_checker, trust_boundary = creusot_boundary, receipt = creusot_receipt,
     },
     {
       id = "CR-CONTRAST-LUMINANCE",
       obligation = "contrast::luminance is exactly 2126 R + 7152 G + 722 B for channels at most 10^6, and at most 10^10.",
-      kind = "engineering", verifier = "creusot", status = "open",
+      kind = "engineering", verifier = "creusot", status = "proven",
       where = "crates/idaptik-kernel/src/contrast.rs:luminance",
       sessions = ["contrast/luminance"],
       checker = creusot_checker,
       trust_boundary = "The CI job's mutant control (one weight off by one) must fail on Coma.vc_luminance. %{creusot_boundary}",
-      next_action = creusot_pending,
+      receipt = creusot_receipt,
     },
     {
       id = "CR-CONTRAST-MEETS",
       obligation = "contrast::meets returns exactly (lighter + 5*10^8) * den >= (darker + 5*10^8) * num, in either argument order, without overflow, for luminances at most 10^10 and 0 < den, num <= 10^6.",
-      kind = "engineering", verifier = "creusot", status = "open",
+      kind = "engineering", verifier = "creusot", status = "proven",
       where = "crates/idaptik-kernel/src/contrast.rs:meets",
       sessions = ["contrast/meets"],
       checker = creusot_checker,
       trust_boundary = "The CI job's mutant control (the offset at 1/21) must fail on Coma.vc_meets. That this integer test is WCAG's ratio test is BR-CONTRAST-RATIO. %{creusot_boundary}",
-      next_action = creusot_pending,
+      receipt = creusot_receipt,
     },
 
     # --- Verus: the planned second verifier (PROOF-POLICY §1.2) ---------------
