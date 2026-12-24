@@ -174,7 +174,7 @@ jobs:
           cat _site/.well-known/humans.txt
 
       - name: Upload artifact
-        uses: actions/upload-pages-artifact@v5.0.0
+        uses: actions/upload-pages-artifact@v5.0.1
         with:
           path: '_site'
           # The action defaults to excluding every dot-entry from the artifact
