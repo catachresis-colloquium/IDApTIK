@@ -38,7 +38,7 @@ let creusot_boundary = "Safe Rust in crates/idaptik-kernel only; the Rust compil
 let creusot_pending = "Record the first green `Creusot proof` run on this source, with the inputs its log prints. The last recorded run, 51608255307 on 1ae6391, proved the same functions before their Verus contracts were added; no contract of Creusot's and no function body has changed since." in
 let verus_checker = "Verus 0.2026.12.20.7c69201 (7c69201dc9760da87be2306d74fc2f281a4fbf50) with the Z3 and vstd in its release archive, Rust 1.100.1; scripts/verus_check.sh, --no-cheating, one planted fault per function" in
 # Creusot and Verus are two readings of one source, not two witnesses.
-let verus_boundary = "Not independent of Creusot, and not a second witness: both read the same source through a Rust compiler, both rest on SMT solving with Z3 among the solvers, and the Verus contracts were restated from Creusot's, so a wrong contract would pass twice. What Verus adds is a second translation of the code and a second statement of the same properties. The Rust compiler, Verus's translation, vstd's specifications of the integer operations and Z3 are trusted; callers outside the kernel are not verified. Deviation (PROOF-POLICY §6), open: Verus is installed from its release archive, checked against a SHA-256, because guix.scm has no Verus package." in
+let verus_boundary = "Not independent of Creusot, and not a second witness: both read the same source through a Rust compiler, both rest on SMT solving with Z3 among the solvers, and the Verus contracts were restated from Creusot's, so a wrong contract would pass twice. What Verus adds is a second translation of the code and a second statement of the same properties. The Rust compiler, Verus's translation, vstd's specifications of the integer operations and Z3 are trusted; callers outside the kernel are not verified." in
 let verus_pending = "Record the first green `Verus proof` run, with the inputs its log prints. The check passes locally on this source; no GitHub run has proved it yet, because the job is new." in
 let idris_checker = "Idris2 0.8.0 (Chez backend), %default total, escape scan, proof mutants; scripts/abi_model_check.sh" in
 let idris_boundary = "A model of the C ABI, not the Rust implementation in idaptik-ffi; see BR-ABI-MODEL-TO-RUST." in
@@ -60,6 +60,33 @@ let abi_receipt = idris_receipt & { inputs = "432aa8c8f3ff3bd7631043f9521a3d3c57
     path = "3-practice/PROOF-POLICY.adoc",
     commit = "9bdf864cc7f2c8e24b4df84bf00d04158eee3ad5",
   },
+  # Each is also stated in the workflow that installs the tool.
+  deviations = [
+    {
+      verifier = "creusot",
+      leg = "Creusot on crates/idaptik-kernel: `Creusot proof` in creusot-proof.yml, and the shared canary.",
+      tool = "Creusot 0.16.0, built from bd2a1c60706e73bbf0ab720f2399467d5d22ec8c, with Why3, Why3find, alt-ergo, cvc4, cvc5 and z3 as its installer provides them.",
+      asserted = "`Creusot proof` checks out that commit and refuses any other. At that commit the installer pins Why3 and Why3find by commit and checks a SHA-256 for each prover it downloads. The shared canary clones by the tag v0.16.0 and asserts no commit.",
+      reason = "guix.scm has no Creusot package, and Creusot's own installer needs opam.",
+      state = "open",
+    },
+    {
+      verifier = "verus",
+      leg = "Verus on crates/idaptik-kernel: `Verus proof` in verus-proof.yml.",
+      tool = "Verus 0.2026.12.20.7c69201 with its vstd and Z3, from its release archive, and Rust 1.100.1 from rustup.",
+      asserted = "The archive's SHA-256, eadaef1792343e7bb8c220d63411d228d898085f5a66bca79e15754cf443b365, before it is unpacked, and Verus's version before it is used.",
+      reason = "guix.scm has no Verus package.",
+      state = "open",
+    },
+    {
+      verifier = "idris2",
+      leg = "Idris2 on the ABI model and the verification packages: `abi-model` in ci.yml.",
+      tool = "Idris2 v0.8.0 on Chez Scheme v10.4.1, both built from source.",
+      asserted = "The gate checks that the version is 0.8.x. No digest is asserted: the job trusts both tags, which falls short of §6. On 2026-12-24 they pointed to 15a3e4e70843f7a34100f6470c04b791330788df and e95a7efbafa2cf3bd5343ea542e6bc909a7ab2c4.",
+      reason = "guix.scm leaves Idris2 out on purpose, because it bootstraps through Chez Scheme.",
+      state = "open",
+    },
+  ],
   rows = [
     # --- Creusot: the proof kernel (crates/idaptik-kernel) -------------------
     {

@@ -41,7 +41,21 @@ pub const STATUSES: [&str; 5] = [
 pub struct Ledger {
     pub schema_version: String,
     pub policy: Policy,
+    /// Proof toolchains installed outside Guix (PROOF-POLICY §6).
+    #[serde(default)]
+    pub deviations: Vec<Deviation>,
     pub rows: Vec<Row>,
+}
+
+#[derive(Debug, Clone, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Deviation {
+    pub verifier: String,
+    pub leg: String,
+    pub tool: String,
+    pub asserted: String,
+    pub reason: String,
+    pub state: String,
 }
 
 #[derive(Debug, Clone, Deserialize, PartialEq)]
@@ -202,7 +216,18 @@ impl Ledger {
                 cell(&r.trust_boundary)
             ));
         }
-        o.push_str("|===\n\n== Receipts, dependencies and next actions\n\n");
+        o.push_str("|===\n\n== Toolchain deviations\n\n");
+        o.push_str(
+            "PROOF-POLICY §6 wants proof tools installed through Guix or the repository's \
+             container. These are not.\n\n",
+        );
+        for d in &self.deviations {
+            o.push_str(&format!(
+                "* *{}* ({}). {}\n** Tool: {}\n** Asserted: {}\n** Why not Guix: {}\n",
+                d.verifier, d.state, d.leg, d.tool, d.asserted, d.reason
+            ));
+        }
+        o.push_str("\n== Receipts, dependencies and next actions\n\n");
         o.push_str(
             "A receipt is the CI job that checks the row and the run and commit it was \
              last observed passing on. The job re-checks on every push; a receipt is \
@@ -338,6 +363,33 @@ mod tests {
         for s in STATUSES {
             assert!(line.contains(s), "{s} missing from {line}");
         }
+    }
+
+    #[test]
+    fn every_proof_toolchain_has_its_deviation_on_record() {
+        // Silence is not compliance (PROOF-POLICY §6), so a prover with a row
+        // needs a record, and the workflow that installs it needs one too.
+        let missing = |l: &Ledger| -> Vec<&str> {
+            ["creusot", "verus", "idris2"]
+                .into_iter()
+                .filter(|v| l.rows.iter().any(|r| r.verifier == *v))
+                .filter(|v| !l.deviations.iter().any(|d| d.verifier == *v))
+                .collect()
+        };
+        let mut l = Ledger::load();
+        assert_eq!(missing(&l), Vec::<&str>::new());
+        for (workflow, legs) in [
+            (creusot::PROOF_WORKFLOW, 1),
+            (verus::WORKFLOW, 1),
+            (idris2::WORKFLOW, 1),
+        ] {
+            let found = committed(workflow)
+                .matches("DEVIATION (PROOF-POLICY 6)")
+                .count();
+            assert_eq!(found, legs, "{workflow}");
+        }
+        l.deviations.retain(|d| d.verifier != "idris2");
+        assert_eq!(missing(&l), ["idris2"]);
     }
 
     #[test]

@@ -10,6 +10,14 @@
 #   proof    builds Creusot from a pinned source ref and discharges the kernel's
 #            proof obligations, then PLANTS A MUTANT and requires it to go red.
 #
+# DEVIATION (PROOF-POLICY 6), open. Leg: Creusot on crates/idaptik-kernel. Tool:
+# Creusot 0.16.0 built from the commit in CREUSOT_REF, with the provers its
+# installer provides. Asserted: that commit, below; at that commit the installer
+# pins Why3 and Why3find by commit and checks a SHA-256 for each prover. Reason:
+# guix.scm has no Creusot package, and the installer needs opam. The shared
+# canary (creusot-shared-canary.yml) clones by tag instead and asserts no commit.
+# The proof ledger's `deviations` record the same.
+#
 # NO `paths:` FILTER, on purpose. A required check that never runs because the
 # path filter did not match does not report "skipped" -- it reports nothing, and
 # the pull request waits forever for a context that will never arrive. The

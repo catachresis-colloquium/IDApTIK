@@ -87,19 +87,19 @@ Proof Witness Grades: not applicable. Every row is an engineering obligation and
 | `open`
 | Verus 0.2026.12.20.7c69201 (7c69201dc9760da87be2306d74fc2f281a4fbf50) with the Z3 and vstd in its release archive, Rust 1.100.1; scripts/verus_check.sh, --no-cheating, one planted fault per function
 | `crates/idaptik-kernel/src/rng.rs`
-| Not independent of Creusot, and not a second witness: both read the same source through a Rust compiler, both rest on SMT solving with Z3 among the solvers, and the Verus contracts were restated from Creusot's, so a wrong contract would pass twice. What Verus adds is a second translation of the code and a second statement of the same properties. The Rust compiler, Verus's translation, vstd's specifications of the integer operations and Z3 are trusted; callers outside the kernel are not verified. Deviation (PROOF-POLICY §6), open: Verus is installed from its release archive, checked against a SHA-256, because guix.scm has no Verus package.
+| Not independent of Creusot, and not a second witness: both read the same source through a Rust compiler, both rest on SMT solving with Z3 among the solvers, and the Verus contracts were restated from Creusot's, so a wrong contract would pass twice. What Verus adds is a second translation of the code and a second statement of the same properties. The Rust compiler, Verus's translation, vstd's specifications of the integer operations and Z3 are trusted; callers outside the kernel are not verified.
 
 | *VE-KERNEL-TRACE* The trace contracts of CR-TRACE-NEW, CR-TRACE-ADVANCE, CR-TRACE-ACCESSORS and CR-TRACE-EQ, restated for Verus, the anti-stall guarantee included. progress_model and threshold_model stand where Creusot writes self.progress@ and self.threshold@.
 | `open`
 | Verus 0.2026.12.20.7c69201 (7c69201dc9760da87be2306d74fc2f281a4fbf50) with the Z3 and vstd in its release archive, Rust 1.100.1; scripts/verus_check.sh, --no-cheating, one planted fault per function
 | `crates/idaptik-kernel/src/trace.rs`
-| Not independent of Creusot, and not a second witness: both read the same source through a Rust compiler, both rest on SMT solving with Z3 among the solvers, and the Verus contracts were restated from Creusot's, so a wrong contract would pass twice. What Verus adds is a second translation of the code and a second statement of the same properties. The Rust compiler, Verus's translation, vstd's specifications of the integer operations and Z3 are trusted; callers outside the kernel are not verified. Deviation (PROOF-POLICY §6), open: Verus is installed from its release archive, checked against a SHA-256, because guix.scm has no Verus package.
+| Not independent of Creusot, and not a second witness: both read the same source through a Rust compiler, both rest on SMT solving with Z3 among the solvers, and the Verus contracts were restated from Creusot's, so a wrong contract would pass twice. What Verus adds is a second translation of the code and a second statement of the same properties. The Rust compiler, Verus's translation, vstd's specifications of the integer operations and Z3 are trusted; callers outside the kernel are not verified.
 
 | *VE-CONTRAST* The contracts of CR-CONTRAST-LUMINANCE and CR-CONTRAST-MEETS, restated for Verus with the same bounds and the same literals.
 | `open`
 | Verus 0.2026.12.20.7c69201 (7c69201dc9760da87be2306d74fc2f281a4fbf50) with the Z3 and vstd in its release archive, Rust 1.100.1; scripts/verus_check.sh, --no-cheating, one planted fault per function
 | `crates/idaptik-kernel/src/contrast.rs`
-| meets is checked with Z3's nonlinear arithmetic, which can be fragile; it verified under seven solver seeds on 2026-12-24. Not independent of Creusot, and not a second witness: both read the same source through a Rust compiler, both rest on SMT solving with Z3 among the solvers, and the Verus contracts were restated from Creusot's, so a wrong contract would pass twice. What Verus adds is a second translation of the code and a second statement of the same properties. The Rust compiler, Verus's translation, vstd's specifications of the integer operations and Z3 are trusted; callers outside the kernel are not verified. Deviation (PROOF-POLICY §6), open: Verus is installed from its release archive, checked against a SHA-256, because guix.scm has no Verus package.
+| meets is checked with Z3's nonlinear arithmetic, which can be fragile; it verified under seven solver seeds on 2026-12-24. Not independent of Creusot, and not a second witness: both read the same source through a Rust compiler, both rest on SMT solving with Z3 among the solvers, and the Verus contracts were restated from Creusot's, so a wrong contract would pass twice. What Verus adds is a second translation of the code and a second statement of the same properties. The Rust compiler, Verus's translation, vstd's specifications of the integer operations and Z3 are trusted; callers outside the kernel are not verified.
 
 | *VE-KERNEL-DERIVES* Verus leg for the derived Clone, Debug and Eq impls.
 | `open`
@@ -233,6 +233,23 @@ Proof Witness Grades: not applicable. Every row is an engineering obligation and
 | `config/proof-ledger-schema.ncl, config/proof-ledger-fixtures/, crates/idaptik-proof-ledger/src/receipt.rs, just proof-ledger-check`
 | The schema checks the ledger's shape and its stated dependencies. A proven row's receipt is compared with the tree by digest. Nothing fetches the run it cites, and nothing judges whether a row's sentence says what was proved.
 |===
+
+== Toolchain deviations
+
+PROOF-POLICY §6 wants proof tools installed through Guix or the repository's container. These are not.
+
+* *creusot* (open). Creusot on crates/idaptik-kernel: `Creusot proof` in creusot-proof.yml, and the shared canary.
+** Tool: Creusot 0.16.0, built from bd2a1c60706e73bbf0ab720f2399467d5d22ec8c, with Why3, Why3find, alt-ergo, cvc4, cvc5 and z3 as its installer provides them.
+** Asserted: `Creusot proof` checks out that commit and refuses any other. At that commit the installer pins Why3 and Why3find by commit and checks a SHA-256 for each prover it downloads. The shared canary clones by the tag v0.16.0 and asserts no commit.
+** Why not Guix: guix.scm has no Creusot package, and Creusot's own installer needs opam.
+* *verus* (open). Verus on crates/idaptik-kernel: `Verus proof` in verus-proof.yml.
+** Tool: Verus 0.2026.12.20.7c69201 with its vstd and Z3, from its release archive, and Rust 1.100.1 from rustup.
+** Asserted: The archive's SHA-256, eadaef1792343e7bb8c220d63411d228d898085f5a66bca79e15754cf443b365, before it is unpacked, and Verus's version before it is used.
+** Why not Guix: guix.scm has no Verus package.
+* *idris2* (open). Idris2 on the ABI model and the verification packages: `abi-model` in ci.yml.
+** Tool: Idris2 v0.8.0 on Chez Scheme v10.4.1, both built from source.
+** Asserted: The gate checks that the version is 0.8.x. No digest is asserted: the job trusts both tags, which falls short of §6. On 2026-12-24 they pointed to 15a3e4e70843f7a34100f6470c04b791330788df and e95a7efbafa2cf3bd5343ea542e6bc909a7ab2c4.
+** Why not Guix: guix.scm leaves Idris2 out on purpose, because it bootstraps through Chez Scheme.
 
 == Receipts, dependencies and next actions
 

@@ -239,6 +239,12 @@ jobs:
 # build is deterministic. Cost: 8-14 minutes measured on a standard runner
 # (issue #142); an earlier revision of this comment claimed 20-25, which was
 # pessimistic and is corrected here rather than left to be rediscovered.
+  # DEVIATION (PROOF-POLICY 6), open. Leg: Idris2 on the ABI model and the
+  # verification packages. Tool: Idris2 v0.8.0 on Chez Scheme v10.4.1, both built
+  # from source. Asserted: that the version is 0.8.x. No digest is asserted: the
+  # job trusts both tags, which falls short of the policy. Reason: guix.scm leaves
+  # Idris2 out on purpose, because it bootstraps through Chez Scheme. The proof
+  # ledger's `deviations` record the same.
   abi-model:
     permissions:
       actions: read

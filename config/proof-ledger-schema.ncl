@@ -100,6 +100,20 @@ let RowShape = {
 }
 in
 
+# PROOF-POLICY §6: a proof toolchain installed outside Guix or the repository's
+# container is a deviation, and is recorded here and in the workflow.
+let Deviation = {
+  verifier | one_of verifiers,
+  leg | String,
+  tool | String,
+  asserted
+    | doc "What the job checks about the tool it installed, and what it does not."
+    | String,
+  reason | String,
+  state | one_of ["open", "closed"],
+}
+in
+
 let check = fun ok msg =>
   if ok then 'Ok else 'Error { message = msg }
 in
@@ -221,6 +235,10 @@ in
           path | String,
           commit | Sha,
         },
+      deviations
+        | doc "Proof toolchains installed outside Guix (PROOF-POLICY §6)."
+        | Array Deviation
+        | default = [],
       rows | Rows,
     },
 }
