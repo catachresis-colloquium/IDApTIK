@@ -2,7 +2,7 @@
 
 (* <trace::Trace as std::clone::Clone> *)
 
-let%span snum = "../../tools/opt/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/creusot-std-0.13.0/src/std/num.rs" 50 26 50 32
+let%span snum = "../../../.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/creusot-std-0.16.0/src/std/num.rs" 89 26 89 33
 let%span strace = "crates/idaptik-kernel/src/trace.rs" 23 4 23 17
 let%span strace'0 = "crates/idaptik-kernel/src/trace.rs" 24 4 24 18
 
@@ -11,8 +11,8 @@ use creusot.prelude.Any
 
 type t_Trace = { progress: UInt32.t; threshold: UInt32.t }
 
-let clone_u32 (self_: UInt32.t) (return (x: UInt32.t)) = any
-  [ return (result: UInt32.t) -> {[@stop_split] [@expl:clone ensures] [%#snum] result = self_} (! return {result}) ]
+let clone_u32 (self: UInt32.t) (return (x: UInt32.t)) = any
+  [ return (result: UInt32.t) -> {[@stop_split] [@expl:clone ensures] [%#snum] result = self} (! return {result}) ]
 
 meta "compute_max_steps" 1000000
 

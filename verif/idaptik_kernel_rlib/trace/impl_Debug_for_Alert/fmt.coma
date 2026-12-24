@@ -1,10 +1,9 @@
-(* #"crates/idaptik-kernel/src/trace.rs" 133 9 133 14 *)
+(* #"crates/idaptik-kernel/src/trace.rs" 139 9 139 14 *)
 
 (* <trace::Alert as std::fmt::Debug> *)
 
-let%span sfmt = "../../tools/opt/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/creusot-std-0.13.0/src/std/fmt.rs" 7 26 7 30
-let%span sinvariant = "../../tools/opt/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/creusot-std-0.13.0/src/invariant.rs" 93 20 93 44
-let%span strace = "crates/idaptik-kernel/src/trace.rs" 133 9 133 14
+let%span sinvariant = "../../../.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/creusot-std-0.16.0/src/invariant.rs" 98 20 98 44
+let%span strace = "crates/idaptik-kernel/src/trace.rs" 139 9 139 14
 
 use creusot.prelude.MutBorrow
 use creusot.prelude.Any
@@ -26,8 +25,8 @@ predicate inv_refmut_Formatter [@inline:trivial] (_1: MutBorrow.t t_Formatter) =
 
 meta "rewrite_def" predicate inv_refmut_Formatter
 
-let write_str (self_: MutBorrow.t t_Formatter) (data: string) (return (x: t_Result_unit_Error)) =
-{[@stop_split] [@expl:write_str 'self_' type invariant] [%#sfmt] inv_refmut_Formatter self_}
+let write_str (self: MutBorrow.t t_Formatter) (data: string) (return (x: t_Result_unit_Error)) =
+{[@stop_split] [@expl:write_str 'self' type invariant] inv_refmut_Formatter self}
   any [ return (result: t_Result_unit_Error) -> (! return {result}) ]
 
 predicate resolve_refmut_Formatter [@inline:trivial] (_1: MutBorrow.t t_Formatter) = _1.final = _1.current
@@ -38,7 +37,7 @@ meta "compute_max_steps" 1000000
 
 meta "select_lsinst" "all"
 
-let fmt_Alert [#"crates/idaptik-kernel/src/trace.rs" 133 9 133 14] (self: t_Alert) (f: MutBorrow.t t_Formatter)
+let fmt_Alert [#"crates/idaptik-kernel/src/trace.rs" 139 9 139 14] (self: t_Alert) (f: MutBorrow.t t_Formatter)
   (return (x: t_Result_unit_Error)) = {[@stop_split] [@expl:fmt 'f' type invariant] [%#strace] inv_refmut_Formatter f}
   (! bb0
   [ bb0 = any

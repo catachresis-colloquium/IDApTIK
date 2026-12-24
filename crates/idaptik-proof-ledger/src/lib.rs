@@ -15,11 +15,14 @@
 //! (`just proof-ledger-check` supplies it), and the page must equal a fresh
 //! rendering of the JSON. `just proof-ledger-regen` rewrites both.
 //!
-//! This crate renders and counts; it decides nothing about whether a row is
-//! true. That is the receipt's business: the CI job each row names.
+//! This crate renders and counts; it proves nothing. Whether a row is true is
+//! the receipt's business: the CI job each row names. What it does refuse, in
+//! [`creusot`], is a Creusot row whose receipt is about a different tree.
 
 use serde::Deserialize;
 use std::collections::BTreeMap;
+
+pub mod creusot;
 
 /// The closed status vocabulary (PROOF-POLICY §5), strongest first.
 pub const STATUSES: [&str; 5] = [
@@ -64,6 +67,9 @@ pub struct Row {
     pub depends_on: Vec<String>,
     #[serde(default)]
     pub covers: Vec<String>,
+    /// The Creusot sessions this row rests on, relative to [`creusot::SESSIONS`].
+    #[serde(default)]
+    pub sessions: Vec<String>,
     #[serde(default)]
     pub next_action: Option<String>,
 }
@@ -75,6 +81,16 @@ pub struct Receipt {
     pub job: String,
     pub run: u64,
     pub commit: String,
+    /// Digest of what the run proved ([`creusot::Tree::digest`]).
+    #[serde(default)]
+    pub inputs: Option<String>,
+}
+
+impl Row {
+    /// Whether the row claims a proof at all, postulates included.
+    pub fn is_proven(&self) -> bool {
+        self.status.starts_with("proven")
+    }
 }
 
 /// The committed ledger JSON, relative to the workspace root.
@@ -90,7 +106,12 @@ pub fn workspace_root() -> std::path::PathBuf {
 impl Ledger {
     /// Parse the committed `docs/status/proof-ledger.json`.
     pub fn load() -> Ledger {
-        let path = workspace_root().join(JSON_PATH);
+        Ledger::load_from(&workspace_root())
+    }
+
+    /// Parse the ledger of the workspace at `root`.
+    pub fn load_from(root: &std::path::Path) -> Ledger {
+        let path = root.join(JSON_PATH);
         let text =
             std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
         serde_json::from_str(&text).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
@@ -181,7 +202,10 @@ impl Ledger {
         o.push_str(
             "A receipt is the CI job that checks the row and the run and commit it was \
              last observed passing on. The job re-checks on every push; a receipt is \
-             not carried forward as a promise.\n\n",
+             not carried forward as a promise. A Creusot receipt also names the digest \
+             of what the run proved (kernel source, prover settings, toolchain), and \
+             `just proof-ledger-check` refuses the row once the tree no longer matches \
+             it.\n\n",
         );
         for r in &self.rows {
             o.push_str(&format!("=== {}\n\n", r.id));
@@ -191,6 +215,12 @@ impl Ledger {
                     x.workflow, x.job, x.run, x.commit
                 )),
                 None => o.push_str("* Receipt: none.\n"),
+            }
+            if let Some(d) = r.receipt.as_ref().and_then(|x| x.inputs.as_ref()) {
+                o.push_str(&format!("* Proved inputs: `{d}`.\n"));
+            }
+            if !r.sessions.is_empty() {
+                o.push_str(&format!("* Sessions: `{}`.\n", r.sessions.join("`, `")));
             }
             if !r.depends_on.is_empty() {
                 o.push_str(&format!("* Depends on: {}.\n", r.depends_on.join(", ")));
@@ -312,7 +342,12 @@ mod tests {
         // depends on the rows: flip one status and the page must differ.
         let l = Ledger::load();
         let mut m = l.clone();
-        m.rows[0].status = "open".into();
+        // To a status it does not have already, or the flip is no flip.
+        m.rows[0].status = if l.rows[0].status == "open" {
+            "argued".into()
+        } else {
+            "open".into()
+        };
         assert_ne!(l.render_adoc(), m.render_adoc());
     }
 
