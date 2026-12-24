@@ -485,8 +485,10 @@ test:
 # (does not build Bevy). `persist` is here because it is the crate whose job is
 # to notice that a run does not replay to the state it claims -- a test gate that
 # skips it is a gate that skips the invariant.
+# `--no-fail-fast` runs every test program even after one fails, so one red test
+# cannot hide another; the recipe still exits non-zero, before clippy and fmt.
 test-ghost:
-    cargo test -p idaptik-core -p idaptik-tui -p idaptik-ffi -p idaptik-net -p idaptik-evil-weevil -p idaptik-persist -p idaptik-brand -p idaptik-proof-ledger
+    cargo test -p idaptik-core -p idaptik-tui -p idaptik-ffi -p idaptik-net -p idaptik-evil-weevil -p idaptik-persist -p idaptik-brand -p idaptik-proof-ledger --no-fail-fast
     cargo clippy -p idaptik-core -p idaptik-tui -p idaptik-net -p idaptik-evil-weevil -p idaptik-persist -p idaptik-brand -p idaptik-proof-ledger --all-targets -- -D warnings
     cargo fmt --all -- --check
 
