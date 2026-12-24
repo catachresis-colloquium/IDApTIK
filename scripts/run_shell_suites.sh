@@ -23,10 +23,10 @@ declare -A excepted=()
 for entry in "${EXCEPTIONS[@]}"; do
   file="${entry%%|*}"
   reason="${entry#*|}"
-  if [ "$entry" = "$file" ] || [ -z "$reason" ]; then
+  if [[ "$entry" = "$file" || -z "$reason" ]]; then
     printf 'exception without a reason: %s\n' "$entry" >&2
     bad=1
-  elif [ ! -f "tests/$file" ]; then
+  elif [[ ! -f "tests/$file" ]]; then
     printf 'exception names a file that does not exist: tests/%s\n' "$file" >&2
     bad=1
   else
@@ -43,10 +43,10 @@ found=0
 SECONDS=0
 
 for suite in tests/*_test.sh; do
-  [ -f "$suite" ] || continue
+  [[ -f "$suite" ]] || continue
   found=$((found + 1))
   name="${suite#tests/}"
-  if [ -n "${excepted[$name]:-}" ]; then
+  if [[ -n "${excepted[$name]:-}" ]]; then
     printf 'did not run  %s -- %s\n' "$suite" "${excepted[$name]}"
     skipped=$((skipped + 1))
     continue
@@ -66,13 +66,13 @@ done
 printf '\n%d suite(s) found: %d passed, %d failed, %d did not run, in %ds\n' \
   "$found" "$passed" "${#failed[@]}" "$skipped" "$SECONDS"
 
-if [ "$found" -eq 0 ]; then
+if [[ "$found" -eq 0 ]]; then
   echo 'no tests/*_test.sh found; refusing to report success' >&2
   bad=1
 fi
-if [ "${#failed[@]}" -ne 0 ]; then
+if [[ "${#failed[@]}" -ne 0 ]]; then
   printf 'failed: %s\n' "${failed[@]}" >&2
-  [ "${GITHUB_ACTIONS:-}" != true ] || printf '::error::shell suites failed: %s\n' "${failed[*]}"
+  [[ "${GITHUB_ACTIONS:-}" != true ]] || printf '::error::shell suites failed: %s\n' "${failed[*]}"
   bad=1
 fi
 exit "$bad"

@@ -98,4 +98,4 @@ run
 check "no suites at all is a failure" test "$RC" -eq 1
 
 echo "shell-suite runner controls: $checks checks, $failures failures"
-[ "$failures" = 0 ]
+[[ "$failures" = 0 ]]

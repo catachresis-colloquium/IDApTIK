@@ -441,7 +441,7 @@ check_no_dead_test_scripts() { # $1 repository root
 check_fixture_tests_line() { # $1 justfile
   local just="$1" defs line deps
   defs="$(grep -c '^@\?fixture-tests[[:space:]:]' "$just" || true)"
-  if [ "$defs" != 1 ]; then
+  if [[ "$defs" != 1 ]]; then
     printf 'expected exactly one fixture-tests definition, found %s\n' "$defs" >&2
     return 1
   fi
