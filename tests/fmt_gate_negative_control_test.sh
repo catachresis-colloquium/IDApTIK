@@ -244,7 +244,7 @@ expect_refuse "fmt-check recipe loses --check" \
   "fmt-check recipe body"
 expect_refuse "suite dropped from fixture-tests" \
   "$WORKFLOW" \
-  "$(mutant just-no-lane 's| fixtures-must-test fmt-gate-test| fixtures-must-test|' just)" \
+  "$(mutant just-no-lane '/^fixture-tests:/s| fmt-gate-test||' just)" \
   "fixture-tests must include fmt-gate-test"
 expect_refuse "real-rustfmt suite unwired" \
   "$WORKFLOW" \
