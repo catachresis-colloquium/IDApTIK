@@ -6,7 +6,8 @@
 # The contracts sit on the shipped functions as `cfg_attr(verus_keep_ghost, ..)`
 # attributes, beside Creusot's. Verus reads the crate's own source, so no
 # function body is written for the prover. What the proof ledger says about each
-# function is written once more, as a caller of it, in scripts/verus_claims.rs.
+# function is written once more, as a caller of it, in
+# crates/idaptik-proof-ledger/verus_claims.rs.
 #
 #   1. verify     Verus on the kernel with the claims beside it, and with
 #                 --no-cheating: no assume, admit or external_body.
@@ -41,7 +42,7 @@ VERUS_RUST=1.100.1
 
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 KERNEL="$REPO_DIR/crates/idaptik-kernel"
-CLAIMS="$REPO_DIR/scripts/verus_claims.rs"
+CLAIMS="$REPO_DIR/crates/idaptik-proof-ledger/verus_claims.rs"
 HOME_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/idaptik-verus/$VERUS_RELEASE"
 VERUS="$HOME_DIR/verus-x86-linux/verus"
 

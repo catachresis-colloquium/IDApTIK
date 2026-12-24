@@ -177,8 +177,8 @@ Verus is run by `.github/workflows/verus-proof.yml` through
 `scripts/verus_check.sh` (`just verus-check`); its contracts are
 `cfg_attr(verus_keep_ghost, ..)` attributes on the shipped functions, beside
 Creusot's. A function Verus is to claim needs its claim in
-`scripts/verus_claims.rs`, a planted fault in that script and its name in the
-row's `sessions`. The two are not independent witnesses; the
+`crates/idaptik-proof-ledger/verus_claims.rs`, a planted fault in that script and
+its name in the row's `sessions`. The two are not independent witnesses; the
 ledger says why. In the kernel, conditional compilation keeps to the closed list
 in `crates/idaptik-proof-ledger/src/kernel.rs`, so that what ships is what was
 verified; both digests refuse anything else. Creusot is run by

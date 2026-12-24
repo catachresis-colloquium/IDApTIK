@@ -7,8 +7,8 @@
 //! A row's `sessions` are the functions it claims. Verus passes over a function
 //! that carries no contract without a word, and checks a weakened contract as
 //! gladly as a strong one, so "0 errors" says little about any row. What a row
-//! claims is therefore written a second time, as a caller of the function
-//! (`scripts/verus_claims.rs`). [`check_run`] wants, for every claimed
+//! claims is therefore written a second time, as a caller of the function, in
+//! this crate's `verus_claims.rs`. [`check_run`] wants, for every claimed
 //! function and in the same run: its claim verified, that claim failing once
 //! the kernel's contracts are gone, and a fault planted in the body rejected.
 
@@ -23,7 +23,7 @@ pub const WORKFLOW: &str = ".github/workflows/verus-proof.yml";
 pub const JOB: &str = "Verus proof";
 /// The check, which also holds the pins, and the claims it checks.
 pub const SCRIPT: &str = "scripts/verus_check.sh";
-pub const CLAIMS: &str = "scripts/verus_claims.rs";
+pub const CLAIMS: &str = "crates/idaptik-proof-ledger/verus_claims.rs";
 /// How Verus names the functions of [`CLAIMS`].
 const CLAIM: &str = "idaptik_kernel::claims::";
 
