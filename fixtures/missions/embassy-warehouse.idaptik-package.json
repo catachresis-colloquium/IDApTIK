@@ -93,7 +93,7 @@
         "id": "cam-entrance",
         "phase": 1.1,
         "range": [
-          1040.0,
+          1120.0,
           1400.0
         ],
         "room": "embassy-entrance",
