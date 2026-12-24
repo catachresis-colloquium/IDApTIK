@@ -1,36 +1,21 @@
-//! Binds the ledger's Creusot rows to what a Creusot run actually proved.
+//! What a Creusot run proves: the kernel crate, under one toolchain release.
 //!
-//! A receipt used to name a CI run and a commit and nothing else, so it stayed
-//! valid whatever happened to the tree afterwards. That is how the ledger came
-//! to say `proven` for thirteen days while no obligation was being checked:
-//! #285 moved `creusot-std` to 0.16.0 under a 0.15.0 toolchain, Creusot refuses
-//! that pairing before it proves anything, and every row still pointed at a
-//! green run of 0.14.0.
-//!
-//! So a `proven` Creusot row now has to survive three questions, all answered
-//! from the tree alone, with no prover and no network:
+//! #285 moved `creusot-std` to 0.16.0 under a 0.15.0 toolchain. Creusot refuses
+//! that pairing before it proves anything, so for thirteen days no obligation
+//! was checked while every row still pointed at a green run of 0.14.0. The
+//! receipt gate ([`crate::receipt`]) refuses such rows. Two questions are
+//! Creusot's own:
 //!
 //! 1. **Do the pins name one release?** ([`Pins::disagreements`]) The kernel's
 //!    `creusot-std`, the toolchain in `creusot-proof.yml` and the shared
 //!    canary's inputs. When they differ, nothing can be proved at all.
-//! 2. **Is the receipt about this tree?** ([`Ledger::creusot_overclaims`]) A
-//!    receipt records the digest of what the run proved ([`Tree::digest`]). A
-//!    changed kernel line, prover setting or toolchain changes the digest, and
-//!    the row is refused until a new run is recorded or the row says `open`.
-//! 3. **Did the run prove every session the rows claim?**
+//! 2. **Did the run prove every session the rows claim?**
 //!    ([`Ledger::session_mismatches`], [`check_run`]) "More than zero files"
 //!    is not a denominator; the list in the ledger is.
-//!
-//! What this does not check, and a reviewer must:
-//!
-//! * that the cited run exists and passed. The proof job prints the digest it
-//!   proved, so the two can be compared; nothing here fetches it.
-//! * that a row's sentence says what its sessions prove. The sentence is prose.
 
 use crate::Ledger;
-use sha2::{Digest, Sha256};
+use crate::receipt::{Basis, Tree, field, sha256_hex, walk};
 use std::collections::{BTreeMap, BTreeSet};
-use std::fmt::Write as _;
 use std::path::Path;
 
 /// The proof workflow: the authority for the toolchain pins.
@@ -54,15 +39,6 @@ const CARGO_CONFIG: [&str; 2] = [".cargo/config.toml", ".cargo/config"];
 /// dependency that carries contracts of its own belongs in this list.
 const CONTRACT_CRATES: [&str; 3] = ["creusot-std", "creusot-std-proc", "pearlite-syn"];
 
-/// Everything read from the repository, held as text so that a test can plant
-/// a fault without touching the working tree.
-#[derive(Debug, Clone)]
-pub struct Tree {
-    files: BTreeMap<String, String>,
-    /// `.coma` files under [`SESSIONS`], relative to it, without extension.
-    pub sessions: BTreeSet<String>,
-}
-
 /// The Creusot release each place in the repository names.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Pins {
@@ -80,36 +56,29 @@ pub struct Pins {
     pub canary_nightly: String,
 }
 
-fn sha256_hex(bytes: &[u8]) -> String {
-    Sha256::digest(bytes)
+pub(crate) fn input_paths(root: &Path) -> Result<Vec<String>, String> {
+    let mut paths: Vec<String> = [LOCK, WORKSPACE, PROVER_CONFIG]
+        .into_iter()
+        .chain([PROOF_WORKFLOW, CANARY_WORKFLOW])
+        .chain(CARGO_CONFIG.into_iter().filter(|p| root.join(p).exists()))
+        .map(String::from)
+        .collect();
+    // The whole crate, not only `src/**/*.rs`: a build script or an included
+    // file decides what is compiled as much as `lib.rs` does.
+    walk(root, KERNEL, "", &mut paths)?;
+    Ok(paths)
+}
+
+/// The sessions Creusot's translation left under [`SESSIONS`].
+pub(crate) fn sessions_on_disk(root: &Path) -> Result<BTreeSet<String>, String> {
+    let mut comas = Vec::new();
+    walk(root, SESSIONS, ".coma", &mut comas)?;
+    Ok(comas
         .iter()
-        .fold(String::with_capacity(64), |mut out, b| {
-            let _ = write!(out, "{b:02x}");
-            out
-        })
-}
-
-fn read(root: &Path, rel: &str) -> Result<String, String> {
-    std::fs::read_to_string(root.join(rel)).map_err(|e| format!("{rel}: {e}"))
-}
-
-/// Files under `root/dir` with this extension, as paths relative to `root`.
-fn walk(root: &Path, dir: &str, ext: &str, out: &mut Vec<String>) -> Result<(), String> {
-    let entries = std::fs::read_dir(root.join(dir)).map_err(|e| format!("{dir}: {e}"))?;
-    for entry in entries {
-        let entry = entry.map_err(|e| format!("{dir}: {e}"))?;
-        let name = entry
-            .file_name()
-            .into_string()
-            .map_err(|n| format!("{dir}: {n:?} is not UTF-8"))?;
-        let rel = format!("{dir}/{name}");
-        if entry.path().is_dir() {
-            walk(root, &rel, ext, out)?;
-        } else if name.ends_with(ext) {
-            out.push(rel);
-        }
-    }
-    Ok(())
+        .filter_map(|p| p.strip_prefix(SESSIONS)?.strip_prefix('/'))
+        .filter_map(|p| p.strip_suffix(".coma"))
+        .map(String::from)
+        .collect())
 }
 
 /// The digest covers the kernel's directory, so its source may not name a file
@@ -126,23 +95,6 @@ fn refuse_outside_source(path: &str, text: &str) -> Result<(), String> {
             l.trim()
         )),
         None => Ok(()),
-    }
-}
-
-/// The value after `key` on the one line that starts with it. Comment lines
-/// never match: the workflow's history of superseded pins is prose.
-fn field<'a>(text: &'a str, file: &str, key: &str) -> Result<&'a str, String> {
-    let found: Vec<&str> = text
-        .lines()
-        .filter_map(|l| l.trim_start().strip_prefix(key))
-        .map(|v| v.trim().trim_matches('"'))
-        .collect();
-    match found[..] {
-        [one] if !one.is_empty() => Ok(one),
-        _ => Err(format!(
-            "{file}: expected exactly one non-empty `{key}`, found {}",
-            found.len()
-        )),
     }
 }
 
@@ -166,45 +118,6 @@ fn locked<'a>(lock: &'a str, name: &str) -> Result<(&'a str, &'a str), String> {
 }
 
 impl Tree {
-    /// Read every input from the working tree at `root`.
-    pub fn load(root: &Path) -> Result<Tree, String> {
-        let mut paths: Vec<String> = [LOCK, WORKSPACE, PROVER_CONFIG]
-            .into_iter()
-            .chain([PROOF_WORKFLOW, CANARY_WORKFLOW])
-            .map(String::from)
-            .collect();
-        paths.extend(
-            CARGO_CONFIG
-                .into_iter()
-                .filter(|p| root.join(p).exists())
-                .map(String::from),
-        );
-        // The whole crate, not only `src/**/*.rs`: a build script or an
-        // included file decides what is compiled as much as `lib.rs` does.
-        walk(root, KERNEL, "", &mut paths)?;
-        let mut files = BTreeMap::new();
-        for p in paths {
-            let text = read(root, &p)?;
-            files.insert(p, text);
-        }
-        let mut comas = Vec::new();
-        walk(root, SESSIONS, ".coma", &mut comas)?;
-        let sessions = comas
-            .iter()
-            .filter_map(|p| p.strip_prefix(SESSIONS)?.strip_prefix('/'))
-            .filter_map(|p| p.strip_suffix(".coma"))
-            .map(String::from)
-            .collect();
-        Ok(Tree { files, sessions })
-    }
-
-    fn text(&self, path: &str) -> Result<&str, String> {
-        self.files
-            .get(path)
-            .map(String::as_str)
-            .ok_or_else(|| format!("{path}: not read"))
-    }
-
     /// The release each place names.
     pub fn pins(&self) -> Result<Pins, String> {
         let proof = self.text(PROOF_WORKFLOW)?;
@@ -238,7 +151,7 @@ impl Tree {
     /// line each: file digests for the kernel and the prover settings, and the
     /// values themselves for the pins. The committed proof sessions are not
     /// inputs: they are hints a prover rechecks, never evidence.
-    pub fn manifest(&self) -> Result<String, String> {
+    pub fn creusot_manifest(&self) -> Result<String, String> {
         let pins = self.pins()?;
         let mut lines = vec![
             format!("creusot\t{} {}", pins.tool, pins.commit),
@@ -263,14 +176,26 @@ impl Tree {
             } else if path != PROVER_CONFIG && !CARGO_CONFIG.contains(&path.as_str()) {
                 continue;
             }
-            lines.push(format!("{path}\t{}", sha256_hex(text.as_bytes())));
+            lines.push(self.file_line(path)?);
         }
         Ok(lines.join("\n") + "\n")
     }
 
-    /// SHA-256 of [`Tree::manifest`]: the `inputs` a receipt records.
-    pub fn digest(&self) -> Result<String, String> {
-        Ok(sha256_hex(self.manifest()?.as_bytes()))
+    /// SHA-256 of [`Tree::creusot_manifest`]: the `inputs` a receipt records.
+    pub fn creusot_digest(&self) -> Result<String, String> {
+        Ok(sha256_hex(self.creusot_manifest()?.as_bytes()))
+    }
+
+    pub(crate) fn creusot_basis(&self) -> Result<Basis, String> {
+        let pins = self.pins()?;
+        Ok(Basis {
+            checker: format!("Creusot {} ({})", pins.tool, pins.commit),
+            inputs: self.creusot_digest()?,
+            workflow: PROOF_WORKFLOW,
+            job: PROOF_JOB,
+            // A trusted function has no session, so no proven row rests on one.
+            postulates: false,
+        })
     }
 }
 
@@ -309,57 +234,6 @@ impl Pins {
 }
 
 impl Ledger {
-    /// Every `proven` Creusot row that claims more than its receipt shows for
-    /// this tree; empty when none does.
-    pub fn creusot_overclaims(&self, tree: &Tree) -> Result<Vec<String>, String> {
-        let digest = tree.digest()?;
-        let pins = tree.pins()?;
-        let checker = format!("Creusot {} ({})", pins.tool, pins.commit);
-        let mut out = Vec::new();
-        // A row that names sessions is a Creusot row whatever it calls its
-        // verifier; the schema refuses the mismatch, and so does this.
-        let (rows, others): (Vec<&crate::Row>, Vec<_>) = self
-            .rows
-            .iter()
-            .partition(|r| r.is_proven() && (r.verifier == "creusot" || !r.sessions.is_empty()));
-        // Only the first kind has its inputs recomputed, so any other row that
-        // names some records a digest nothing checks.
-        for r in others {
-            if r.receipt.as_ref().is_some_and(|x| x.inputs.is_some()) {
-                out.push(format!("{}: names inputs that nothing recomputes", r.id));
-            }
-        }
-        for r in rows {
-            if !r.checker.starts_with(&checker) {
-                out.push(format!(
-                    "{}: names \"{}\", but the proof job runs {checker}",
-                    r.id, r.checker
-                ));
-            }
-            match r.receipt.as_ref().and_then(|x| x.inputs.as_deref()) {
-                Some(d) if d == digest => {}
-                // Not printed: the digest to paste. It belongs to a run.
-                Some(d) => out.push(format!(
-                    "{}: its receipt is for inputs {d}, which this tree is not",
-                    r.id
-                )),
-                None => out.push(format!("{}: its receipt names no inputs", r.id)),
-            }
-            if let Some(x) = &r.receipt
-                && (x.workflow != PROOF_WORKFLOW || x.job != PROOF_JOB)
-            {
-                out.push(format!(
-                    "{}: its receipt is from job \"{}\" of {}, which proves nothing here",
-                    r.id, x.job, x.workflow
-                ));
-            }
-            if r.sessions.is_empty() {
-                out.push(format!("{}: names no proof session", r.id));
-            }
-        }
-        Ok(out)
-    }
-
     /// Where the sessions the Creusot rows name and the sessions on disk are
     /// not the same set, each claimed once; empty when they match.
     pub fn session_mismatches(&self, on_disk: &BTreeSet<String>) -> Vec<String> {
@@ -409,7 +283,7 @@ pub fn check_run(ledger: &Ledger, tree: &Tree, log: &str) -> Result<String, Vec<
             proved.len()
         )),
     }
-    let digest = tree.digest().unwrap_or_else(|e| {
+    let digest = tree.creusot_digest().unwrap_or_else(|e| {
         bad.push(e);
         String::new()
     });
@@ -425,50 +299,7 @@ pub fn check_run(ledger: &Ledger, tree: &Tree, log: &str) -> Result<String, Vec<
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::workspace_root;
-
-    fn tree() -> Tree {
-        Tree::load(&workspace_root()).unwrap()
-    }
-
-    /// The tree with one planted edit, which must change something.
-    fn edited(path: &str, from: &str, to: &str) -> Tree {
-        let mut t = tree();
-        let old = t.files[path].clone();
-        let new = old.replacen(from, to, 1);
-        assert_ne!(old, new, "the planted edit did not apply to {path}");
-        t.files.insert(path.into(), new);
-        t
-    }
-
-    /// The ledger with every Creusot row proved on exactly `tree`, so each
-    /// planted fault below is the only thing wrong.
-    fn honest(tree: &Tree) -> Ledger {
-        let pins = tree.pins().unwrap();
-        let mut l = Ledger::load();
-        for r in l.rows.iter_mut().filter(|r| r.verifier == "creusot") {
-            if r.sessions.is_empty() {
-                continue;
-            }
-            r.status = "proven".into();
-            r.checker = format!("Creusot {} ({}), rest", pins.tool, pins.commit);
-            r.receipt = Some(crate::Receipt {
-                workflow: PROOF_WORKFLOW.into(),
-                job: PROOF_JOB.into(),
-                run: 1,
-                commit: "0".repeat(40),
-                inputs: Some(tree.digest().unwrap()),
-            });
-        }
-        l
-    }
-
-    fn proven_creusot(l: &Ledger) -> usize {
-        l.rows
-            .iter()
-            .filter(|r| r.verifier == "creusot" && r.is_proven())
-            .count()
-    }
+    use crate::receipt::testing::*;
 
     // --- The gate, on the real tree ------------------------------------
 
@@ -479,32 +310,12 @@ mod tests {
     }
 
     #[test]
-    fn no_creusot_row_claims_more_than_its_receipt_shows() {
-        let bad = Ledger::load().creusot_overclaims(&tree()).unwrap();
-        assert!(
-            bad.is_empty(),
-            "the ledger says proven for something no recorded run proved:\n{}\n\
-             Record a green `Creusot proof` run on this tree (its log prints the inputs), \
-             or set the rows to `open` with a next_action.",
-            bad.join("\n")
-        );
-    }
-
-    #[test]
     fn the_ledger_names_every_session_once() {
         let bad = Ledger::load().session_mismatches(&tree().sessions);
         assert!(bad.is_empty(), "{}", bad.join("\n"));
     }
 
     // --- Planted faults: each check must be able to say no ---------------
-
-    #[test]
-    fn an_honest_ledger_passes() {
-        let t = tree();
-        let l = honest(&t);
-        assert!(proven_creusot(&l) > 0, "nothing was judged");
-        assert_eq!(l.creusot_overclaims(&t).unwrap(), Vec::<String>::new());
-    }
 
     #[test]
     fn a_creusot_std_bump_alone_is_caught() {
@@ -519,8 +330,8 @@ mod tests {
         let bad = t.pins().unwrap().disagreements();
         assert_eq!(bad.len(), 1, "{bad:?}");
         assert!(bad[0].contains("creusot-std"), "{bad:?}");
-        let l = honest(&good);
-        assert_eq!(l.creusot_overclaims(&t).unwrap().len(), proven_creusot(&l));
+        let l = honest(&good, "creusot");
+        assert_eq!(unbound(&l, &t).len(), proven(&l));
     }
 
     #[test]
@@ -571,7 +382,7 @@ mod tests {
         // One planted edit per input, each judged on the digest itself: a row
         // can be refused for other reasons, which would hide a dropped input.
         let good = tree();
-        let base = good.manifest().unwrap();
+        let base = good.creusot_manifest().unwrap();
         let pins = good.pins().unwrap();
         let mut edits = vec![
             edited(PROOF_WORKFLOW, &pins.commit, &"a".repeat(40)),
@@ -606,27 +417,16 @@ mod tests {
             t.files.insert(path.into(), "paths = [\"x\"]\n".into());
             edits.push(t);
         }
-        let l = honest(&good);
+        let l = honest(&good, "creusot");
         let mut reached = BTreeSet::new();
         for t in &edits {
-            let m = t.manifest().unwrap();
-            let new: Vec<&str> = m
-                .lines()
-                .filter(|l| !base.lines().any(|b| b == *l))
-                .collect();
+            let new = changed(&base, &t.creusot_manifest().unwrap());
             assert_eq!(new.len(), 1, "one edit, one changed input: {new:?}");
-            reached.insert(new[0].split('\t').next().unwrap().to_string());
-            assert_ne!(t.digest().unwrap(), good.digest().unwrap());
-            let bad = l.creusot_overclaims(t).unwrap();
-            let unbound = bad.iter().filter(|b| b.contains("receipt is for inputs"));
-            assert_eq!(unbound.count(), proven_creusot(&l), "{bad:?}");
+            reached.extend(new);
+            assert_eq!(unbound(&l, t).len(), proven(&l));
         }
         // And no input is without an edit: a new one must be added above.
-        let all: BTreeSet<String> = base
-            .lines()
-            .map(|l| l.split('\t').next().unwrap().to_string())
-            .collect();
-        assert_eq!(reached, all);
+        assert_eq!(reached, names(&base));
     }
 
     #[test]
@@ -647,8 +447,8 @@ mod tests {
             put(&format!("{SESSIONS}/{s}.coma"), "");
         }
         let copy = Tree::load(&dir).unwrap();
-        let mut seen = vec![copy.digest().unwrap()];
-        assert_eq!(seen[0], good.digest().unwrap());
+        let mut seen = vec![copy.creusot_digest().unwrap()];
+        assert_eq!(seen[0], good.creusot_digest().unwrap());
         assert_eq!(copy.sessions, good.sessions);
         for added in [
             "crates/idaptik-kernel/build.rs",
@@ -657,8 +457,15 @@ mod tests {
             ".cargo/config",
         ] {
             put(added, "x");
-            let d = Tree::load(&dir).unwrap().digest().unwrap();
+            let d = Tree::load(&dir).unwrap().creusot_digest().unwrap();
             assert!(!seen.contains(&d), "{added} did not change the digest");
+            seen.push(d);
+        }
+        // A file that is not text cannot be read as one, but it still counts.
+        for bytes in [[0xff_u8], [0xfe]] {
+            std::fs::write(dir.join("crates/idaptik-kernel/table.bin"), bytes).unwrap();
+            let d = Tree::load(&dir).unwrap().creusot_digest().unwrap();
+            assert!(!seen.contains(&d), "{bytes:?} did not change the digest");
             seen.push(d);
         }
         std::fs::remove_dir_all(&dir).unwrap();
@@ -675,14 +482,17 @@ mod tests {
         ] {
             let mut t = tree();
             t.files.get_mut(rng).unwrap().push_str(line);
-            assert!(t.digest().unwrap_err().contains("by path"), "{line}");
+            assert!(
+                t.creusot_digest().unwrap_err().contains("by path"),
+                "{line}"
+            );
         }
         let mut t = tree();
         t.files
             .get_mut(rng)
             .unwrap()
             .push_str("// include!(..) in prose\n");
-        assert!(t.digest().is_ok());
+        assert!(t.creusot_digest().is_ok());
     }
 
     #[test]
@@ -696,68 +506,18 @@ mod tests {
             &format!("name = \"serde\"\nversion = \"{serde}\""),
             "name = \"serde\"\nversion = \"99.0.0\"",
         );
-        assert_eq!(good.digest().unwrap(), t.digest().unwrap());
+        assert_eq!(good.creusot_digest().unwrap(), t.creusot_digest().unwrap());
     }
 
     #[test]
-    fn a_proven_row_must_name_its_inputs_sessions_and_checker() {
+    fn a_proven_row_must_name_its_sessions() {
         let t = tree();
-        let good = honest(&t);
-        let i = good.rows.iter().position(|r| r.id == "CR-RNG-NEW").unwrap();
-        type Fault = (&'static str, fn(&mut crate::Row));
-        let faults: [Fault; 5] = [
-            ("names no inputs", |r| {
-                r.receipt.as_mut().unwrap().inputs = None
-            }),
-            ("names no proof session", |r| r.sessions.clear()),
-            ("but the proof job runs", |r| {
-                r.checker = "Creusot 0.14.0 (65349025c67e69fcd7479f1f420fa5904f69bc27)".into()
-            }),
-            ("which proves nothing here", |r| {
-                r.receipt.as_mut().unwrap().job = "Creusot ledgers".into()
-            }),
-            ("which proves nothing here", |r| {
-                r.receipt.as_mut().unwrap().workflow = CANARY_WORKFLOW.into()
-            }),
-        ];
-        for (reason, plant) in faults {
-            // Postulates do not excuse a row, and nor does another verifier
-            // name on a row that still rests on Creusot sessions.
-            for status in ["proven", "proven-with-postulates"] {
-                let mut l = good.clone();
-                l.rows[i].status = status.into();
-                plant(&mut l.rows[i]);
-                let bad = l.creusot_overclaims(&t).unwrap();
-                assert_eq!(bad.len(), 1, "{bad:?}");
-                assert!(bad[0].contains(reason), "{bad:?}");
-                if !l.rows[i].sessions.is_empty() {
-                    l.rows[i].verifier = "tests".into();
-                    assert_eq!(l.creusot_overclaims(&t).unwrap(), bad);
-                }
-                // The same row claims nothing once it stops saying `proven`
-                // and drops its receipt.
-                l.rows[i].status = "open".into();
-                l.rows[i].receipt = None;
-                assert_eq!(l.creusot_overclaims(&t).unwrap(), Vec::<String>::new());
-            }
-        }
-    }
-
-    #[test]
-    fn inputs_nothing_recomputes_are_refused() {
-        // The documentation gate accepts a digest because this one recomputes
-        // it, so a row outside the gate may not carry one.
-        let t = tree();
-        let good = honest(&t);
-        let from = good.rows.iter().position(|r| r.id == "CR-RNG-NEW").unwrap();
-        for id in ["ID-HEADER-PARITY", "ID-ABI-WIRE", "TE-DETERMINISM"] {
-            let mut l = good.clone();
-            let i = l.rows.iter().position(|r| r.id == id).unwrap();
-            l.rows[i].receipt = good.rows[from].receipt.clone();
-            let bad = l.creusot_overclaims(&t).unwrap();
-            assert_eq!(bad.len(), 1, "{bad:?}");
-            assert!(bad[0].contains("nothing recomputes"), "{bad:?}");
-        }
+        let mut l = honest(&t, "creusot");
+        let i = l.rows.iter().position(crate::Row::is_proven).unwrap();
+        l.rows[i].sessions.clear();
+        let bad = l.overclaims(&t);
+        assert_eq!(bad.len(), 1, "{bad:?}");
+        assert!(bad[0].contains("names no proof session"), "{bad:?}");
     }
 
     #[test]
@@ -789,7 +549,7 @@ mod tests {
         let n = t.sessions.len();
         let log = |n: usize| format!("noise\nProved ({n} files) ✔\n");
         let line = check_run(&l, &t, &log(n)).unwrap();
-        assert!(line.contains(&t.digest().unwrap()), "{line}");
+        assert!(line.contains(&t.creusot_digest().unwrap()), "{line}");
         // One file short is not a pass, although it is more than zero.
         assert!(check_run(&l, &t, &log(n - 1)).is_err());
         assert!(check_run(&l, &t, &log(0)).is_err());
@@ -803,19 +563,5 @@ mod tests {
         swapped.sessions.insert(format!("{one}_renamed"));
         assert_eq!(swapped.sessions.len(), n);
         assert!(check_run(&l, &swapped, &log(n)).is_err());
-    }
-
-    #[test]
-    fn the_digest_is_sha256_of_the_manifest() {
-        assert_eq!(
-            sha256_hex(b"abc"),
-            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
-        );
-        let t = tree();
-        let m = t.manifest().unwrap();
-        assert_eq!(t.digest().unwrap(), sha256_hex(m.as_bytes()));
-        for f in ["contrast", "lib", "rng", "trace"] {
-            assert!(m.contains(&format!("{KERNEL}/src/{f}.rs\t")), "{m}");
-        }
     }
 }

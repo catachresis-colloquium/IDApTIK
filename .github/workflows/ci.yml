@@ -352,6 +352,10 @@ jobs:
           echo "IDRIS2=$IDRIS2_BOOTSTRAP_BIN/idris2" >> "$GITHUB_ENV"
       - name: ABI model gate
         run: bash scripts/abi_model_check.sh
+      # After the gate, so it prints only what this run has just checked. The
+      # proof ledger's Idris2 receipts record these digests as `inputs`.
+      - name: Print the inputs this run proved
+        run: cargo run -q -p idaptik-proof-ledger --bin proof-receipt -- idris2 inputs
 
   # Fails in seconds on a formatting problem, instead of after a full test and
   # clippy cycle. `just test-ghost` still ends with the same check, so the local

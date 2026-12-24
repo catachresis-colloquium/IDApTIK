@@ -217,7 +217,7 @@ jobs:
       # those and proved every one. The digest it prints is what a ledger
       # receipt records as `inputs`.
       - name: The run proved every session the ledger names
-        run: cargo run -q -p idaptik-proof-ledger --bin creusot-ledger -- run prove.log
+        run: cargo run -q -p idaptik-proof-ledger --bin proof-receipt -- creusot run prove.log
 
       # Criterion (d): the gate must be able to say NO. The mutant deletes the
       # .max(1) in Trace::advance -- the exact bug that function's own doc

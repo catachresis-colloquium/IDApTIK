@@ -47,9 +47,10 @@ USAGE
 #
 # The proof ledger is the one gate that keeps its digests outside those two
 # directories. `cargo test -p idaptik-proof-ledger` recomputes every `inputs`
-# value in config/proof-ledger.ncl from the tree and refuses one on a row that
-# claims no proof, and the pages under docs/status/ are generated from that
-# file. So those values count, and nothing else in the file does.
+# value in docs/status/proof-ledger.json from the tree and refuses one on a row
+# that claims no proof. So those values count, and nothing else in the file
+# does. The rendered file is read, not config/proof-ledger.ncl, because a value
+# there that no row uses is one that gate never sees.
 #
 # Known limit, stated rather than hidden: inclusion cannot tell a digest in a
 # prose comment from one a gate actually consumes. It catches the case that
@@ -84,12 +85,12 @@ check_digests() {
 
   # shellcheck disable=SC2086
   gate_set="$(grep -rhoE '\b[0-9a-f]{64}\b' $wf_dirs 2>/dev/null | sort -u)"
-  local ledger="$root/config/proof-ledger.ncl"
+  local ledger="$root/docs/status/proof-ledger.json"
   if [ -n "$gate_set" ] && [ -f "$ledger" ]; then
     gate_set="$({
       printf '%s\n' "$gate_set"
-      grep -vE '^[[:space:]]*#' "$ledger" \
-        | grep -oE '\binputs = "[0-9a-f]{64}"' | grep -oE '[0-9a-f]{64}'
+      # JCS form: no space after the colon.
+      grep -oE '"inputs":"[0-9a-f]{64}"' "$ledger" | grep -oE '[0-9a-f]{64}'
     } | sort -u)"
   fi
   if [ -z "$gate_set" ]; then
@@ -322,19 +323,18 @@ WF
 
   # (b2) the proof ledger's receipts are re-derived by its own gate.
   newcase
-  mkdir -p "$T/r/config"
+  mkdir -p "$T/r/docs/status"
   printf 'inputs: %s\n' "$D_ORPHAN" >> "$T/r/docs/pin.md"
-  printf '  inputs = "%s",\n' "$D_ORPHAN" > "$T/r/config/proof-ledger.ncl"
+  printf '{"rows":[{"receipt":{"inputs":"%s"}}]}\n' "$D_ORPHAN" > "$T/r/docs/status/proof-ledger.json"
   expect 0 "a documented digest that is a ledger receipt's inputs passes"
 
-  # (b3) ...but the ledger is not a place to launder a digest: in a comment or
-  #      in a row's prose nothing recomputes it.
+  # (b3) ...but the ledger is not a place to launder a digest: in a row's
+  #      prose, or in the source where no row uses it, nothing recomputes it.
   newcase
-  mkdir -p "$T/r/config"
-  printf 'inputs: %s\n' "$D_ORPHAN" >> "$T/r/docs/pin.md"
-  printf '# inputs = "%s"\n  obligation = "holds for %s",\n' "$D_ORPHAN" "$D_ORPHAN" \
-    > "$T/r/config/proof-ledger.ncl"
-  expect 1 "a digest in the ledger's comments or prose is still uncovered"
+  mkdir -p "$T/r/config" "$T/r/docs/status"
+  printf '{"rows":[{"obligation":"inputs %s"}]}\n' "$D_ORPHAN" > "$T/r/docs/status/proof-ledger.json"
+  printf 'let spare = { inputs = "%s" } in\n' "$D_ORPHAN" > "$T/r/config/proof-ledger.ncl"
+  expect 1 "a digest in the ledger's prose or in an unused value is still uncovered"
 
   # (c) emptiness guard: no digests anywhere in docs/.
   newcase
