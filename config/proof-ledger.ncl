@@ -8,11 +8,12 @@
 # last observed passing on. It is evidence that the check ran, not a promise
 # that it still passes at a later commit: the job re-checks on every push.
 #
-# A Creusot receipt also names `inputs`, the digest of what that run proved
-# (`just creusot-inputs`). Change the kernel, why3find.json or a Creusot pin
-# and the gate refuses every proven Creusot row, because no run has proved the
-# new tree. Set the rows to `open`, push, and once the `Creusot proof` job is
-# green record its run, commit and the inputs its log prints.
+# The receipt of a proven row also names `inputs`, the digest of what that run
+# proved (`just proof-inputs`): the kernel crate and its toolchain for Creusot,
+# one package and its compiler for Idris2. Change any of those and the gate
+# refuses the rows about it, because no run has proved the new tree. Set them to
+# `open`, push, and once the row's job is green record its run, commit and the
+# inputs its log prints.
 #
 # Every row here is an engineering obligation (it names a function, type or
 # file of this repository), so no Proof Witness Grade applies (PROOF-POLICY
@@ -42,13 +43,15 @@ let creusot_receipt = {
 let idris_checker = "Idris2 0.8.0 (Chez backend), %default total, escape scan, proof mutants; scripts/abi_model_check.sh" in
 let idris_boundary = "A model of the C ABI, not the Rust implementation in idaptik-ffi; see BR-ABI-MODEL-TO-RUST." in
 let idris_verif_checker = "Idris2 0.8.0, %default total, escape scan; scripts/abi_model_check.sh step 7" in
-# The verification packages first typechecked together at 88cc5d5 (PR #411).
-let verif_receipt = {
+# One run of the Idris2 job checked every package: the push to main at 88cc5d5
+# (PR #411). It predates the digests; each was computed from that commit.
+let idris_receipt = {
   workflow = ".github/workflows/ci.yml",
   job = "abi-model (Idris2 gate)",
   run = 51252421447,
   commit = "88cc5d51b510e3348c36bfeaf95dd20c5e0df114",
 } in
+let abi_receipt = idris_receipt & { inputs = "82dfdc7d5d70fc17b3b242b5b95dbd646767d6ad8b8fb9eb454aefbbc3880d4c" } in
 
 {
   schema_version = "1",
@@ -246,28 +249,28 @@ let verif_receipt = {
       obligation = "O1: no operation takes a freed handle back to live, and every complete session frees its handle exactly once (noResurrection, completeFreesExactlyOnce).",
       kind = "engineering", verifier = "idris2", status = "proven",
       where = "crates/idaptik-ffi/abi/src/Idaptik/Abi/Protocol.idr",
-      checker = idris_checker, trust_boundary = idris_boundary, receipt = ci "abi-model (Idris2 gate)",
+      checker = idris_checker, trust_boundary = idris_boundary, receipt = abi_receipt,
     },
     {
       id = "ID-ABI-STRINGS",
       obligation = "O2: at every prefix of a session, strings handed out balance strings freed; a complete session frees exactly as many as it was given (sessionBalance, completeBalancesStrings).",
       kind = "engineering", verifier = "idris2", status = "proven",
       where = "crates/idaptik-ffi/abi/src/Idaptik/Abi/Protocol.idr",
-      checker = idris_checker, trust_boundary = idris_boundary, receipt = ci "abi-model (Idris2 gate)",
+      checker = idris_checker, trust_boundary = idris_boundary, receipt = abi_receipt,
     },
     {
       id = "ID-ABI-WIRE",
       obligation = "O3: rendered results close their delimiters, a tick result's first character identifies its shape, and a rendered snapshot holds no interior NUL (snapshotOfIsNulFree).",
       kind = "engineering", verifier = "idris2", status = "proven",
       where = "crates/idaptik-ffi/abi/src/Idaptik/Abi/Json.idr",
-      checker = idris_checker, trust_boundary = idris_boundary, receipt = ci "abi-model (Idris2 gate)",
+      checker = idris_checker, trust_boundary = idris_boundary, receipt = abi_receipt,
     },
     {
       id = "ID-ABI-RUN",
       obligation = "O4 and snapshots: the frame clock advances by the frame count, restore refuses a foreign format, and a snapshot restores to exactly itself (snapshotRoundTrip).",
       kind = "engineering", verifier = "idris2", status = "proven",
       where = "crates/idaptik-ffi/abi/src/Idaptik/Abi/Run.idr",
-      checker = idris_checker, trust_boundary = idris_boundary, receipt = ci "abi-model (Idris2 gate)",
+      checker = idris_checker, trust_boundary = idris_boundary, receipt = abi_receipt,
     },
     {
       id = "ID-HEADER-PARITY",
@@ -287,7 +290,7 @@ let verif_receipt = {
       where = "verification/idris/oracle-echo",
       checker = idris_verif_checker,
       trust_boundary = "A design-stage model; no Oracle implementation exists to conform to it.",
-      receipt = verif_receipt,
+      receipt = idris_receipt & { inputs = "43f3c8450e142671c8e679d47eaa074dfe78a1bc377dbb48dcc1495f3b3e6d5c" },
     },
     {
       id = "ID-VERIF-PROTOCOL",
@@ -296,7 +299,7 @@ let verif_receipt = {
       where = "verification/idris/protocol/Protocol.idr",
       checker = idris_verif_checker,
       trust_boundary = "A model. Rust golden tests pin its values; it does not prove the Rust or Burble implementation conforms.",
-      receipt = verif_receipt,
+      receipt = idris_receipt & { inputs = "5ad241d1654adfb51b882f101be2ca1e69c8998a9af51b20f6455b54dd64cb64" },
     },
     {
       id = "ID-VERIF-PROTOCOL-CONTRACT",
@@ -305,7 +308,7 @@ let verif_receipt = {
       where = "verification/idris/rust-elixir-contract/ProtocolContract.idr",
       checker = idris_verif_checker,
       trust_boundary = "A design-stage model; it does not prove either implementation conforms.",
-      receipt = verif_receipt,
+      receipt = idris_receipt & { inputs = "a4079450cd8f4ac86b616a56c2aa9ff99cfeb761c02ac3cfcab85a3221e99e3a" },
     },
     {
       id = "ID-VERIF-ZIGZAG-ASPECTS",
@@ -314,7 +317,7 @@ let verif_receipt = {
       where = "verification/idris/zigzag-aspects/ZigzagAspects.idr",
       checker = idris_verif_checker,
       trust_boundary = "Proved for the examples written in the model, not for all runs; the Rust harness is not verified against it.",
-      receipt = verif_receipt,
+      receipt = idris_receipt & { inputs = "c4e54bf4e2c4008dbd1f1b1cc79789005031507b5cb73a70cfeeed98d272b405" },
     },
 
     # --- Tests standing where the repository says "enforced" or "proves" ------
@@ -377,11 +380,11 @@ let verif_receipt = {
     },
     {
       id = "TE-PROOF-LEDGER",
-      obligation = "This ledger satisfies proof-ledger-schema.ncl, which rejects each bad fixture; the committed JSON and PROOF-STATUS.adoc equal a fresh rendering; and no proven Creusot row has a receipt for other inputs than this tree's.",
+      obligation = "This ledger satisfies proof-ledger-schema.ncl, which rejects each bad fixture; the committed JSON and PROOF-STATUS.adoc equal a fresh rendering; and no proven row has a receipt for other inputs than this tree's.",
       kind = "engineering", verifier = "nickel", status = "tested-only",
-      where = "config/proof-ledger-schema.ncl, config/proof-ledger-fixtures/, crates/idaptik-proof-ledger/src/creusot.rs, just proof-ledger-check",
+      where = "config/proof-ledger-schema.ncl, config/proof-ledger-fixtures/, crates/idaptik-proof-ledger/src/receipt.rs, just proof-ledger-check",
       checker = "Nickel 1.16 contracts and cargo test in CI",
-      trust_boundary = "The schema checks the ledger's shape and its stated dependencies. A Creusot receipt is compared with the tree by digest. Nothing fetches the run it cites, nothing judges whether a row's sentence says what its sessions prove, and rows of the other verifiers carry no digest.",
+      trust_boundary = "The schema checks the ledger's shape and its stated dependencies. A proven row's receipt is compared with the tree by digest. Nothing fetches the run it cites, and nothing judges whether a row's sentence says what was proved.",
       receipt = ci "config-scenario-check (Nickel negative fixtures + round-trip)",
     },
   ],

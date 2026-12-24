@@ -215,16 +215,16 @@ Proof Witness Grades: not applicable. Every row is an engineering obligation and
 | `config/brand-schema.ncl, config/brand-fixtures/, just brand-check`
 | Contracts are checked at export time on the committed tokens and fixtures.
 
-| *TE-PROOF-LEDGER* This ledger satisfies proof-ledger-schema.ncl, which rejects each bad fixture; the committed JSON and PROOF-STATUS.adoc equal a fresh rendering; and no proven Creusot row has a receipt for other inputs than this tree's.
+| *TE-PROOF-LEDGER* This ledger satisfies proof-ledger-schema.ncl, which rejects each bad fixture; the committed JSON and PROOF-STATUS.adoc equal a fresh rendering; and no proven row has a receipt for other inputs than this tree's.
 | `tested-only`
 | Nickel 1.16 contracts and cargo test in CI
-| `config/proof-ledger-schema.ncl, config/proof-ledger-fixtures/, crates/idaptik-proof-ledger/src/creusot.rs, just proof-ledger-check`
-| The schema checks the ledger's shape and its stated dependencies. A Creusot receipt is compared with the tree by digest. Nothing fetches the run it cites, nothing judges whether a row's sentence says what its sessions prove, and rows of the other verifiers carry no digest.
+| `config/proof-ledger-schema.ncl, config/proof-ledger-fixtures/, crates/idaptik-proof-ledger/src/receipt.rs, just proof-ledger-check`
+| The schema checks the ledger's shape and its stated dependencies. A proven row's receipt is compared with the tree by digest. Nothing fetches the run it cites, and nothing judges whether a row's sentence says what was proved.
 |===
 
 == Receipts, dependencies and next actions
 
-A receipt is the CI job that checks the row and the run and commit it was last observed passing on. The job re-checks on every push; a receipt is not carried forward as a promise. A Creusot receipt also names the digest of what the run proved (kernel source, prover settings, toolchain), and `just proof-ledger-check` refuses the row once the tree no longer matches it.
+A receipt is the CI job that checks the row and the run and commit it was last observed passing on. The job re-checks on every push; a receipt is not carried forward as a promise. A proven row's receipt also names the digest of what the run proved (sources, settings, toolchain), and `just proof-ledger-check` refuses the row once the tree no longer matches it.
 
 === CR-RNG-NEW
 
@@ -323,19 +323,23 @@ A receipt is the CI job that checks the row and the run and commit it was last o
 
 === ID-ABI-OWNERSHIP
 
-* Receipt: `.github/workflows/ci.yml`, job "abi-model (Idris2 gate)", run 42629156912 at `c6b519d5e8e75dc8b5b754f119589abb99f2814e`.
+* Receipt: `.github/workflows/ci.yml`, job "abi-model (Idris2 gate)", run 51252421447 at `88cc5d51b510e3348c36bfeaf95dd20c5e0df114`.
+* Proved inputs: `82dfdc7d5d70fc17b3b242b5b95dbd646767d6ad8b8fb9eb454aefbbc3880d4c`.
 
 === ID-ABI-STRINGS
 
-* Receipt: `.github/workflows/ci.yml`, job "abi-model (Idris2 gate)", run 42629156912 at `c6b519d5e8e75dc8b5b754f119589abb99f2814e`.
+* Receipt: `.github/workflows/ci.yml`, job "abi-model (Idris2 gate)", run 51252421447 at `88cc5d51b510e3348c36bfeaf95dd20c5e0df114`.
+* Proved inputs: `82dfdc7d5d70fc17b3b242b5b95dbd646767d6ad8b8fb9eb454aefbbc3880d4c`.
 
 === ID-ABI-WIRE
 
-* Receipt: `.github/workflows/ci.yml`, job "abi-model (Idris2 gate)", run 42629156912 at `c6b519d5e8e75dc8b5b754f119589abb99f2814e`.
+* Receipt: `.github/workflows/ci.yml`, job "abi-model (Idris2 gate)", run 51252421447 at `88cc5d51b510e3348c36bfeaf95dd20c5e0df114`.
+* Proved inputs: `82dfdc7d5d70fc17b3b242b5b95dbd646767d6ad8b8fb9eb454aefbbc3880d4c`.
 
 === ID-ABI-RUN
 
-* Receipt: `.github/workflows/ci.yml`, job "abi-model (Idris2 gate)", run 42629156912 at `c6b519d5e8e75dc8b5b754f119589abb99f2814e`.
+* Receipt: `.github/workflows/ci.yml`, job "abi-model (Idris2 gate)", run 51252421447 at `88cc5d51b510e3348c36bfeaf95dd20c5e0df114`.
+* Proved inputs: `82dfdc7d5d70fc17b3b242b5b95dbd646767d6ad8b8fb9eb454aefbbc3880d4c`.
 
 === ID-HEADER-PARITY
 
@@ -344,18 +348,22 @@ A receipt is the CI job that checks the row and the run and commit it was last o
 === ID-VERIF-ORACLE-ECHO
 
 * Receipt: `.github/workflows/ci.yml`, job "abi-model (Idris2 gate)", run 51252421447 at `88cc5d51b510e3348c36bfeaf95dd20c5e0df114`.
+* Proved inputs: `43f3c8450e142671c8e679d47eaa074dfe78a1bc377dbb48dcc1495f3b3e6d5c`.
 
 === ID-VERIF-PROTOCOL
 
 * Receipt: `.github/workflows/ci.yml`, job "abi-model (Idris2 gate)", run 51252421447 at `88cc5d51b510e3348c36bfeaf95dd20c5e0df114`.
+* Proved inputs: `5ad241d1654adfb51b882f101be2ca1e69c8998a9af51b20f6455b54dd64cb64`.
 
 === ID-VERIF-PROTOCOL-CONTRACT
 
 * Receipt: `.github/workflows/ci.yml`, job "abi-model (Idris2 gate)", run 51252421447 at `88cc5d51b510e3348c36bfeaf95dd20c5e0df114`.
+* Proved inputs: `a4079450cd8f4ac86b616a56c2aa9ff99cfeb761c02ac3cfcab85a3221e99e3a`.
 
 === ID-VERIF-ZIGZAG-ASPECTS
 
 * Receipt: `.github/workflows/ci.yml`, job "abi-model (Idris2 gate)", run 51252421447 at `88cc5d51b510e3348c36bfeaf95dd20c5e0df114`.
+* Proved inputs: `c4e54bf4e2c4008dbd1f1b1cc79789005031507b5cb73a70cfeeed98d272b405`.
 
 === TE-DETERMINISM
 

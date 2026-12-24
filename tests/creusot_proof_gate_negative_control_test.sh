@@ -155,7 +155,7 @@ check_gate() {
   require_once "$job" '      - name: The run proved every session the ledger names' \
     "ledger denominator step" || bad=1
   require_once "$job" \
-    '        run: cargo run -q -p idaptik-proof-ledger --bin creusot-ledger -- run prove.log' \
+    '        run: cargo run -q -p idaptik-proof-ledger --bin proof-receipt -- creusot run prove.log' \
     "proved sessions compared with the ledger" || bad=1
 
   # --- Planted mutants: each must apply, translate
@@ -324,7 +324,7 @@ mut "$WORKFLOW"; sed -i '0,/persist-credentials: false/{s//persist-credentials: 
 sed -i 's|          persist-credentials: false|          persist-credentials: true|' "$tmp/mut"
 expect_refused "$tmp/mut" "$JUSTFILE" "persisted-credentials"
 # 16. Ledger denominator leg turned into a no-op.
-mut "$WORKFLOW"; sed -i 's|creusot-ledger -- run prove.log|creusot-ledger -- inputs|' "$tmp/mut"
+mut "$WORKFLOW"; sed -i 's|proof-receipt -- creusot run prove.log|proof-receipt -- creusot inputs|' "$tmp/mut"
 expect_refused "$tmp/mut" "$JUSTFILE" "ledger-denominator-dropped"
 # 17. One prove leg allowed to trust a committed prover cache.
 mut "$WORKFLOW"; sed -i '0,/--only prove --no-cache/s//--only prove/' "$tmp/mut"

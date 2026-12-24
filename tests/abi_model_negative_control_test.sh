@@ -106,6 +106,16 @@ check_gate() {
     "bootstrap failure guard" || bad=1
   require_once "$section" 'run: bash scripts/abi_model_check.sh' \
     "abi-model gate run" || bad=1
+  # The digests a ledger receipt records, printed only after the gate.
+  require_once "$section" \
+    'run: cargo run -q -p idaptik-proof-ledger --bin proof-receipt -- idris2 inputs' \
+    "proved-inputs leg" || bad=1
+  gate_line=$(first_line "$section" 'run: bash scripts/abi_model_check.sh')
+  inputs_line=$(first_line "$section" 'proof-receipt -- idris2 inputs')
+  if [ "${inputs_line:-0}" -le "${gate_line:-0}" ]; then
+    echo "FAIL: the proved inputs must be printed after the gate" >&2
+    bad=1
+  fi
   require_absent "$section" 'continue-on-error' \
     "abi-model continue-on-error" || bad=1
   # The one tolerated `|| true` is the bootstrap make, guarded
@@ -295,6 +305,21 @@ mutate "$WORKFLOW" "$tmp/ci4.yml" \
   's/git checkout v0.8.0/git checkout main/'
 expect_reject "unpinned Idris2 bootstrap" "$tmp/ci4.yml" "$GATE" \
   "Idris2 bootstrap pin"
+
+mutate "$WORKFLOW" "$tmp/ci5.yml" \
+  '/proof-receipt -- idris2 inputs/d'
+expect_reject "dropped proved-inputs leg" "$tmp/ci5.yml" "$GATE" \
+  "proved-inputs leg"
+
+# The whole leg moved ahead of the gate: digests of nothing checked.
+awk '/- name: ABI model gate/ && !done {
+    print "      - run: cargo run -q -p idaptik-proof-ledger --bin proof-receipt -- idris2 inputs"
+    done = 1
+  }
+  done && /^        run: cargo run -q -p idaptik-proof-ledger --bin proof-receipt/ { next }
+  { print }' "$WORKFLOW" > "$tmp/ci6.yml"
+expect_reject "inputs printed before the gate" "$tmp/ci6.yml" "$GATE" \
+  "must be printed after the gate"
 
 echo "abi-model negative controls: $checks checks, $failures failures"
 [ "$failures" -eq 0 ]

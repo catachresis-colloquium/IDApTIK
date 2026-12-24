@@ -17,12 +17,14 @@
 //!
 //! This crate renders and counts; it proves nothing. Whether a row is true is
 //! the receipt's business: the CI job each row names. What it does refuse, in
-//! [`creusot`], is a Creusot row whose receipt is about a different tree.
+//! [`receipt`], is a proven row whose receipt is about a different tree.
 
 use serde::Deserialize;
 use std::collections::BTreeMap;
 
 pub mod creusot;
+pub mod idris2;
+pub mod receipt;
 
 /// The closed status vocabulary (PROOF-POLICY §5), strongest first.
 pub const STATUSES: [&str; 5] = [
@@ -81,7 +83,7 @@ pub struct Receipt {
     pub job: String,
     pub run: u64,
     pub commit: String,
-    /// Digest of what the run proved ([`creusot::Tree::digest`]).
+    /// Digest of what the run proved ([`receipt::Basis::inputs`]).
     #[serde(default)]
     pub inputs: Option<String>,
 }
@@ -202,8 +204,8 @@ impl Ledger {
         o.push_str(
             "A receipt is the CI job that checks the row and the run and commit it was \
              last observed passing on. The job re-checks on every push; a receipt is \
-             not carried forward as a promise. A Creusot receipt also names the digest \
-             of what the run proved (kernel source, prover settings, toolchain), and \
+             not carried forward as a promise. A proven row's receipt also names the \
+             digest of what the run proved (sources, settings, toolchain), and \
              `just proof-ledger-check` refuses the row once the tree no longer matches \
              it.\n\n",
         );
