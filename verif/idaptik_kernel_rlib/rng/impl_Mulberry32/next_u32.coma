@@ -15,8 +15,8 @@ let%span srng'8 = "crates/idaptik-kernel/src/rng.rs" 69 28 69 63
 let%span srng'9 = "crates/idaptik-kernel/src/rng.rs" 69 13 69 64
 let%span srng'10 = "crates/idaptik-kernel/src/rng.rs" 70 18 70 20
 let%span srng'11 = "crates/idaptik-kernel/src/rng.rs" 70 12 70 21
-let%span snum = "../../tools/opt/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/creusot-std-0.13.0/src/std/num.rs" 338 26 338 48
-let%span snum'0 = "../../tools/opt/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/creusot-std-0.13.0/src/std/num.rs" 338 26 338 48
+let%span snum = "../../../.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/creusot-std-0.16.0/src/std/num.rs" 438 26 438 48
+let%span snum'0 = "../../../.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/creusot-std-0.16.0/src/std/num.rs" 438 26 438 48
 
 use creusot.int.UInt32
 use creusot.prelude.MutBorrow
@@ -25,16 +25,16 @@ use creusot.prelude.Any
 
 type t_Mulberry32 = { state: UInt32.t }
 
-let wrapping_add (self_: UInt32.t) (rhs: UInt32.t) (return (x: UInt32.t)) = any
-  [ return (result: UInt32.t) -> {[@stop_split] [@expl:wrapping_add ensures] [%#snum] result = UInt32.add self_ rhs}
+let wrapping_add (self: UInt32.t) (rhs: UInt32.t) (return (x: UInt32.t)) = any
+  [ return (result: UInt32.t) -> {[@stop_split] [@expl:wrapping_add ensures] [%#snum] result = UInt32.add self rhs}
     (! return {result}) ]
 
 predicate resolve_refmut_Mulberry32 [@inline:trivial] (_1: MutBorrow.t t_Mulberry32) = _1.final = _1.current
 
 meta "rewrite_def" predicate resolve_refmut_Mulberry32
 
-let wrapping_mul (self_: UInt32.t) (rhs: UInt32.t) (return (x: UInt32.t)) = any
-  [ return (result: UInt32.t) -> {[@stop_split] [@expl:wrapping_mul ensures] [%#snum'0] result = UInt32.mul self_ rhs}
+let wrapping_mul (self: UInt32.t) (rhs: UInt32.t) (return (x: UInt32.t)) = any
+  [ return (result: UInt32.t) -> {[@stop_split] [@expl:wrapping_mul ensures] [%#snum'0] result = UInt32.mul self rhs}
     (! return {result}) ]
 
 meta "compute_max_steps" 1000000

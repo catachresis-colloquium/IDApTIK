@@ -20,7 +20,7 @@
 # the vacuous-gate shape #296 exists to catch.
 #
 # Scope, stated plainly: this guards the declared denominator and
-# wiring (exactly the eight test-ghost packages, seven clippy
+# wiring (exactly the eight test-ghost packages, --no-fail-fast, seven clippy
 # packages, fmt check; bevy test+clippy on idaptik-bevy with
 # -D warnings; exit-code propagation in both jobs; no
 # continue-on-error, no `|| true` on a gate line). It does NOT run
@@ -129,7 +129,10 @@ check_legs() {
       if (bevy_exit != 2) fail("bevy-frontend test and clippy legs must both propagate with exit \"$rc\", found " bevy_exit + 0)
       if (recipes != 1) fail("expected exactly one test-ghost recipe, found " recipes + 0)
       if (ntest != 1) fail("test-ghost recipe must have exactly one cargo test line, found " ntest + 0)
-      else check_packages(test_line, "idaptik-core idaptik-tui idaptik-ffi idaptik-net idaptik-evil-weevil idaptik-persist idaptik-brand idaptik-proof-ledger", "test-ghost cargo test")
+      else {
+        check_packages(test_line, "idaptik-core idaptik-tui idaptik-ffi idaptik-net idaptik-evil-weevil idaptik-persist idaptik-brand idaptik-proof-ledger", "test-ghost cargo test")
+        if (test_line !~ / --no-fail-fast$/) fail("test-ghost cargo test line must end with --no-fail-fast")
+      }
       if (nclippy != 1) fail("test-ghost recipe must have exactly one cargo clippy line, found " nclippy + 0)
       else {
         check_packages(clippy_line, "idaptik-core idaptik-tui idaptik-net idaptik-evil-weevil idaptik-persist idaptik-brand idaptik-proof-ledger", "test-ghost cargo clippy")
@@ -198,6 +201,9 @@ expect_fail "an unrecorded extra package is refused" "$WORKFLOW" "$f" "test-ghos
 
 f=$(mutant_just swallow-test '/^    cargo test /s/$/ || true/')
 expect_fail "|| true on the cargo test line is refused" "$WORKFLOW" "$f" "must not swallow a gate exit code"
+
+f=$(mutant_just fail-fast '/^    cargo test /s/ --no-fail-fast$//')
+expect_fail "dropping --no-fail-fast is refused" "$WORKFLOW" "$f" "must end with --no-fail-fast"
 
 awk '/^test-ghost:$/ { r = 1 } r && /^    cargo fmt/ { r = 0; next } { print }' \
   "$JUSTFILE" > "$tmp/no-fmt.just"

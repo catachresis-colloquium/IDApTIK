@@ -1,0 +1,14 @@
+SPDX-License-Identifier: AGPL-3.0-or-later
+Deliberate fault D15 for a testing experiment. Do not apply to a branch that ships. See ../README.md.
+
+--- a/crates/idaptik-core/src/scenario/sim/mod.rs
++++ b/crates/idaptik-core/src/scenario/sim/mod.rs
+@@ -1463,7 +1463,7 @@
+             let t = self.state.t;
+             if let Some(d) = self.state.doors.get_mut(di) {
+                 d.open = d.open.max(c::BADGE_OPEN);
+-                if !d.badge_logged {
++                if d.badge_logged {
+                     d.badge_logged = true;
+                     let door_id = d.id.clone();
+                     if let Some(slot) = self.state.throttles.badge.get_mut(di)

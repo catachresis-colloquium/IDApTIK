@@ -1,0 +1,14 @@
+SPDX-License-Identifier: AGPL-3.0-or-later
+Deliberate fault D07 for a testing experiment. Do not apply to a branch that ships. See ../README.md.
+
+--- a/crates/idaptik-core/src/scenario/sim/mod.rs
++++ b/crates/idaptik-core/src/scenario/sim/mod.rs
+@@ -1134,7 +1134,7 @@
+     fn ssh_and_report(&mut self, host: String) {
+         match self.state.agents.hacker.ssh(&self.graph, &host) {
+             Ok(_) => {
+-                let hops = self.state.agents.hacker.hops();
++                let hops = self.state.agents.infiltrator.hops();
+                 self.events.push(Event::PivotOpened { host, hops });
+             }
+             Err(reason) => self.events.push(Event::PivotDenied { host, reason }),

@@ -1,0 +1,14 @@
+SPDX-License-Identifier: AGPL-3.0-or-later
+Deliberate fault D05 for a testing experiment. Do not apply to a branch that ships. See ../README.md.
+
+--- a/crates/idaptik-core/src/scenario/sim/mod.rs
++++ b/crates/idaptik-core/src/scenario/sim/mod.rs
+@@ -1353,7 +1353,7 @@
+         };
+         let ag = self.preset.alert_gain;
+         self.state.alert = clamp(
+-            self.state.alert + (spec.alert_gain + extra) * ag,
++            self.state.alert - (spec.alert_gain + extra) * ag,
+             0.0,
+             100.0,
+         );
