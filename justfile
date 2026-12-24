@@ -762,6 +762,11 @@ proof-ledger-regen:
     cargo test -q -p idaptik-proof-ledger regenerate_proof_status_adoc -- --ignored
     @echo "proof-ledger: proof-ledger.json and PROOF-STATUS.adoc regenerated"
 
+# What a Creusot run on this tree would prove, and the digest a ledger receipt
+# records for it. The `Creusot proof` job prints the same digest after proving.
+creusot-inputs:
+    cargo run -q -p idaptik-proof-ledger --bin creusot-ledger -- inputs
+
 # Render the brand sheet (every colour token and the type ramp in each bundled
 # face) in a window; `--screenshot PATH` saves a PNG after the first frames.
 # Arguments are forwarded one for one, so a path with spaces stays one argument.
