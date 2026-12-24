@@ -338,7 +338,7 @@ expect_refuse "justfile gate body dropped" \
   "$SELF_TEST" "secret-gate recipe body"
 expect_refuse "suite dropped from fixture-tests" \
   "$SCANNER" "$WORKFLOW" \
-  "$(mutant just-no-lane 's| fixtures-must-test secret-scan-gate-test| fixtures-must-test|' just)" \
+  "$(mutant just-no-lane '/^fixture-tests:/s| secret-scan-gate-test||' just)" \
   "$SELF_TEST" "fixture-tests must include secret-scan-gate-test"
 expect_refuse "planted-secret case removed" \
   "$SCANNER" "$WORKFLOW" "$JUSTFILE" \
