@@ -1,16 +1,16 @@
-(* #"crates/idaptik-kernel/src/contrast.rs" 47 0 47 47 *)
+(* #"crates/idaptik-kernel/src/contrast.rs" 59 0 59 47 *)
 
-let%span scontrast = "crates/idaptik-kernel/src/contrast.rs" 48 4 48 8
-let%span scontrast'0 = "crates/idaptik-kernel/src/contrast.rs" 48 4 48 21
-let%span scontrast'1 = "crates/idaptik-kernel/src/contrast.rs" 48 24 48 28
-let%span scontrast'2 = "crates/idaptik-kernel/src/contrast.rs" 48 24 48 41
-let%span scontrast'3 = "crates/idaptik-kernel/src/contrast.rs" 48 4 48 41
-let%span scontrast'4 = "crates/idaptik-kernel/src/contrast.rs" 48 44 48 47
-let%span scontrast'5 = "crates/idaptik-kernel/src/contrast.rs" 48 44 48 60
-let%span scontrast'6 = "crates/idaptik-kernel/src/contrast.rs" 48 4 48 60
-let%span scontrast'7 = "crates/idaptik-kernel/src/contrast.rs" 44 50 44 103
-let%span scontrast'8 = "crates/idaptik-kernel/src/contrast.rs" 45 49 45 92
-let%span scontrast'9 = "crates/idaptik-kernel/src/contrast.rs" 46 49 46 74
+let%span scontrast = "crates/idaptik-kernel/src/contrast.rs" 60 4 60 8
+let%span scontrast'0 = "crates/idaptik-kernel/src/contrast.rs" 60 4 60 21
+let%span scontrast'1 = "crates/idaptik-kernel/src/contrast.rs" 60 24 60 28
+let%span scontrast'2 = "crates/idaptik-kernel/src/contrast.rs" 60 24 60 41
+let%span scontrast'3 = "crates/idaptik-kernel/src/contrast.rs" 60 4 60 41
+let%span scontrast'4 = "crates/idaptik-kernel/src/contrast.rs" 60 44 60 47
+let%span scontrast'5 = "crates/idaptik-kernel/src/contrast.rs" 60 44 60 60
+let%span scontrast'6 = "crates/idaptik-kernel/src/contrast.rs" 60 4 60 60
+let%span scontrast'7 = "crates/idaptik-kernel/src/contrast.rs" 50 50 50 103
+let%span scontrast'8 = "crates/idaptik-kernel/src/contrast.rs" 51 49 51 92
+let%span scontrast'9 = "crates/idaptik-kernel/src/contrast.rs" 52 49 52 74
 
 use creusot.int.UInt32
 use creusot.int.UInt64
@@ -21,7 +21,7 @@ meta "compute_max_steps" 1000000
 
 meta "select_lsinst" "all"
 
-let luminance [#"crates/idaptik-kernel/src/contrast.rs" 47 0 47 47] (r: UInt32.t) (g: UInt32.t) (b: UInt32.t)
+let luminance [#"crates/idaptik-kernel/src/contrast.rs" 59 0 59 47] (r: UInt32.t) (g: UInt32.t) (b: UInt32.t)
   (return (x: UInt64.t)) = {[@stop_split] [@expl:luminance requires] [%#scontrast'7] UInt32.t'int r <= 1000000
   /\ UInt32.t'int g <= 1000000 /\ UInt32.t'int b <= 1000000}
   (! bb0

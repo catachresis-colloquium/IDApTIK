@@ -25,6 +25,7 @@ use std::collections::BTreeMap;
 pub mod creusot;
 pub mod idris2;
 pub mod receipt;
+pub mod verus;
 
 /// The closed status vocabulary (PROOF-POLICY §5), strongest first.
 pub const STATUSES: [&str; 5] = [
@@ -69,7 +70,8 @@ pub struct Row {
     pub depends_on: Vec<String>,
     #[serde(default)]
     pub covers: Vec<String>,
-    /// The Creusot sessions this row rests on, relative to [`creusot::SESSIONS`].
+    /// What this row rests on: Creusot sessions, relative to
+    /// [`creusot::SESSIONS`], or the functions Verus verified.
     #[serde(default)]
     pub sessions: Vec<String>,
     #[serde(default)]

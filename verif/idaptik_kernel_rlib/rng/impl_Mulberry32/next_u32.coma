@@ -1,20 +1,20 @@
-(* #"crates/idaptik-kernel/src/rng.rs" 65 4 65 37 *)
+(* #"crates/idaptik-kernel/src/rng.rs" 90 4 90 37 *)
 
 (* rng::Mulberry32 *)
 
-let%span srng = "crates/idaptik-kernel/src/rng.rs" 66 45 66 56
-let%span srng'0 = "crates/idaptik-kernel/src/rng.rs" 66 21 66 57
-let%span srng'1 = "crates/idaptik-kernel/src/rng.rs" 68 23 68 25
-let%span srng'2 = "crates/idaptik-kernel/src/rng.rs" 68 17 68 26
-let%span srng'3 = "crates/idaptik-kernel/src/rng.rs" 68 45 68 46
-let%span srng'4 = "crates/idaptik-kernel/src/rng.rs" 68 12 68 47
-let%span srng'5 = "crates/idaptik-kernel/src/rng.rs" 69 39 69 40
-let%span srng'6 = "crates/idaptik-kernel/src/rng.rs" 69 33 69 41
-let%span srng'7 = "crates/idaptik-kernel/src/rng.rs" 69 60 69 62
-let%span srng'8 = "crates/idaptik-kernel/src/rng.rs" 69 28 69 63
-let%span srng'9 = "crates/idaptik-kernel/src/rng.rs" 69 13 69 64
-let%span srng'10 = "crates/idaptik-kernel/src/rng.rs" 70 18 70 20
-let%span srng'11 = "crates/idaptik-kernel/src/rng.rs" 70 12 70 21
+let%span srng = "crates/idaptik-kernel/src/rng.rs" 91 45 91 56
+let%span srng'0 = "crates/idaptik-kernel/src/rng.rs" 91 21 91 57
+let%span srng'1 = "crates/idaptik-kernel/src/rng.rs" 93 23 93 25
+let%span srng'2 = "crates/idaptik-kernel/src/rng.rs" 93 17 93 26
+let%span srng'3 = "crates/idaptik-kernel/src/rng.rs" 93 45 93 46
+let%span srng'4 = "crates/idaptik-kernel/src/rng.rs" 93 12 93 47
+let%span srng'5 = "crates/idaptik-kernel/src/rng.rs" 94 39 94 40
+let%span srng'6 = "crates/idaptik-kernel/src/rng.rs" 94 33 94 41
+let%span srng'7 = "crates/idaptik-kernel/src/rng.rs" 94 60 94 62
+let%span srng'8 = "crates/idaptik-kernel/src/rng.rs" 94 28 94 63
+let%span srng'9 = "crates/idaptik-kernel/src/rng.rs" 94 13 94 64
+let%span srng'10 = "crates/idaptik-kernel/src/rng.rs" 95 18 95 20
+let%span srng'11 = "crates/idaptik-kernel/src/rng.rs" 95 12 95 21
 let%span snum = "../../../.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/creusot-std-0.16.0/src/std/num.rs" 438 26 438 48
 let%span snum'0 = "../../../.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/creusot-std-0.16.0/src/std/num.rs" 438 26 438 48
 
@@ -41,7 +41,7 @@ meta "compute_max_steps" 1000000
 
 meta "select_lsinst" "all"
 
-let next_u32 [#"crates/idaptik-kernel/src/rng.rs" 65 4 65 37] (self: MutBorrow.t t_Mulberry32) (return (x: UInt32.t)) =
+let next_u32 [#"crates/idaptik-kernel/src/rng.rs" 90 4 90 37] (self: MutBorrow.t t_Mulberry32) (return (x: UInt32.t)) =
 (! bb0
   [ bb0 = s0
     [ s0 = wrapping_add [%#srng'0] {self.current.state} {[%#srng] (1831565813: UInt32.t)}

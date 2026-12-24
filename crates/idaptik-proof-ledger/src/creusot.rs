@@ -28,7 +28,7 @@ pub const CANARY_WORKFLOW: &str = ".github/workflows/creusot-shared-canary.yml";
 pub const SESSIONS: &str = "verif/idaptik_kernel_rlib";
 
 const LOCK: &str = "Cargo.lock";
-const WORKSPACE: &str = "Cargo.toml";
+pub(crate) const WORKSPACE: &str = "Cargo.toml";
 const KERNEL: &str = "crates/idaptik-kernel";
 const PROVER_CONFIG: &str = "why3find.json";
 /// Cargo settings that can replace a dependency without touching the lock file
@@ -96,6 +96,17 @@ fn refuse_outside_source(path: &str, text: &str) -> Result<(), String> {
         )),
         None => Ok(()),
     }
+}
+
+/// The manifest lines for the kernel crate, the source both Rust verifiers read.
+pub(crate) fn kernel_lines(tree: &Tree) -> Result<Vec<String>, String> {
+    let files = tree.files.iter().filter(|(p, _)| p.starts_with(KERNEL));
+    files
+        .map(|(path, text)| {
+            refuse_outside_source(path, text)?;
+            tree.file_line(path)
+        })
+        .collect()
 }
 
 /// `version` and `checksum` of the one `[[package]]` with this name.
@@ -170,13 +181,11 @@ impl Tree {
                 lines.push(format!("{path}\tabsent"));
             }
         }
-        for (path, text) in &self.files {
-            if path.starts_with(KERNEL) {
-                refuse_outside_source(path, text)?;
-            } else if path != PROVER_CONFIG && !CARGO_CONFIG.contains(&path.as_str()) {
-                continue;
+        lines.extend(kernel_lines(self)?);
+        for path in self.files.keys() {
+            if path == PROVER_CONFIG || CARGO_CONFIG.contains(&path.as_str()) {
+                lines.push(self.file_line(path)?);
             }
-            lines.push(self.file_line(path)?);
         }
         Ok(lines.join("\n") + "\n")
     }
@@ -238,7 +247,7 @@ impl Ledger {
     /// not the same set, each claimed once; empty when they match.
     pub fn session_mismatches(&self, on_disk: &BTreeSet<String>) -> Vec<String> {
         let mut claimed: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
-        for r in &self.rows {
+        for r in self.rows.iter().filter(|r| r.verifier == "creusot") {
             for s in &r.sessions {
                 claimed.entry(s).or_default().push(&r.id);
             }

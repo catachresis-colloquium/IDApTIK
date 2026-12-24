@@ -1,10 +1,10 @@
-(* #"crates/idaptik-kernel/src/trace.rs" 20 16 20 21 *)
+(* #"crates/idaptik-kernel/src/trace.rs" 23 16 23 21 *)
 
 (* <trace::Trace as std::clone::Clone> *)
 
 let%span snum = "../../../.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/creusot-std-0.16.0/src/std/num.rs" 89 26 89 33
-let%span strace = "crates/idaptik-kernel/src/trace.rs" 23 4 23 17
-let%span strace'0 = "crates/idaptik-kernel/src/trace.rs" 24 4 24 18
+let%span strace = "crates/idaptik-kernel/src/trace.rs" 30 4 30 17
+let%span strace'0 = "crates/idaptik-kernel/src/trace.rs" 31 4 31 18
 
 use creusot.int.UInt32
 use creusot.prelude.Any
@@ -18,7 +18,7 @@ meta "compute_max_steps" 1000000
 
 meta "select_lsinst" "all"
 
-let clone_Trace [#"crates/idaptik-kernel/src/trace.rs" 20 16 20 21] (self: t_Trace) (return (x: t_Trace)) = (! bb0
+let clone_Trace [#"crates/idaptik-kernel/src/trace.rs" 23 16 23 21] (self: t_Trace) (return (x: t_Trace)) = (! bb0
   [ bb0 = s0
     [ s0 = [ &_4 <- self.progress ] s1
     | s1 = clone_u32 [%#strace] {_4} (fun (_x: UInt32.t) -> [ &_2 <- _x ] s2)

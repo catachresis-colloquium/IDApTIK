@@ -1,0 +1,50 @@
+# SPDX-License-Identifier: MPL-2.0
+# Verus on the IDApTIK proof kernel: the second default verifier for first-party
+# Rust (PROOF-POLICY 1.2). Creusot's own job is creusot-proof.yml.
+#
+# The check is scripts/verus_check.sh, which runs the same way on a desk. It
+# verifies the shipped crate, plants one fault in each function the proof ledger
+# claims and requires the prover to reject it there, and compares the result
+# with the ledger. The pins live in that script, once.
+#
+# DEVIATION (PROOF-POLICY 6), open. Leg: Verus on crates/idaptik-kernel. Tool:
+# Verus 0.2026.12.20.7c69201 from its GitHub release archive, checked against
+# the SHA-256 in the script, and its version asserted before it is used. Reason:
+# guix.scm has no Verus package. The proof ledger's Verus rows record the same.
+#
+# No `paths:` filter and no matrix, for the reasons creusot-proof.yml gives.
+# No actions either, so there is nothing to add to actions.lock.
+
+name: Verus Proof
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  proof:
+    name: Verus proof
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        run: |
+          git init .
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          git fetch --no-tags --depth=1 origin "$GITHUB_SHA"
+          git checkout --detach --force FETCH_HEAD
+      - name: Install the pinned Verus release
+        run: bash scripts/verus_check.sh --install
+      - name: Verify the kernel, reject the planted faults, compare with the ledger
+        run: bash scripts/verus_check.sh
+      # After the check, so it prints only what this run has just proved.
+      - name: Print the inputs this run proved
+        run: cargo run -q -p idaptik-proof-ledger --bin proof-receipt -- verus inputs

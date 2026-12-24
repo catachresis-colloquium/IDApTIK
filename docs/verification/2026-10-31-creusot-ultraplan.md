@@ -78,6 +78,11 @@ Existing evidence inputs:
   0.16.0 on 2026-12-11. For those thirteen days no obligation was checked while
   the proof ledger still said `proven`. A proven Creusot row now fails its gate
   as soon as the pins or the kernel differ from what its receipt proved.
+- Verus, the second default verifier, joined on 2026-12-24
+  (`.github/workflows/verus-proof.yml`, release 0.2026.12.20.7c69201, Rust
+  1.100.1). Its contracts are on the shipped functions, beside the Pearlite
+  ones, and restate them. It covers the 12 hand-written integer functions of the
+  kernel; the derived impls and the two float functions are not claimed.
 - Normal project toolchain: Rust 1.97.1. Preserve separate toolchains; do not
   assume the proof nightly can compile the entire Bevy dependency graph.
 - `crates/CREUSOT-CLASSIFICATION.tsv`, `crates/CREUSOT-PROOF-DEBT.tsv`,

@@ -11,8 +11,8 @@
 //! prover and no network, and refuses a proven row when it differs, when the
 //! row names another checker than the job runs, or when the receipt is from
 //! another job. What counts as an input is each verifier's own business:
-//! [`crate::creusot`] and [`crate::idris2`] answer it. A verifier with no
-//! answer here cannot have a proven row.
+//! [`crate::creusot`], [`crate::verus`] and [`crate::idris2`] answer it. A
+//! verifier with no answer here cannot have a proven row.
 //!
 //! What this does not check, and a reviewer must:
 //!
@@ -20,7 +20,7 @@
 //!   proved, so the two can be compared; nothing here fetches it.
 //! * that a row's sentence says what was proved. The sentence is prose.
 
-use crate::{Ledger, Row, creusot, idris2};
+use crate::{Ledger, Row, creusot, idris2, verus};
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
@@ -101,6 +101,7 @@ impl Tree {
     pub fn load(root: &Path) -> Result<Tree, String> {
         let mut paths = creusot::input_paths(root)?;
         paths.extend(idris2::input_paths(root)?);
+        paths.push(verus::SCRIPT.into());
         let mut files = BTreeMap::new();
         for p in paths {
             let bytes = std::fs::read(root.join(&p)).map_err(|e| format!("{p}: {e}"))?;
@@ -134,10 +135,8 @@ impl Tree {
     /// What `row`'s receipt must say to be about this tree.
     pub fn basis(&self, row: &Row) -> Result<Basis, String> {
         match row.verifier.as_str() {
-            // A row that names sessions is a Creusot row whatever it calls its
-            // verifier; the schema refuses the mismatch, and so does this.
-            _ if !row.sessions.is_empty() => self.creusot_basis(),
             "creusot" => self.creusot_basis(),
+            "verus" => self.verus_basis(),
             "idris2" => self.idris2_basis(&row.location),
             other => Err(format!("nothing ties a {other} receipt to the tree")),
         }
@@ -192,7 +191,7 @@ impl Ledger {
             if want.postulates && r.status == "proven" {
                 refuse("rests on a waived escape, so it is proven-with-postulates".into());
             }
-            if r.verifier == "creusot" && r.sessions.is_empty() {
+            if matches!(r.verifier.as_str(), "creusot" | "verus") && r.sessions.is_empty() {
                 refuse("names no proof session".into());
             }
         }
@@ -225,7 +224,7 @@ pub(crate) mod testing {
     pub fn honest(tree: &Tree, verifier: &str) -> Ledger {
         let mut l = Ledger::load();
         for r in &mut l.rows {
-            let debt = verifier == "creusot" && r.sessions.is_empty();
+            let debt = verifier != "idris2" && r.sessions.is_empty();
             if r.verifier != verifier || debt {
                 r.status = "open".into();
                 r.receipt = None;
@@ -313,7 +312,7 @@ mod tests {
                 r.receipt.as_mut().unwrap().workflow = creusot::CANARY_WORKFLOW.into()
             }),
         ];
-        for verifier in ["creusot", "idris2"] {
+        for verifier in ["creusot", "verus", "idris2"] {
             let good = honest(&t, verifier);
             let i = good.rows.iter().position(Row::is_proven).unwrap();
             for (reason, plant) in faults {
@@ -338,14 +337,17 @@ mod tests {
     #[test]
     fn relabelling_a_row_does_not_take_it_out_of_the_gate() {
         let t = tree();
-        for from in ["creusot", "idris2"] {
+        for from in ["creusot", "verus", "idris2"] {
             let good = honest(&t, from);
             let i = good.rows.iter().position(Row::is_proven).unwrap();
-            for to in ["verus", "tests", "nickel", "agda"] {
+            for to in ["creusot", "verus", "idris2", "tests", "nickel", "agda"] {
+                if to == from {
+                    continue;
+                }
                 let mut l = good.clone();
                 l.rows[i].verifier = to.into();
                 l.rows[i].receipt.as_mut().unwrap().inputs = Some("0".repeat(64));
-                assert_eq!(l.overclaims(&t).len(), 1, "{from} as {to}");
+                assert!(!l.overclaims(&t).is_empty(), "{from} as {to}");
             }
         }
     }

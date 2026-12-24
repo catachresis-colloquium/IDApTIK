@@ -15,4 +15,4 @@ creusot-std = "0.16.0"
 # a real cfg and warns on every use. Declaring it here keeps the warning active
 # for genuine typos while silencing the 24 false positives.
 [lints.rust]
-unexpected_cfgs = { level = "warn", check-cfg = ['cfg(creusot)'] }
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(creusot)', 'cfg(verus_keep_ghost)'] }
