@@ -10,9 +10,9 @@ module Trace
 -- Still no implementation exists; this is the conformance mechanism
 -- ready for one, not a claim about one.
 
-%default total
-
 import OracleEcho
+
+%default total
 
 ||| Executable transition function mirroring `OracleStep`.
 public export
@@ -146,9 +146,9 @@ traceSound : (s : OracleState) -> (es : List OracleEvent) ->
              runFrom s es = Just s' -> Path s es s'
 traceSound s [] Refl = Done
 traceSound s (e :: es) prf with (step s e) proof eq
-  traceSound s (e :: es) prf | Just s' =
-    Via (stepSound s e eq) (traceSound s' es prf)
-  traceSound s (e :: es) Refl | Nothing impossible
+  traceSound s (e :: es) prf | Just next =
+    Via (stepSound s e eq) (traceSound next es prf)
+  traceSound s (e :: es) prf | Nothing = absurd prf
 
 ||| Trace completeness: a permitted path is accepted.
 public export

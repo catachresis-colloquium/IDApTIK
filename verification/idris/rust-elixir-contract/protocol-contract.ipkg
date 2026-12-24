@@ -1,0 +1,11 @@
+package idaptik-protocol-contract
+version = 0.1.0
+authors = "IDApTIK contributors"
+brief = "Idris2 design-stage contract for the Rust/Elixir protocol boundary (issue #286)"
+
+sourcedir = "."
+depends = base
+
+modules = ProtocolContract
+
+opts = "--total"

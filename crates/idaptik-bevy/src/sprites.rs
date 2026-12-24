@@ -178,7 +178,6 @@ pub fn painted_bundle(p: &Painted, at: Vec2, z: f32, color: Color) -> impl Bundl
     )
 }
 
-
 //## Molter
 
 /// Molter's frames. Molter is a mole named after Voltaire — in the core he is
@@ -575,7 +574,10 @@ mod gait_tests {
             assert!(colours.len() <= 10, "{frame:?} palette {}", colours.len());
             // Nose, claw and frame-light are present in every frame.
             for want in ['N', 'C', 'T'] {
-                assert!(colours.contains(&molter_colour(want).unwrap()), "{frame:?} lacks {want}");
+                assert!(
+                    colours.contains(&molter_colour(want).unwrap()),
+                    "{frame:?} lacks {want}"
+                );
             }
         }
         assert!(MOLTER_IDLE.iter().all(|row| row.chars().count() == 28));
@@ -583,7 +585,12 @@ mod gait_tests {
 
     #[test]
     fn every_actor_has_poses_and_molter_is_not_the_vacuum() {
-        for actor in [Actor::Infiltrator, Actor::Guard, Actor::Hacker, Actor::Molter] {
+        for actor in [
+            Actor::Infiltrator,
+            Actor::Guard,
+            Actor::Hacker,
+            Actor::Molter,
+        ] {
             assert!(!Pose::all_for(actor).is_empty());
         }
         let molter = Pose::all_for(Actor::Molter);

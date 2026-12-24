@@ -43,11 +43,26 @@ updates:
 
   # Rust/Cargo — the gameplay-truth workspace, the frontends, and the pinned
   # burble-client git dependency.
+  #
+  # creusot-std is ignored here, deliberately. It is not an ordinary
+  # dependency: the Creusot tool pin in .github/workflows/creusot-proof.yml
+  # (CREUSOT_VERSION / CREUSOT_REF, with its paired rust nightly) and the
+  # creusot_version input in .github/workflows/creusot-shared-canary.yml must
+  # name the same release as the creusot-std the kernel depends on, or every
+  # Creusot leg fails. Dependabot has now bumped creusot-std on its own three
+  # times (most recently to 0.16.0 against v0.15.0 workflow pins), each time
+  # turning the Creusot checks red until a maintainer re-pinned the workflows
+  # by hand. So creusot-std moves only in a hand-made change that updates the
+  # dependency, both workflow pins, the paired nightly and the negative-control
+  # version strings together. Do not remove this ignore without that pairing;
+  # tests/ci_security_config_test.sh fails if the ignore disappears.
   - package-ecosystem: "cargo"
     directory: "/"
     schedule:
       interval: "weekly"
     open-pull-requests-limit: 5
+    ignore:
+      - dependency-name: "creusot-std"
 
   # Rust/Cargo — the cargo-fuzz crate (#309). It is deliberately outside the
   # root workspace (nightly + libFuzzer), so the `/` block above does not
