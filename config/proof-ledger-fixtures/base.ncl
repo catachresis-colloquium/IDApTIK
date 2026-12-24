@@ -6,6 +6,7 @@ let receipt_value = {
   job = "proof",
   run = 1,
   commit = "a62cc9f9949f556f751597e71be55f18512a0287",
+  inputs = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
 } in
 {
   policy = {
@@ -24,6 +25,7 @@ let receipt_value = {
     checker = "c",
     trust_boundary = "t",
     receipt = receipt_value,
+    sessions = ["s"],
   },
   verus = {
     id = "VE-ONE",
