@@ -46,6 +46,9 @@ pub struct Basis {
     /// The workflow and job whose runs count.
     pub workflow: &'static str,
     pub job: &'static str,
+    /// The run rests on something it did not prove, on the record, so the row
+    /// may say no more than `proven-with-postulates`.
+    pub postulates: bool,
 }
 
 pub(crate) fn sha256_hex(bytes: &[u8]) -> String {
@@ -100,7 +103,11 @@ impl Tree {
         paths.extend(idris2::input_paths(root)?);
         let mut files = BTreeMap::new();
         for p in paths {
-            let text = std::fs::read_to_string(root.join(&p)).map_err(|e| format!("{p}: {e}"))?;
+            let bytes = std::fs::read(root.join(&p)).map_err(|e| format!("{p}: {e}"))?;
+            // A stray binary file is for whoever it belongs to to refuse. It
+            // must not stop the rest from being read, nor look unchanged.
+            let text = String::from_utf8(bytes)
+                .unwrap_or_else(|e| format!("not text: {}", sha256_hex(e.as_bytes())));
             files.insert(p, text);
         }
         Ok(Tree {
@@ -181,6 +188,9 @@ impl Ledger {
                     "its receipt is from job \"{}\" of {}, which does not check it",
                     x.job, x.workflow
                 ));
+            }
+            if want.postulates && r.status == "proven" {
+                refuse("rests on a waived escape, so it is proven-with-postulates".into());
             }
             if r.verifier == "creusot" && r.sessions.is_empty() {
                 refuse("names no proof session".into());

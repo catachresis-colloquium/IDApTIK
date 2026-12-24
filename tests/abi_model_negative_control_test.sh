@@ -147,6 +147,14 @@ check_gate() {
     "typecheck leg" || bad=1
   require_once "$gate" 'idaptik-abi.ipkg no longer passes --total' \
     "--total leg" || bad=1
+  require_once "$gate" 'require_no_holes "$ABI_DIR" src' \
+    "no-holes leg (model)" || bad=1
+  require_once "$gate" 'require_no_holes "${pkg_dir%/}" .' \
+    "no-holes leg (verification packages)" || bad=1
+  require_once "$gate" "|| fail \"\$module leaves something unproved" \
+    "no-holes failure propagation" || bad=1
+  require_once "$gate" '[ "$asked" -gt 0 ]' \
+    "no-holes non-vacuous leg" || bad=1
   require_once "$gate" 'session: tick + snapshot + free complete' \
     "smoke session leg" || bad=1
   require_once "$gate" 'smoke: interior NUL rejected' \
@@ -255,6 +263,11 @@ mutate "$GATE" "$tmp/g4.sh" \
   '/no longer passes --total/d'
 expect_reject "dropped --total leg" "$WORKFLOW" "$tmp/g4.sh" \
   "--total leg"
+
+mutate "$GATE" "$tmp/g4h.sh" \
+  '/require_no_holes "\${pkg_dir%\/}" \./d'
+expect_reject "verification packages not asked for holes" "$WORKFLOW" "$tmp/g4h.sh" \
+  "no-holes leg (verification packages)"
 
 mutate "$GATE" "$tmp/g5.sh" \
   '/natChars comparator rejects a wrong renderer/d'

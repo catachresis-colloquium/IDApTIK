@@ -193,6 +193,8 @@ impl Tree {
             inputs: self.creusot_digest()?,
             workflow: PROOF_WORKFLOW,
             job: PROOF_JOB,
+            // A trusted function has no session, so no proven row rests on one.
+            postulates: false,
         })
     }
 }
@@ -457,6 +459,13 @@ mod tests {
             put(added, "x");
             let d = Tree::load(&dir).unwrap().creusot_digest().unwrap();
             assert!(!seen.contains(&d), "{added} did not change the digest");
+            seen.push(d);
+        }
+        // A file that is not text cannot be read as one, but it still counts.
+        for bytes in [[0xff_u8], [0xfe]] {
+            std::fs::write(dir.join("crates/idaptik-kernel/table.bin"), bytes).unwrap();
+            let d = Tree::load(&dir).unwrap().creusot_digest().unwrap();
+            assert!(!seen.contains(&d), "{bytes:?} did not change the digest");
             seen.push(d);
         }
         std::fs::remove_dir_all(&dir).unwrap();

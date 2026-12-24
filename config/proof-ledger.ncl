@@ -51,7 +51,7 @@ let idris_receipt = {
   run = 51252421447,
   commit = "88cc5d51b510e3348c36bfeaf95dd20c5e0df114",
 } in
-let abi_receipt = idris_receipt & { inputs = "82dfdc7d5d70fc17b3b242b5b95dbd646767d6ad8b8fb9eb454aefbbc3880d4c" } in
+let abi_receipt = idris_receipt & { inputs = "432aa8c8f3ff3bd7631043f9521a3d3c57226ecdc4b66683620165d23f85c447" } in
 
 {
   schema_version = "1",
@@ -290,7 +290,7 @@ let abi_receipt = idris_receipt & { inputs = "82dfdc7d5d70fc17b3b242b5b95dbd6467
       where = "verification/idris/oracle-echo",
       checker = idris_verif_checker,
       trust_boundary = "A design-stage model; no Oracle implementation exists to conform to it.",
-      receipt = idris_receipt & { inputs = "43f3c8450e142671c8e679d47eaa074dfe78a1bc377dbb48dcc1495f3b3e6d5c" },
+      receipt = idris_receipt & { inputs = "7a6710e2f572284d7d2551c59f716d82291592ac3e3e9b166da919b85a2ae396" },
     },
     {
       id = "ID-VERIF-PROTOCOL",
@@ -299,7 +299,7 @@ let abi_receipt = idris_receipt & { inputs = "82dfdc7d5d70fc17b3b242b5b95dbd6467
       where = "verification/idris/protocol/Protocol.idr",
       checker = idris_verif_checker,
       trust_boundary = "A model. Rust golden tests pin its values; it does not prove the Rust or Burble implementation conforms.",
-      receipt = idris_receipt & { inputs = "5ad241d1654adfb51b882f101be2ca1e69c8998a9af51b20f6455b54dd64cb64" },
+      receipt = idris_receipt & { inputs = "13fa3d4e67c3721bb84cb10725854267df9e16308e2a103022aed33c9abce30e" },
     },
     {
       id = "ID-VERIF-PROTOCOL-CONTRACT",
@@ -308,7 +308,7 @@ let abi_receipt = idris_receipt & { inputs = "82dfdc7d5d70fc17b3b242b5b95dbd6467
       where = "verification/idris/rust-elixir-contract/ProtocolContract.idr",
       checker = idris_verif_checker,
       trust_boundary = "A design-stage model; it does not prove either implementation conforms.",
-      receipt = idris_receipt & { inputs = "a4079450cd8f4ac86b616a56c2aa9ff99cfeb761c02ac3cfcab85a3221e99e3a" },
+      receipt = idris_receipt & { inputs = "2d923c929e485ad865327033c194692e8f19d43fd9c44f6f0a7d81faa0765e19" },
     },
     {
       id = "ID-VERIF-ZIGZAG-ASPECTS",
@@ -317,7 +317,7 @@ let abi_receipt = idris_receipt & { inputs = "82dfdc7d5d70fc17b3b242b5b95dbd6467
       where = "verification/idris/zigzag-aspects/ZigzagAspects.idr",
       checker = idris_verif_checker,
       trust_boundary = "Proved for the examples written in the model, not for all runs; the Rust harness is not verified against it.",
-      receipt = idris_receipt & { inputs = "c4e54bf4e2c4008dbd1f1b1cc79789005031507b5cb73a70cfeeed98d272b405" },
+      receipt = idris_receipt & { inputs = "f36a2618a0c3c59e827cfed55b0b3e532de3c3b5edf4d50cdd66c09a87ae727a" },
     },
 
     # --- Tests standing where the repository says "enforced" or "proves" ------
