@@ -347,7 +347,7 @@ expect_refuse "justfile graph leg dropped" \
   "$VENDOR_TEST" "vendor-winit-check graph leg"
 expect_refuse "suite dropped from fixture-tests" \
   "$WORKFLOW" \
-  "$(mutant just-no-lane 's| fixtures-must-test vendor-parity-gate-test| fixtures-must-test|' just)" \
+  "$(mutant just-no-lane '/^fixture-tests:/s| vendor-parity-gate-test||' just)" \
   "$VENDOR_TEST" "fixture-tests must include vendor-parity-gate-test"
 expect_refuse "clean fixture positive removed" \
   "$WORKFLOW" "$JUSTFILE" \

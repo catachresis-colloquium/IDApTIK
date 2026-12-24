@@ -336,7 +336,7 @@ expect_refuse "brand drift test removed" \
   "brand drift test"
 expect_refuse "suite dropped from fixture-tests" \
   "$WORKFLOW" \
-  "$(mutant just-no-lane 's| fixtures-must-test config-scenario-gate-test| fixtures-must-test|' just)" \
+  "$(mutant just-no-lane '/^fixture-tests:/s| config-scenario-gate-test||' just)" \
   "fixture-tests must include config-scenario-gate-test"
 
 echo "config-scenario-gate negative controls: $checks checks, $failures failures"
