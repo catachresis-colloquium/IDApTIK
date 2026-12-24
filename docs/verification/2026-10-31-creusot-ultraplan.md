@@ -72,6 +72,12 @@ Existing evidence inputs:
   `fd4d85b2c237ef93147e99f6a0c04acfc89a6a17`, version 0.15.0, the same proof
   nightly `nightly-2026-08-03`, after Dependabot #238 moved the kernel to
   creusot-std 0.15.0. Same repair, same reason.
+  Superseded again on 2026-12-24: the pin is now
+  `bd2a1c60706e73bbf0ab720f2399467d5d22ec8c`, version 0.16.0, proof nightly
+  `nightly-2026-10-26`, after Dependabot #285 moved the kernel to creusot-std
+  0.16.0 on 2026-12-11. For those thirteen days no obligation was checked while
+  the proof ledger still said `proven`. A proven Creusot row now fails its gate
+  as soon as the pins or the kernel differ from what its receipt proved.
 - Normal project toolchain: Rust 1.97.1. Preserve separate toolchains; do not
   assume the proof nightly can compile the entire Bevy dependency graph.
 - `crates/CREUSOT-CLASSIFICATION.tsv`, `crates/CREUSOT-PROOF-DEBT.tsv`,

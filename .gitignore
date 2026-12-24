@@ -55,7 +55,7 @@ crates/idaptik-ffi/abi/smoke/build/
 .probe
 .double-free-probe
 
-# why3find local prover cache (per-machine; proof sessions live in verif/)
+# why3find local prover cache (per-machine; proof sessions live in why3find.proofs/)
 .why3find/
 
 # ── GAME AUTHORING AND ASSET PIPELINE ───────────────────────────────────────

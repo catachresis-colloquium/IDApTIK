@@ -258,6 +258,28 @@ fn vault_gate_refuses_before_upstairs_key_is_read() {
     );
 }
 
+/// The spawn must not start under a camera: on the canonical floor the
+/// infiltrator spawns outside every camera range, and a package that
+/// covers its own spawn flags the player from the first tick, reaching
+/// lockdown alert before Billy's arrival crisis can begin (the failure
+/// this guards: cam-entrance once covered spawn x 1072, so waiting at
+/// the entrance ended in lockdown at ~51 s, before the 55-75 s crisis).
+/// The sweep widens a range by up to 25 units either way
+/// (`CAM_SWEEP_A`), so the margin is part of the assertion.
+#[test]
+fn spawn_is_not_under_a_camera() {
+    let def = mission();
+    let centre = def.player.spawn_x + def.player.w / 2.0;
+    for cam in &def.cameras {
+        assert!(
+            centre < cam.range.0 - 25.0 || centre > cam.range.1 + 25.0,
+            "{} range {:?} covers spawn centre {centre}",
+            cam.id,
+            cam.range
+        );
+    }
+}
+
 /// Failable route (#334): the mission must be losable, not only
 /// completable. An infiltrator who never leaves the embassy entrance
 /// (spawn x 1072, embassy-entrance room) is still standing there when

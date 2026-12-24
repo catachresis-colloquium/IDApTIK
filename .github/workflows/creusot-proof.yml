@@ -58,8 +58,18 @@ env:
   # fd4d85b2c237ef93147e99f6a0c04acfc89a6a17) pairs with creusot-std 0.15.0
   # and declares the same nightly-2026-08-03, so the rustc step is unchanged.
   # The superseded pin was 65349025c67e69fcd7479f1f420fa5904f69bc27 (v0.14.0).
-  CREUSOT_REF: fd4d85b2c237ef93147e99f6a0c04acfc89a6a17
-  CREUSOT_VERSION: v0.15.0
+  #
+  # MEASURED a third time: #285 moved the kernel to creusot-std 0.16.0 on
+  # 2026-12-11, and "Translate the kernel" refused the pairing on every run
+  # until this pin moved. v0.16.0 (release 2026-12-02; the tag is annotated,
+  # and this is the commit it points to) declares a NEW nightly, 2026-10-26,
+  # so the rustc step moves too. The superseded pin was
+  # fd4d85b2c237ef93147e99f6a0c04acfc89a6a17 (v0.15.0).
+  #
+  # `cargo test -p idaptik-proof-ledger` now fails, naming both versions, when
+  # these pins, the shared canary's and Cargo.lock disagree.
+  CREUSOT_REF: bd2a1c60706e73bbf0ab720f2399467d5d22ec8c
+  CREUSOT_VERSION: v0.16.0
 
 jobs:
   ledgers:
@@ -93,9 +103,9 @@ jobs:
       # pinned Creusot ref declares, not a choice made here.
       - name: Install Creusot's rustc
         run: |
-          rustup toolchain install nightly-2026-08-03 \
+          rustup toolchain install nightly-2026-10-26 \
             --component rustfmt --component rustc-dev --component llvm-tools
-          rustup default nightly-2026-08-03
+          rustup default nightly-2026-10-26
 
       # The why3/prover bootstrap is the expensive part (opam switch + four
       # provers). Keyed on the Creusot ref, so a pin bump rebuilds and nothing
@@ -134,7 +144,7 @@ jobs:
           # and aborted the switch.
           #
           # The cure is upstream's own, not a workaround. creusot-deps.opam
-          # declares the IDE conditionally (as of v0.15.0):
+          # declares the IDE conditionally (as of v0.16.0):
           #     "why3-ide" {= "git-05bf4ddf" & !?in-creusot-ci}
           # so setting that variable drops the GUI and the entire GTK stack with
           # it. why3, why3find and the four provers -- everything a headless
@@ -184,10 +194,14 @@ jobs:
 
       # The denominator is the point. "ok" with no count is how a vacuous gate
       # reads, so the proved-file count is extracted and required to be > 0.
+      #
+      # --no-cache on every prove in this job: why3find trusts .why3find/, so a
+      # committed cache could answer for the provers. A clean runner has none,
+      # and this keeps it that way whatever the tree contains.
       - name: Prove, and print the denominator
         run: |
           set -euo pipefail
-          cargo creusot --only prove 2>&1 | tee prove.log
+          cargo creusot --only prove --no-cache 2>&1 | tee prove.log
           n="$(sed -n 's/.*Proved (\([0-9]\+\) files).*/\1/p' prove.log | tail -1)"
           if [ -z "$n" ]; then
             echo "::error::no 'Proved (N files)' line -- the prover did not report a verdict"; exit 1
@@ -196,6 +210,14 @@ jobs:
             echo "::error::proved 0 files: a zero denominator is not a pass"; exit 1
           fi
           echo "PROVED $n files"
+
+      # "More than zero" is not a denominator either: a run that dropped half
+      # the kernel would still print one. The proof ledger names the sessions
+      # its Creusot rows rest on, so this run must have translated exactly
+      # those and proved every one. The digest it prints is what a ledger
+      # receipt records as `inputs`.
+      - name: The run proved every session the ledger names
+        run: cargo run -q -p idaptik-proof-ledger --bin proof-receipt -- creusot run prove.log
 
       # Criterion (d): the gate must be able to say NO. The mutant deletes the
       # .max(1) in Trace::advance -- the exact bug that function's own doc
@@ -226,7 +248,7 @@ jobs:
             tail -40 mutant-coma.log; restore; exit 1
           fi
 
-          if cargo creusot --only prove > mutant.log 2>&1; then
+          if cargo creusot --only prove --no-cache > mutant.log 2>&1; then
             echo "::error::THE GATE HAS NO TEETH -- the anti-stall mutant still proved"
             cat mutant.log; restore; exit 1
           fi
@@ -277,7 +299,7 @@ jobs:
               echo "::error::contrast mutant '$name' failed to TRANSLATE, so it cannot show a proof failure"
               tail -40 "mutant-contrast-$name-coma.log"; exit 1
             fi
-            if cargo creusot --only prove > "mutant-contrast-$name.log" 2>&1; then
+            if cargo creusot --only prove --no-cache > "mutant-contrast-$name.log" 2>&1; then
               echo "::error::THE CONTRAST GATE HAS NO TEETH -- mutant '$name' still proved"
               cat "mutant-contrast-$name.log"; exit 1
             fi
@@ -303,7 +325,7 @@ jobs:
           git diff --quiet crates/idaptik-kernel/src/trace.rs crates/idaptik-kernel/src/contrast.rs || { echo "::error::tree not restored"; exit 1; }
           touch crates/idaptik-kernel/src/lib.rs
           cargo creusot -p idaptik-kernel --only coma --span-mode relative >/dev/null
-          cargo creusot --only prove 2>&1 | tee restored.log
+          cargo creusot --only prove --no-cache 2>&1 | tee restored.log
           grep -q 'Proved (' restored.log || { echo "::error::clean tree no longer proves"; exit 1; }
 
       - name: The kernel's own tests

@@ -2,12 +2,13 @@
 //! Criterion benches for IDApTIK #311: sim tick, snapshot, signal step.
 //! Baselines and regression threshold: docs/verification/benchmarks.md.
 
-use criterion::{Criterion, black_box, criterion_group, criterion_main};
+use criterion::{Criterion, criterion_group, criterion_main};
 use idaptik_core::scenario::command::{Buttons, fold};
 use idaptik_core::scenario::ghost_lobby::ghost_lobby;
 use idaptik_core::scenario::signal::ghost_lobby_wiring::ghost_lobby_wiring;
 use idaptik_core::scenario::signal::sim::{Readout, SignalSim};
 use idaptik_core::scenario::{GhostLobbySim, RunConfig};
+use std::hint::black_box;
 
 fn sim() -> GhostLobbySim {
     GhostLobbySim::new(ghost_lobby(), RunConfig::standard(), 123456).expect("valid definition")

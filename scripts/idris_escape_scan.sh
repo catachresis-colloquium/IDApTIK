@@ -36,7 +36,13 @@
 # hatches -- which the model's own module header contains -- does not trip the
 # gate. String literals are deliberately NOT excluded: a false positive fails
 # loudly and is fixed in one line, whereas stripping strings risks a false
-# negative, and a gate's errors should point the safe way.
+# negative, and a gate's errors should point the safe way. For the same reason
+# a line that has both a string and a block-comment delimiter is refused: the
+# scanner cannot tell `"{-"` from a comment, and guessing would let everything
+# after it go unread.
+#
+# Not covered here, because it leaves no token to find: a signature with no
+# definition. scripts/abi_model_check.sh asks the compiler for those.
 #
 # Usage:  bash scripts/idris_escape_scan.sh [--root DIR] [--ledger FILE]
 #         bash scripts/idris_escape_scan.sh --self-test
@@ -78,6 +84,17 @@ scan() {
     printf 'escape-scan: FAIL no .idr files under %s -- the gate would pass vacuously\n' "$root" >&2
     return 1
   fi
+  # Idris2 also compiles literate sources, which this scan would not read.
+  local literate
+  literate="$({
+    find "$root" -type f \( -name '*.lidr' -o -name '*.markdown' -o -name '*.org' \
+      -o -name '*.tex' -o -name '*.typ' -o -name '*.yaff' \)
+    find "$root" -type f -name '*.md' -exec grep -liE '^[[:space:]]*(```|~~~|<!--)[[:space:]]*idris' {} +
+  } | sort)"
+  if [ -n "$literate" ]; then
+    printf 'escape-scan: FAIL literate Idris2 source is not scanned, so it is not allowed: %s\n' $literate >&2
+    return 1
+  fi
   # An absent ledger means "no waivers", which is the healthy state; /dev/null
   # keeps the awk argument list uniform.
   [ -f "$ledger" ] || ledger=/dev/null
@@ -89,7 +106,7 @@ BEGIN {
   # `partialOrder` and `coveringSet` are ordinary names, not escapes.
   nterms = split("postulate believe_me really_believe_me assert_total " \
                  "assert_smaller assert_linear unsafePerformIO idris_crash " \
-                 "partial covering %unsafe", TERM, " ")
+                 "partial covering %unsafe prim__", TERM, " ")
   BOUND = "[^A-Za-z0-9_']"
   violations = 0; files = 0; codelines = 0; waived = 0
 }
@@ -139,6 +156,12 @@ FNR == 1 { inblk = 0; files++ }
     sub(/^ESCAPE-WAIVER:[ \t]*/, "", marker)
   }
 
+  if (!inblk && raw ~ /"/ && raw !~ /^[ \t]*(\|\|\||--)/ && (raw ~ /\{-|-\}/ || raw ~ /"""/)) {
+    printf("escape-scan: FAIL %s:%d mixes a string with a block-comment delimiter or is a multi-line string, so what follows cannot be read reliably\n    %s\n",
+           FILENAME, FNR, raw) > "/dev/stderr"
+    violations++
+  }
+
   # A doc comment owns the whole line.
   if (!inblk && raw ~ /^[ \t]*\|\|\|/) next
 
@@ -171,7 +194,10 @@ FNR == 1 { inblk = 0; files++ }
 
   for (t = 1; t <= nterms; t++) {
     term = TERM[t]
-    if (!match(code, "(^|" BOUND ")" term "($|" BOUND ")")) continue
+    # Every compiler primitive is one escape: `prim__believe_me` proves
+    # anything, and none of the others belongs in a proof.
+    after = (term == "prim__") ? "" : "($|" BOUND ")"
+    if (!match(code, "(^|" BOUND ")" term after)) continue
 
     if (marker == "") {
       printf("escape-scan: FAIL %s:%d unwaived proof escape `%s`\n    %s\n",
@@ -234,10 +260,11 @@ AWK
 if [ "$SELF_TEST" -eq 1 ]; then
   T="$(mktemp -d)"
   trap 'rm -rf "$T"' EXIT
-  st_fails=0
+  st_fails=0; st_total=0; st_mutants=0
   # $1 expected rc, $2 name, rest: setup already done in $T/case
   expect() {
     local want="$1" name="$2" out rc
+    st_total=$((st_total + 1)); st_mutants=$((st_mutants + (want != 0)))
     out="$(scan "$T/case" "$T/case/ledger.tsv" 2>&1)"; rc=$?
     if [ "$rc" -ne "$want" ]; then
       printf 'escape-scan: SELF-TEST FAIL [%s] expected rc=%d got rc=%d\n%s\n' "$name" "$want" "$rc" "$out" >&2
@@ -317,10 +344,40 @@ if [ "$SELF_TEST" -eq 1 ]; then
   printf 'w-1\tbelieve_me\tW.idr\tone id, two escapes\n' > "$T/case/ledger.tsv"
   expect 1 "a waiver id reused on a second line fails"
 
+  # (m) the primitive behind believe_me, which has another name.
+  newcase
+  printf '%s\n' 'module P' 'p : (the Nat 1) = 2' 'p = prim__believe_me _ _ ()' > "$T/case/P.idr"
+  expect 1 "a compiler primitive is caught"
+
+  # (n) a string that looks like the start of a comment hides what follows it.
+  newcase
+  printf '%s\n' 'module S' 's : String' 's = "{-"' 'bad : a -> b' 'bad x = believe_me x' \
+                't : String' 't = "-}"' > "$T/case/S.idr"
+  expect 1 "an escape between two comment-like strings is caught"
+
+  # (o) the same two strings with no escape: still refused, by design.
+  newcase
+  printf '%s\n' 'module S' 's : String' 's = "{-"' > "$T/case/S.idr"
+  expect 1 "a string with a comment delimiter is refused rather than guessed at"
+
+  # (p) a literate module is compiled but not scanned.
+  newcase
+  printf '%s\n' 'module Clean' 'f : Nat' 'f = 0' > "$T/case/Clean.idr"
+  printf '%s\n' '> module Helper' '> h : a -> b' '> h x = believe_me x' > "$T/case/Helper.lidr"
+  expect 1 "a literate source is refused"
+
+  # (q) Markdown is prose until it holds Idris2 code.
+  newcase
+  printf '%s\n' 'module Clean' 'f : Nat' 'f = 0' > "$T/case/Clean.idr"
+  printf '%s\n' '# Notes' '```sh' 'idris2 --build' '```' > "$T/case/README.md"
+  expect 0 "a README without Idris2 code passes"
+  printf '%s\n' '<!-- idris' 'h : a -> b' '-->' >> "$T/case/README.md"
+  expect 1 "a README with Idris2 code is refused"
+
   if [ "$st_fails" -ne 0 ]; then
-    fail "self-test: $st_fails of 12 controls did not behave as specified"
+    fail "self-test: $st_fails of $st_total controls did not behave as specified"
   fi
-  echo "escape-scan: self-test ok (12 controls, 10 of them mutants that must be killed)"
+  echo "escape-scan: self-test ok ($st_total controls, $st_mutants of them mutants that must be killed)"
   exit 0
 fi
 

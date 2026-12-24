@@ -11,8 +11,9 @@
 # That does not scale. Two checks here:
 #
 #   1. digest coverage - every 64-hex digest written into docs/ also appears
-#      in a workflow or script, so no document can carry a load-bearing hash
-#      that no gate knows about.
+#      in a workflow or script, or is a proof receipt's `inputs` in the proof
+#      ledger, so no document can carry a load-bearing hash that no gate knows
+#      about.
 #   2. step-name claims - a workflow step whose name asserts something about
 #      a named file must actually reference that file in its body.
 #
@@ -43,6 +44,13 @@ USAGE
 # .github/workflows/ or scripts/. The re-derivation is the gate's own job
 # (abi-conformance.yml does it with sha256sum against a pinned revision); this
 # check asserts that no document carries a digest no gate has ever heard of.
+#
+# The proof ledger is the one gate that keeps its digests outside those two
+# directories. `cargo test -p idaptik-proof-ledger` recomputes every `inputs`
+# value in docs/status/proof-ledger.json from the tree and refuses one on a row
+# that claims no proof. So those values count, and nothing else in the file
+# does. The rendered file is read, not config/proof-ledger.ncl, because a value
+# there that no row uses is one that gate never sees.
 #
 # Known limit, stated rather than hidden: inclusion cannot tell a digest in a
 # prose comment from one a gate actually consumes. It catches the case that
@@ -77,6 +85,14 @@ check_digests() {
 
   # shellcheck disable=SC2086
   gate_set="$(grep -rhoE '\b[0-9a-f]{64}\b' $wf_dirs 2>/dev/null | sort -u)"
+  local ledger="$root/docs/status/proof-ledger.json"
+  if [ -n "$gate_set" ] && [ -f "$ledger" ]; then
+    gate_set="$({
+      printf '%s\n' "$gate_set"
+      # JCS form: no space after the colon.
+      grep -oE '"inputs":"[0-9a-f]{64}"' "$ledger" | grep -oE '[0-9a-f]{64}'
+    } | sort -u)"
+  fi
   if [ -z "$gate_set" ]; then
     printf 'doc-claims: FAIL no 64-hex digests found in%s -- every documented digest would read as uncovered\n' "$wf_dirs" >&2
     return 1
@@ -254,7 +270,7 @@ self_test() {
   local D_GOOD D_ORPHAN
   D_GOOD="aa11bb22cc33dd44ee55ff6600778899""aa11bb22cc33dd44ee55ff6600778899"
   D_ORPHAN="deadbeef00112233445566778899aabb""ccddeeff00112233445566778899aabb"
-  local T rc pass=0 total=0
+  local T rc pass=0 total=0 mutants=0
   T="$(mktemp -d)"
   trap 'rm -rf "$T"' RETURN
 
@@ -283,6 +299,7 @@ WF
   expect() { # want-rc name
     local want="$1" nm="$2" got
     total=$((total + 1))
+    [ "$want" -eq 0 ] || mutants=$((mutants + 1))
     check_digests "$T/r" >/dev/null 2>&1 && check_step_claims "$T/r" >/dev/null 2>&1
     got=$?
     if [ "$got" -eq "$want" ]; then
@@ -303,6 +320,21 @@ WF
   newcase
   printf 'orphan: %s\n' "$D_ORPHAN" >> "$T/r/docs/pin.md"
   expect 1 "a documented digest with no gate counterpart fails"
+
+  # (b2) the proof ledger's receipts are re-derived by its own gate.
+  newcase
+  mkdir -p "$T/r/docs/status"
+  printf 'inputs: %s\n' "$D_ORPHAN" >> "$T/r/docs/pin.md"
+  printf '{"rows":[{"receipt":{"inputs":"%s"}}]}\n' "$D_ORPHAN" > "$T/r/docs/status/proof-ledger.json"
+  expect 0 "a documented digest that is a ledger receipt's inputs passes"
+
+  # (b3) ...but the ledger is not a place to launder a digest: in a row's
+  #      prose, or in the source where no row uses it, nothing recomputes it.
+  newcase
+  mkdir -p "$T/r/config" "$T/r/docs/status"
+  printf '{"rows":[{"obligation":"inputs %s"}]}\n' "$D_ORPHAN" > "$T/r/docs/status/proof-ledger.json"
+  printf 'let spare = { inputs = "%s" } in\n' "$D_ORPHAN" > "$T/r/config/proof-ledger.ncl"
+  expect 1 "a digest in the ledger's prose or in an unused value is still uncovered"
 
   # (c) emptiness guard: no digests anywhere in docs/.
   newcase
@@ -427,7 +459,7 @@ WF
   expect 1 "a bad claim in a later step is not masked by an earlier good one"
 
   printf 'doc-claims: self-test %s/%s controls passed (%s of them mutants that must be killed)\n' \
-    "$pass" "$total" "$((total - 6))"
+    "$pass" "$total" "$mutants"
   [ "$pass" -eq "$total" ] || return 1
   return 0
 }

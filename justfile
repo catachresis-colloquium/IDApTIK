@@ -485,8 +485,10 @@ test:
 # (does not build Bevy). `persist` is here because it is the crate whose job is
 # to notice that a run does not replay to the state it claims -- a test gate that
 # skips it is a gate that skips the invariant.
+# `--no-fail-fast` runs every test program even after one fails, so one red test
+# cannot hide another; the recipe still exits non-zero, before clippy and fmt.
 test-ghost:
-    cargo test -p idaptik-core -p idaptik-tui -p idaptik-ffi -p idaptik-net -p idaptik-evil-weevil -p idaptik-persist -p idaptik-brand -p idaptik-proof-ledger
+    cargo test -p idaptik-core -p idaptik-tui -p idaptik-ffi -p idaptik-net -p idaptik-evil-weevil -p idaptik-persist -p idaptik-brand -p idaptik-proof-ledger --no-fail-fast
     cargo clippy -p idaptik-core -p idaptik-tui -p idaptik-net -p idaptik-evil-weevil -p idaptik-persist -p idaptik-brand -p idaptik-proof-ledger --all-targets -- -D warnings
     cargo fmt --all -- --check
 
@@ -761,6 +763,14 @@ proof-ledger-regen:
     IDAPTIK_PROOF_LEDGER_EXPORT='{{proof_ledger_export}}' cargo test -q -p idaptik-proof-ledger regenerate_ledger_json -- --ignored
     cargo test -q -p idaptik-proof-ledger regenerate_proof_status_adoc -- --ignored
     @echo "proof-ledger: proof-ledger.json and PROOF-STATUS.adoc regenerated"
+
+# The inputs of a proof run on this tree, and the digest a ledger receipt records
+# for each: the Creusot kernel, then every Idris2 package. The `Creusot proof` and
+# `abi-model` jobs print the same digests after proving.
+proof-inputs:
+    cargo run -q -p idaptik-proof-ledger --bin proof-receipt -- creusot inputs
+    @echo
+    cargo run -q -p idaptik-proof-ledger --bin proof-receipt -- idris2 inputs
 
 # Render the brand sheet (every colour token and the type ramp in each bundled
 # face) in a window; `--screenshot PATH` saves a PNG after the first frames.

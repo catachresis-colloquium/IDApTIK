@@ -175,11 +175,24 @@ this is only a summary of it:
 In this repository the Creusot scope is `crates/idaptik-kernel`, proved by
 `.github/workflows/creusot-proof.yml`; the classification and debt ledgers are
 `crates/CREUSOT-CLASSIFICATION.tsv` and `crates/CREUSOT-PROOF-DEBT.tsv`, and
-the proof sessions are committed under `verif/`. Every proof obligation the
+Creusot's translation is committed under `verif/` with its proof sessions under
+`why3find.proofs/`. Every proof obligation the
 repository speaks about, with its status and receipt, is a row of the machine
 proof ledger `config/proof-ledger.ncl`, rendered to
 `docs/status/PROOF-STATUS.adoc`; add or change a row there in the same change
-as the proof. Callers outside the kernel
+as the proof.
+
+A row may say `proven` only while its receipt is about the current tree. The
+receipt records `inputs`, the digest of what the run proved (`just proof-inputs`):
+for Creusot the kernel crate, the prover and Cargo settings and the toolchain
+pins; for Idris2 one package, its local dependencies and the compiler.
+`cargo test -p idaptik-proof-ledger` fails when that digest, the pins or the
+Creusot sessions no longer match. After such a change: set the rows to `open`,
+push, and when the row's job (`Creusot proof` or `abi-model`) is green record its
+run, its commit and the inputs its log prints. Never copy a new digest onto an
+old run.
+
+Callers outside the kernel
 are not verified, so they check a kernel function's precondition themselves
 (see `crates/idaptik-brand/src/srgb.rs`).
 

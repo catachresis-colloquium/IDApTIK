@@ -13,7 +13,8 @@
 # (or the required check silently never reports),
 # build the pinned Creusot ref (and refuse any other),
 # name its four provers, translate then prove with a
-# non-zero proved-file denominator, plant all three
+# non-zero proved-file denominator, match it against
+# the sessions the proof ledger names, plant all three
 # mutants (trace anti-stall, contrast luminance,
 # contrast meets) each required to translate cleanly
 # and then fail the PROOF on its named goal, restore
@@ -87,9 +88,9 @@ check_gate() {
   require_once "$wf" '  contents: read' "read-only permissions" || bad=1
   require_absent "$wf" 'continue-on-error' "no continue-on-error" || bad=1
   require_once "$wf" \
-    '  CREUSOT_REF: fd4d85b2c237ef93147e99f6a0c04acfc89a6a17' \
+    '  CREUSOT_REF: bd2a1c60706e73bbf0ab720f2399467d5d22ec8c' \
     "Creusot pinned by full commit SHA, never a moving tag" || bad=1
-  require_once "$wf" '  CREUSOT_VERSION: v0.15.0' "Creusot version label" || bad=1
+  require_once "$wf" '  CREUSOT_VERSION: v0.16.0' "Creusot version label" || bad=1
 
   # --- The proof job block alone, so legs borrowed
   # --- from the ledgers job cannot satisfy it.
@@ -108,7 +109,7 @@ check_gate() {
   # --- Toolchain: declared nightly, cache keyed on
   # --- the pin, build only on cache miss, fetched
   # --- ref verified before anything is proved.
-  require_count "$job" 'nightly-2026-08-03' 2 \
+  require_count "$job" 'nightly-2026-10-26' 2 \
     "Creusot's declared nightly installed and made default" || bad=1
   require_once "$job" '        id: creusot-cache' "toolchain cache step" || bad=1
   require_once "$job" \
@@ -140,6 +141,8 @@ check_gate() {
     "translate legs: kernel, trace mutant, contrast mutants, restored tree" || bad=1
   require_count "$job" 'cargo creusot --only prove' 5 \
     "prove legs: kernel, trace mutant, contrast mutants, restored tree" || bad=1
+  require_count "$job" 'cargo creusot --only prove --no-cache' 4 \
+    "every prove leg ignores a committed prover cache" || bad=1
   require_once "$job" \
     "          n=\"\$(sed -n 's/.*Proved (\\([0-9]\\+\\) files).*/\\1/p' prove.log | tail -1)\"" \
     "proved-file denominator extracted" || bad=1
@@ -149,6 +152,11 @@ check_gate() {
     "zero proved files fails, never a pass" || bad=1
   require_once "$job" '          echo "PROVED $n files"' \
     "denominator printed" || bad=1
+  require_once "$job" '      - name: The run proved every session the ledger names' \
+    "ledger denominator step" || bad=1
+  require_once "$job" \
+    '        run: cargo run -q -p idaptik-proof-ledger --bin proof-receipt -- creusot run prove.log' \
+    "proved sessions compared with the ledger" || bad=1
 
   # --- Planted mutants: each must apply, translate
   # --- cleanly, then fail the proof on its named
@@ -224,6 +232,7 @@ check_gate() {
   for step in \
     '- name: Translate the kernel' \
     '- name: Prove, and print the denominator' \
+    '- name: The run proved every session the ledger names' \
     '- name: Control -- planted mutant' \
     '- name: Control -- contrast mutants' \
     '- name: Positive control' \
@@ -274,7 +283,7 @@ expect_refused "$tmp/mut" "$JUSTFILE" "renamed-check"
 mut "$WORKFLOW"; sed -i "s|  pull_request:|  pull_request:\n    paths: ['crates/**']|" "$tmp/mut"
 expect_refused "$tmp/mut" "$JUSTFILE" "paths-filter"
 # 3. Creusot ref unpinned to a moving tag.
-mut "$WORKFLOW"; sed -i 's|CREUSOT_REF: fd4d85b2c237ef93147e99f6a0c04acfc89a6a17|CREUSOT_REF: v0.15.0|' "$tmp/mut"
+mut "$WORKFLOW"; sed -i 's|CREUSOT_REF: bd2a1c60706e73bbf0ab720f2399467d5d22ec8c|CREUSOT_REF: v0.16.0|' "$tmp/mut"
 expect_refused "$tmp/mut" "$JUSTFILE" "ref-unpinned"
 # 4. Fetched-ref verification dropped.
 mut "$WORKFLOW"; sed -i 's|\[ "$got" = "$CREUSOT_REF" \]|true|' "$tmp/mut"
@@ -304,7 +313,7 @@ expect_refused "$tmp/mut" "$JUSTFILE" "positive-control-dropped"
 mut "$WORKFLOW"; sed -i 's|run: cargo test -p idaptik-kernel --lib|run: true|' "$tmp/mut"
 expect_refused "$tmp/mut" "$JUSTFILE" "kernel-tests-dropped"
 # 13. Prove verdict swallowed.
-mut "$WORKFLOW"; sed -i 's#cargo creusot --only prove 2>&1 | tee prove.log#cargo creusot --only prove 2>\&1 | tee prove.log || true#' "$tmp/mut"
+mut "$WORKFLOW"; sed -i 's#cargo creusot --only prove --no-cache 2>&1 | tee prove.log#cargo creusot --only prove --no-cache 2>\&1 | tee prove.log || true#' "$tmp/mut"
 expect_refused "$tmp/mut" "$JUSTFILE" "prove-swallowed"
 # 14. continue-on-error added to the proof job.
 mut "$WORKFLOW"; sed -i 's|    timeout-minutes: 45|    timeout-minutes: 45\n    continue-on-error: true|' "$tmp/mut"
@@ -314,7 +323,13 @@ mut "$WORKFLOW"; sed -i '0,/persist-credentials: false/{s//persist-credentials: 
 # first occurrence is the ledgers job; flip the proof one too via count check below
 sed -i 's|          persist-credentials: false|          persist-credentials: true|' "$tmp/mut"
 expect_refused "$tmp/mut" "$JUSTFILE" "persisted-credentials"
-# 16. Justfile fixture-tests wiring dropped.
+# 16. Ledger denominator leg turned into a no-op.
+mut "$WORKFLOW"; sed -i 's|proof-receipt -- creusot run prove.log|proof-receipt -- creusot inputs|' "$tmp/mut"
+expect_refused "$tmp/mut" "$JUSTFILE" "ledger-denominator-dropped"
+# 17. One prove leg allowed to trust a committed prover cache.
+mut "$WORKFLOW"; sed -i '0,/--only prove --no-cache/s//--only prove/' "$tmp/mut"
+expect_refused "$tmp/mut" "$JUSTFILE" "prover-cache-trusted"
+# 18. Justfile fixture-tests wiring dropped.
 mut "$JUSTFILE"; sed -i 's/ creusot-proof-gate-test//' "$tmp/mut"
 expect_refused "$WORKFLOW" "$tmp/mut" "just-wiring-dropped"
 

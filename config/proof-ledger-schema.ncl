@@ -14,6 +14,10 @@
 #     `tested-only`, `argued`, `open`);
 #   - a `proven` or `proven-with-postulates` row without a receipt (the CI job
 #     that checks it, and the run and commit it was last seen passing on);
+#   - a proven row whose receipt names no `inputs` digest, or a proven Creusot
+#     row that names no proof session: nothing would tie the claim to a run;
+#   - sessions on a row of another verifier, or a proven row whose verifier is
+#     `tests` or `nickel`: relabelling a row must not take it out of the gate;
 #   - an `open` row without a next action: an unrun check is never silent;
 #   - a duplicate id, or a `depends_on` / `covers` naming no row;
 #   - a `proven` row resting on a step that is not itself `proven` (a
@@ -59,11 +63,21 @@ let Sha =
   )
 in
 
+let Digest =
+  std.contract.from_predicate (fun v =>
+    std.is_string v && std.string.is_match "^[0-9a-f]{64}$" v
+  )
+in
+
 let Receipt = {
   workflow | String,
   job | String,
   run | Number,
   commit | Sha,
+  # What the run proved, as `just proof-inputs` prints it. The Rust half of the
+  # gate (crates/idaptik-proof-ledger/src/receipt.rs) recomputes it from the
+  # tree and refuses a proven row whose receipt is about another one.
+  inputs | Digest | optional,
 }
 in
 
@@ -79,6 +93,7 @@ let RowShape = {
   receipt | Receipt | optional,
   depends_on | Array Id | default = [],
   covers | Array Id | default = [],
+  sessions | Array String | default = [],
   next_action | String | optional,
 }
 in
@@ -94,6 +109,30 @@ let Row =
       check
         (!(std.array.elem r.status strong) || std.record.has_field "receipt" r)
         "%{r.id}: a %{r.status} row needs a receipt"
+    ),
+    std.contract.from_validator (fun r =>
+      check
+        (!(std.array.elem r.status strong) || std.record.has_field "inputs" r.receipt)
+        "%{r.id}: a %{r.status} row's receipt must name the inputs it proved"
+    ),
+    std.contract.from_validator (fun r =>
+      check
+        (
+          r.verifier != "creusot"
+          || !(std.array.elem r.status strong)
+          || std.array.length r.sessions > 0
+        )
+        "%{r.id}: a proven Creusot row needs the sessions it rests on"
+    ),
+    std.contract.from_validator (fun r =>
+      check
+        (std.array.length r.sessions == 0 || r.verifier == "creusot")
+        "%{r.id}: only a creusot row may name proof sessions"
+    ),
+    std.contract.from_validator (fun r =>
+      check
+        (!(std.array.elem r.status strong) || !(std.array.elem r.verifier ["tests", "nickel"]))
+        "%{r.id}: a %{r.verifier} row cannot be %{r.status}: a check that runs cases is not a proof"
     ),
     std.contract.from_validator (fun r =>
       check
