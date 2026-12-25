@@ -357,6 +357,10 @@ jobs:
   # which costs minutes, and a formatting check needs nothing but rustfmt.
   fmt:
     name: fmt (rustfmt --check)
+    outputs:
+      items: ${{ steps.receipt.outputs.items }}
+      control: ${{ steps.receipt.outputs.control }}
+      revision: ${{ steps.receipt.outputs.revision }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -405,9 +409,16 @@ jobs:
             fi
             exit "$rc"
           fi
+      - name: Evidence receipt (what ran, over how much, and a planted fault)
+        id: receipt
+        run: bash scripts/evidence_receipt.sh fmt
 
   supply-chain:
     name: supply-chain (cargo-deny)
+    outputs:
+      items: ${{ steps.receipt.outputs.items }}
+      control: ${{ steps.receipt.outputs.control }}
+      revision: ${{ steps.receipt.outputs.revision }}
     permissions:
       actions: read
       contents: read
@@ -459,6 +470,9 @@ jobs:
             fi
             exit "$rc"
           fi
+      - name: Evidence receipt (what ran, over how much, and a planted fault)
+        id: receipt
+        run: bash scripts/evidence_receipt.sh supply-chain
 
   # Gate for the vendored bevy_winit feature patch (issue #105): source and
   # manifest parity with the published crate, font-parser-free resolved graph,
@@ -722,6 +736,10 @@ jobs:
   # run:-only steps and no new `uses:` ref, per the actions.lock rule above.
   runtime-smoke:
     name: runtime-smoke (real TUI boots, paints, quits)
+    outputs:
+      items: ${{ steps.receipt.outputs.items }}
+      control: ${{ steps.receipt.outputs.control }}
+      revision: ${{ steps.receipt.outputs.revision }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -740,6 +758,9 @@ jobs:
         run: cargo install just --version 1.46.0 --locked
       - name: just smoke
         run: just smoke
+      - name: Evidence receipt (what ran, over how much, and a planted fault)
+        id: receipt
+        run: bash scripts/evidence_receipt.sh runtime-smoke
 
   bevy-frontend:
     name: bevy-frontend (tests + clippy)
@@ -910,3 +931,34 @@ jobs:
       # export and rendering.
       - name: just proof-ledger-check
         run: just proof-ledger-check
+
+  # Judges the three receipts above (#296). How each job ended is GitHub's own
+  # record in `needs`, so a job switched off, dropped or cancelled blocks here.
+  # This job cannot vouch for itself: switched off, GitHub reports it as skipped.
+  evidence-verdict:
+    name: evidence verdict (fmt, supply-chain, runtime-smoke)
+    needs: [fmt, supply-chain, runtime-smoke]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        run: |
+          git init .
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          git fetch --no-tags --depth=1 origin "$GITHUB_SHA"
+          git checkout --detach --force FETCH_HEAD
+      - name: Install libgmp headers (the judge is built from C)
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libgmp-dev
+      - name: Judge the receipts
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$NEEDS" > "$RUNNER_TEMP/needs.json"
+          bash scripts/evidence_verdict.sh "$RUNNER_TEMP/needs.json"

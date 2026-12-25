@@ -575,6 +575,12 @@ creusot-theatre-test:
 lint:
     cargo clippy --workspace --all-targets -- -D warnings
 
+# Run the declared checks here and judge them as the `evidence verdict` CI job
+# does: each must examine something and catch a planted fault (#296). Needs
+# cargo-deny, gcc, libgmp headers and jq.
+evidence:
+    bash scripts/evidence_verdict.sh --local
+
 # Audit the complete lock graph against deny.toml. A missing cargo-deny binary
 # is a hard failure: install the pinned version used by CI (0.20.2).
 supply-chain:
