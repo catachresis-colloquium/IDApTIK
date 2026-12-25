@@ -431,6 +431,34 @@ check_no_dead_test_scripts() { # $1 repository root
   fi
 }
 
+# ── the fixture-tests dependency line must say only what just will run ──────
+#
+# The suites under tests/ confirm their own wiring by grepping this one line
+# for their recipe name. A name behind a `#` still matches that grep while
+# just no longer runs it, so the line may carry no comment. It must also be
+# the only definition and must not continue onto a second line, or the greps
+# would be reading something other than the whole dependency list.
+check_fixture_tests_line() { # $1 justfile
+  local just="$1" defs line deps
+  defs="$(grep -c '^@\?fixture-tests[[:space:]:]' "$just" || true)"
+  if [[ "$defs" != 1 ]]; then
+    printf 'expected exactly one fixture-tests definition, found %s\n' "$defs" >&2
+    return 1
+  fi
+  line="$(grep '^@\?fixture-tests[[:space:]:]' "$just")"
+  case "$line" in
+    *'#'*)
+      printf 'comment on the fixture-tests line: a commented-out suite is not run\n' >&2
+      return 1 ;;
+    *'\')
+      printf 'the fixture-tests line continues onto another line\n' >&2
+      return 1 ;;
+  esac
+  deps="$(wc -w <<< "${line#*:}")"
+  require_nonempty "fixture-tests dependencies" "$deps" || return 1
+  printf 'fixture-tests: %d dependencies, no comment or continuation\n' "$deps" >&2
+}
+
 # ── a script with a shebang must carry the executable bit IN GIT ─────────────
 #
 # Cosmetic until it is not. Two of the seventeen scripts here
@@ -874,6 +902,8 @@ expect_pass "every ci.yml job can time out" \
   check_ci_timeouts "$CI"
 expect_pass "no test suite under tests/ is invoked by nothing (issue #141)" \
   check_no_dead_test_scripts "$REPO_DIR"
+expect_pass "no suite is commented out of fixture-tests" \
+  check_fixture_tests_line "$REPO_DIR/justfile"
 expect_pass "the repository has no tracked Python source" \
   check_python_sources "$REPO_DIR"
 expect_pass "every shebang-bearing script is executable in the git index" \
@@ -1122,6 +1152,31 @@ mkdir -p "$empty_root/tests"
 expect_fail "a tests/ directory with no suites fails on a zero denominator" \
   "DENOMINATOR ZERO" \
   check_no_dead_test_scripts "$empty_root"
+
+printf 'fixture-tests line firing fixtures:\n'
+# Each mutant is compared with the real justfile first: a mutant that changes
+# nothing would otherwise report on the real file, not on the planted fault.
+plant_just() { # $1 name, $2 sed script; prints the mutant's path
+  local out="$FIXTURE/justfile-$1"
+  sed "$2" "$REPO_DIR/justfile" > "$out"
+  if cmp -s "$REPO_DIR/justfile" "$out"; then
+    printf 'mutant %s changed nothing\n' "$1" >&2
+    return 1
+  fi
+  printf '%s\n' "$out"
+}
+mutant="$(plant_just commented '/^fixture-tests:/{s| fmt-gate-test||;s|$| # fmt-gate-test|}')"
+expect_fail "a commented-out fixture-tests dependency is rejected" \
+  "a commented-out suite is not run" check_fixture_tests_line "$mutant"
+mutant="$(plant_just continued '/^fixture-tests:/s|$| \\|')"
+expect_fail "a continued fixture-tests line is rejected" \
+  "continues onto another line" check_fixture_tests_line "$mutant"
+mutant="$(plant_just twice '/^fixture-tests:/p')"
+expect_fail "a second fixture-tests definition is rejected" \
+  "expected exactly one fixture-tests definition" check_fixture_tests_line "$mutant"
+mutant="$(plant_just empty 's|^fixture-tests:.*|fixture-tests:|')"
+expect_fail "a fixture-tests line with no dependencies is rejected" \
+  "fixture-tests dependencies" check_fixture_tests_line "$mutant"
 
 printf 'script-mode firing fixture:\n'
 mode_root="$FIXTURE/mode-tree"

@@ -203,6 +203,14 @@ jobs:
         run: ./scripts/doc_claims_check.sh --self-test
       - name: Documentation-claims scan (digest coverage + step-name claims)
         run: ./scripts/doc_claims_check.sh
+      # The banned-crate suite needs the real cargo-deny, at the version the
+      # supply-chain job pins.
+      - name: Install cargo-deny
+        run: cargo install cargo-deny --version 0.20.2 --locked
+      # Every tests/*_test.sh, found from the directory, so a suite nobody wired
+      # by name still runs. Some also run in their own steps above.
+      - name: All shell suites (every failure named, exceptions listed)
+        run: ./scripts/run_shell_suites.sh
 
   machine-readable-conformance:
     permissions:
