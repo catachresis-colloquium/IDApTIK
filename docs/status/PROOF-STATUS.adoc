@@ -10,7 +10,7 @@ Written against `metadatastician/standards` `3-practice/PROOF-POLICY.adoc` at `9
 
 == Census
 
-*17 proven of 33 obligations; 0 proven-with-postulates, 8 tested-only, 2 argued, 6 open.*
+*18 proven of 33 obligations; 0 proven-with-postulates, 8 tested-only, 2 argued, 5 open.*
 
 Rows by verifier: creusot 13, idris2 8, nickel 2, tests 8, verus 2.
 
@@ -174,7 +174,7 @@ Proof Witness Grades: not applicable. Every row is an engineering obligation and
 | A design-stage model; it does not prove either implementation conforms.
 
 | *ID-VERIF-ZIGZAG-ASPECTS* Aspect-owned invariants of the zigzag harness: on the stated example observations and transitions, each fault is attributed to the aspects the model names, and a sound observation to none.
-| `open`
+| `proven`
 | Idris2 0.8.0, %default total, escape scan; scripts/abi_model_check.sh step 7
 | `verification/idris/zigzag-aspects/ZigzagAspects.idr`
 | Proved for the examples written in the model, not for all runs; the Rust harness is not verified against it.
@@ -362,8 +362,8 @@ A receipt is the CI job that checks the row and the run and commit it was last o
 
 === ID-VERIF-ZIGZAG-ASPECTS
 
-* Receipt: none.
-* Next action: The model gained nine event rules and 39 fixtures, so the receipt for inputs f36a2618 no longer describes this tree. Once the abi-model job is green on the change, record its run, its commit and the inputs its log prints, and set the row back to proven.
+* Receipt: `.github/workflows/ci.yml`, job "abi-model (Idris2 gate)", run 51674182358 at `2cb29253fbe11291f4b6de83f951be04406acb61`.
+* Proved inputs: `a3eb610e9364560b850eb08a7923bbb4d537fcc3ef986b09604b7f00268aed83`.
 
 === TE-DETERMINISM
 
