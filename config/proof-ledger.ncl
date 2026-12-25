@@ -379,11 +379,11 @@ let abi_receipt = idris_receipt & { inputs = "432aa8c8f3ff3bd7631043f9521a3d3c57
     {
       id = "ID-VERIF-ZIGZAG-ASPECTS",
       obligation = "Aspect-owned invariants of the zigzag harness: on the stated example observations and transitions, each fault is attributed to the aspects the model names, and a sound observation to none.",
-      kind = "engineering", verifier = "idris2", status = "proven",
+      kind = "engineering", verifier = "idris2", status = "open",
       where = "verification/idris/zigzag-aspects/ZigzagAspects.idr",
       checker = idris_verif_checker,
       trust_boundary = "Proved for the examples written in the model, not for all runs; the Rust harness is not verified against it.",
-      receipt = idris_receipt & { inputs = "f36a2618a0c3c59e827cfed55b0b3e532de3c3b5edf4d50cdd66c09a87ae727a" },
+      next_action = "The model gained nine event rules and 39 fixtures, so the receipt for inputs f36a2618 no longer describes this tree. Once the abi-model job is green on the change, record its run, its commit and the inputs its log prints, and set the row back to proven.",
     },
 
     # --- Tests standing where the repository says "enforced" or "proves" ------

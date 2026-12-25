@@ -17,7 +17,7 @@
 mod common;
 use common::Runner;
 use idaptik_core::scenario::command::{Button, Command, PivotTarget};
-use idaptik_core::scenario::common::{DenyReason, Phase};
+use idaptik_core::scenario::common::{CrisisReason, DenyReason, ObjectiveStatus, Phase};
 use idaptik_core::scenario::constants::{
     ALERT_DECAY_QUIET, BW_REGEN_A, BW_REGEN_B, FLOOR, STANDARD_BANDWIDTH_REGEN,
 };
@@ -271,7 +271,7 @@ fn run_route_full(seed: u64, faults: bool) -> (String, Vec<(Aspect, Aspect)>, Ve
         for tick in 0..30u64 {
             let cmds = step_aspect(&mut r, *aspect, tick, faults);
             assert_invariants(&r, &mut last_phase);
-            watch.check(&r, last_pause(&cmds));
+            watch.check_tick(&r, &cmds);
             if r.sim.is_ended() {
                 break;
             }
@@ -285,7 +285,7 @@ fn run_route_full(seed: u64, faults: bool) -> (String, Vec<(Aspect, Aspect)>, Ve
             let def = snap.definition.clone();
             r.sim = GhostLobbySim::restore(def, snap).expect("snapshot restores");
             assert_invariants(&r, &mut last_phase);
-            watch.check(&r, None);
+            watch.check_tick(&r, &[]);
         }
         if r.sim.is_ended() {
             break;
@@ -796,6 +796,9 @@ struct MeterWatch {
     paused: bool,
     phase: Phase,
     body: BodyBefore,
+    ended: bool,
+    ledger: Ledger,
+    opened: bool,
 }
 
 fn feed_open(r: &Runner) -> bool {
@@ -818,6 +821,9 @@ impl MeterWatch {
             paused: r.sim.is_paused(),
             phase: r.sim.state().phase,
             body: BodyBefore::of(r),
+            ended: r.sim.is_ended(),
+            ledger: r.sim.state().objective_ledger,
+            opened: false,
         };
         w.note_alarms(&r.log);
         w.log_len = r.log.len();
@@ -920,6 +926,18 @@ impl MeterWatch {
         self.log_len = r.log.len();
         self.feed_open = feed_now;
         (t, timers)
+    }
+
+    /// `check`, and before it the event rules, which need the commands the
+    /// tick was given.
+    fn check_tick(&mut self, r: &Runner, cmds: &[Command]) {
+        let events = self.observe_events(r, cmds);
+        let broken = broken_by_events(&events);
+        assert!(
+            broken.is_empty(),
+            "invariant broken, owned by {broken:?}: {events:?}"
+        );
+        self.check(r, last_pause(cmds));
     }
 
     /// Every aspect's transition invariant must hold across every tick. A
@@ -1209,7 +1227,12 @@ fn an_uplink_the_run_cannot_afford_is_denied() {
         !tick.iter().any(|e| matches!(e, Event::UplinkAction { .. })),
         "no uplink was accepted: {tick:?}"
     );
-    watch.check(&r, None);
+    watch.check_tick(
+        &r,
+        &[Command::Uplink {
+            kind: ActionKind::Camera,
+        }],
+    );
 }
 
 // --- Cooldown timers ------------------------------------------------------
@@ -1342,7 +1365,12 @@ fn every_rule_holds_on_a_long_run() {
             kind: ActionKind::Camera,
         }]);
         assert_invariants(&r, &mut last_phase);
-        watch.check(&r, None);
+        watch.check_tick(
+            &r,
+            &[Command::Uplink {
+                kind: ActionKind::Camera,
+            }],
+        );
     }
     let accepted = r.count(|e| matches!(e, Event::UplinkAction { .. }));
     let denied = r.count(|e| {
@@ -1876,7 +1904,7 @@ fn every_rule_holds_on_a_long_walk() {
         }
         r.step(&cmds);
         assert_invariants(&r, &mut last_phase);
-        watch.check(&r, None);
+        watch.check_tick(&r, &cmds);
         if !r.sim.state().player.grounded {
             airborne += 1;
         }
@@ -1976,39 +2004,36 @@ fn apply_act(
     a: Act,
 ) {
     let before = r.sim.state().t;
-    let pause_command = match a {
-        Act::Pause => Some(true),
-        Act::Resume => Some(false),
-        _ => None,
-    };
-    match a {
-        Act::Pause => {
-            r.step(&[Command::Pause { on: true }]);
-            *paused = true;
-        }
-        Act::Resume => {
-            r.step(&[Command::Pause { on: false }]);
-            *paused = false;
-        }
-        Act::Snap => {
-            let snap = r.sim.snapshot();
-            let def = snap.definition.clone();
-            r.sim = GhostLobbySim::restore(def, snap).expect("snapshot restores");
-        }
-        Act::Camera => r.step(&[Command::Uplink {
+    let cmds: Vec<Command> = match a {
+        Act::Pause => vec![Command::Pause { on: true }],
+        Act::Resume => vec![Command::Pause { on: false }],
+        Act::Snap => vec![],
+        Act::Camera => vec![Command::Uplink {
             kind: ActionKind::Camera,
-        }]),
-        Act::Pivot => r.step(&[Command::Pivot {
+        }],
+        Act::Pivot => vec![Command::Pivot {
             target: PivotTarget::Bridge,
-        }]),
-        Act::Move => r.step(&[Command::SetButton {
+        }],
+        Act::Move => vec![Command::SetButton {
             button: Button::Right,
             down: true,
-        }]),
-        Act::Crisis => r.step(&[Command::ForceCrisis]),
+        }],
+        Act::Crisis => vec![Command::ForceCrisis],
+    };
+    match a {
+        Act::Pause => *paused = true,
+        Act::Resume => *paused = false,
+        _ => {}
+    }
+    if a == Act::Snap {
+        let snap = r.sim.snapshot();
+        let def = snap.definition.clone();
+        r.sim = GhostLobbySim::restore(def, snap).expect("snapshot restores");
+    } else {
+        r.step(&cmds);
     }
     assert_invariants(r, last_phase);
-    watch.check(r, pause_command);
+    watch.check_tick(r, &cmds);
     if *paused {
         assert_eq!(
             r.sim.state().t,
@@ -2088,4 +2113,553 @@ fn invariants_hold_on_every_trace_class_to_the_depth_explored() {
         snapshot_while_paused > 0,
         "no explored sequence snapshots a paused run"
     );
+}
+
+// ---- Events -----------------------------------------------------------------
+// Rules on what one tick may report, mirrored from the Idris model
+// (`brokenByEvents`). The earlier rules read events to classify a tick; these
+// hold the events themselves to the commands given and to the state before
+// and after. A tick that restarts the run is held only to the first rule.
+
+type Ledger = (ObjectiveStatus, ObjectiveStatus, ObjectiveStatus);
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Deny {
+    OnCooldown,
+    NoBandwidth,
+    VacuumFallen,
+    NoRoute,
+}
+
+/// One tick, as the event rules read it. Field for field the Idris
+/// `EventTrans`.
+#[derive(Debug, Clone, PartialEq)]
+struct EventTrans {
+    restart: bool,
+    opens_run: bool,
+    start_in_order: bool,
+    start_seed: u32,
+    announced_seed: u32,
+    run_seed: u32,
+    start_config: bool,
+    start_outside: bool,
+    has_exterior: bool,
+    paused_before: bool,
+    paused_after: bool,
+    pause_events: Vec<bool>,
+    other_events: usize,
+    noticed: Vec<u64>,
+    hacker_inputs: Vec<u64>,
+    uplink_tick: bool,
+    commanded: usize,
+    named: Vec<usize>,
+    acted: usize,
+    denials: Vec<Deny>,
+    cd_before: f64,
+    bw_before: f64,
+    cost: f64,
+    vacuum_kind: bool,
+    last_hops: Option<u32>,
+    hops_after: u32,
+    ledger_same: bool,
+    updates: usize,
+    last_is_ledger: bool,
+    ended_before: bool,
+    ended_after: bool,
+    run_ended: usize,
+    to_result: usize,
+    alarms_flip: bool,
+    alarms_agree: bool,
+    began_reasons: Vec<CrisisReason>,
+    phase_reasons: Vec<CrisisReason>,
+    usb_taken: bool,
+    forced: bool,
+    quiet_remaining: f64,
+}
+
+fn start_obeys(t: &EventTrans) -> bool {
+    !t.opens_run
+        || (t.start_in_order
+            && t.start_seed == t.run_seed
+            && t.announced_seed == t.run_seed
+            && t.start_config
+            && t.start_outside == t.has_exterior)
+}
+
+fn paused_answers(t: &EventTrans) -> bool {
+    !t.paused_after || (t.other_events == 0 && t.noticed == t.hacker_inputs)
+}
+
+fn pause_chains(t: &EventTrans) -> bool {
+    let mut now = t.paused_before;
+    for to in &t.pause_events {
+        if now == *to {
+            return false;
+        }
+        now = *to;
+    }
+    now == t.paused_after
+}
+
+fn gate_open(t: &EventTrans) -> bool {
+    t.cd_before <= 0.0 && t.bw_before >= t.cost
+}
+
+fn denial_fits(t: &EventTrans, d: Deny) -> bool {
+    match d {
+        Deny::OnCooldown => t.cd_before > 0.0,
+        Deny::NoBandwidth => t.cd_before <= 0.0 && t.bw_before < t.cost,
+        Deny::NoRoute => gate_open(t),
+        Deny::VacuumFallen => t.vacuum_kind && t.acted >= 1,
+    }
+}
+
+fn denial_obeys(t: &EventTrans) -> bool {
+    !t.uplink_tick
+        || (t.named.iter().all(|k| *k == t.commanded)
+            && (t.acted == 0 || gate_open(t))
+            && t.denials.iter().all(|d| denial_fits(t, *d)))
+}
+
+fn hops_obey(t: &EventTrans) -> bool {
+    t.last_hops.is_none_or(|h| h == t.hops_after)
+}
+
+fn ledger_obeys(t: &EventTrans) -> bool {
+    if t.ledger_same {
+        t.updates == 0
+    } else {
+        t.updates >= 1 && t.last_is_ledger
+    }
+}
+
+fn end_obeys(t: &EventTrans) -> bool {
+    let announced = if !t.ended_before && t.ended_after {
+        t.run_ended == 1 && t.to_result == 1
+    } else {
+        t.run_ended == 0 && t.to_result == 0
+    };
+    announced && (!t.ended_before || t.other_events == 0)
+}
+
+fn alarm_obeys(t: &EventTrans) -> bool {
+    t.alarms_flip && t.alarms_agree
+}
+
+fn cause_fits(t: &EventTrans, reason: CrisisReason) -> bool {
+    match reason {
+        CrisisReason::Usb => t.usb_taken,
+        CrisisReason::Test => t.forced,
+        CrisisReason::Timer => !t.usb_taken && !t.forced && t.quiet_remaining <= 0.0,
+    }
+}
+
+fn cause_obeys(t: &EventTrans) -> bool {
+    t.began_reasons == t.phase_reasons && t.began_reasons.iter().all(|r| cause_fits(t, *r))
+}
+
+fn broken_by_events(t: &EventTrans) -> Vec<Aspect> {
+    let live = !t.restart;
+    let mut broken = Vec::new();
+    if live && !alarm_obeys(t) {
+        broken.push(Aspect::Security);
+    }
+    if live && !(denial_obeys(t) && hops_obey(t)) {
+        broken.push(Aspect::Network);
+    }
+    if live && !(ledger_obeys(t) && cause_obeys(t)) {
+        broken.push(Aspect::Ai);
+    }
+    if !start_obeys(t) {
+        broken.push(Aspect::Persistence);
+    }
+    if live && !(paused_answers(t) && pause_chains(t) && end_obeys(t)) {
+        broken.push(Aspect::Ui);
+    }
+    broken
+}
+
+/// A command as a number, for comparing the commands a paused run was given
+/// with the ones it says it refused.
+fn command_code(c: &Command) -> u64 {
+    format!("{c:?}")
+        .bytes()
+        .fold(0xcbf2_9ce4_8422_2325, |h, b| {
+            (h ^ u64::from(b)).wrapping_mul(0x0000_0100_0000_01b3)
+        })
+}
+
+fn kind_index(kind: ActionKind) -> usize {
+    ActionKind::ALL
+        .iter()
+        .position(|k| *k == kind)
+        .expect("every kind is listed")
+}
+
+fn alarms_sounding(r: &Runner) -> BTreeSet<String> {
+    r.sim
+        .state()
+        .infra
+        .as_ref()
+        .map(|i| {
+            i.alarms
+                .iter()
+                .filter(|(_, on)| **on)
+                .map(|(id, _)| id.clone())
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+impl MeterWatch {
+    /// The tick since the last call, as the event rules read it. Call before
+    /// the other observers, which move the cursors on.
+    fn observe_events(&mut self, r: &Runner, cmds: &[Command]) -> EventTrans {
+        let s = r.sim.state();
+        let def = r.sim.definition();
+        let events = &r.log[self.log_len..];
+        let restart = cmds.iter().any(|c| matches!(c, Command::Restart));
+
+        // E1: the events that open a run. The first time through, the run's
+        // own first two; in a restart tick, the two after `Restarted`.
+        let opening: Option<&[Event]> = if restart {
+            events
+                .iter()
+                .position(|e| matches!(e, Event::Restarted { .. }))
+                .map(|i| &events[i + 1..])
+        } else if !self.opened {
+            Some(&r.log[..])
+        } else {
+            None
+        };
+        self.opened = true;
+        let (mut start_in_order, mut start_seed, mut announced_seed) = (false, 0, 0);
+        let (mut start_config, mut start_outside) = (false, false);
+        if let Some(
+            [
+                Event::RunStarted {
+                    seed,
+                    difficulty,
+                    reduced_motion,
+                    outside,
+                },
+                Event::SeedAnnounced { seed: announced },
+                ..,
+            ],
+        ) = opening
+        {
+            let cfg = r.sim.config();
+            start_in_order = true;
+            start_seed = *seed;
+            announced_seed = *announced;
+            start_config = *difficulty == cfg.difficulty && *reduced_motion == cfg.reduced_motion;
+            start_outside = *outside;
+        }
+
+        let uplink = match cmds {
+            [Command::Uplink { kind }] if !self.paused && !self.ended => Some(*kind),
+            _ => None,
+        };
+        let commanded = uplink.map(kind_index).unwrap_or(0);
+        let mut named = Vec::new();
+        let mut acted = 0;
+        let mut denials = Vec::new();
+        let mut pause_events = Vec::new();
+        let mut other_events = 0;
+        let mut noticed = Vec::new();
+        let mut last_hops = None;
+        let mut updates = 0;
+        let mut last_is_ledger = false;
+        let (mut run_ended, mut to_result) = (0, 0);
+        let mut sounding = self.sounding.clone();
+        let mut alarms_flip = true;
+        let (mut began_reasons, mut phase_reasons) = (Vec::new(), Vec::new());
+        let mut usb_taken = false;
+        for e in events {
+            if !matches!(
+                e,
+                Event::Paused | Event::Resumed | Event::HackerInputPaused { .. }
+            ) {
+                other_events += 1;
+            }
+            match e {
+                Event::Paused => pause_events.push(true),
+                Event::Resumed => pause_events.push(false),
+                Event::HackerInputPaused { command } => noticed.push(command_code(command)),
+                Event::UplinkAction { kind } => {
+                    named.push(kind_index(*kind));
+                    acted += 1;
+                }
+                Event::UplinkDenied { kind, reason } => {
+                    named.push(kind_index(*kind));
+                    denials.push(match reason {
+                        DenyReason::Cooldown => Deny::OnCooldown,
+                        DenyReason::Bandwidth => Deny::NoBandwidth,
+                        DenyReason::VacuumFallen => Deny::VacuumFallen,
+                        DenyReason::NoRoute => Deny::NoRoute,
+                    });
+                }
+                Event::PivotOpened { hops, .. } | Event::PivotClosed { hops } => {
+                    last_hops = Some(*hops);
+                }
+                Event::ObjectivesUpdated {
+                    note,
+                    misdirect,
+                    exit,
+                } => {
+                    updates += 1;
+                    last_is_ledger = (*note, *misdirect, *exit) == s.objective_ledger;
+                }
+                Event::RunEnded { .. } => run_ended += 1,
+                Event::PhaseChanged { to, reason, .. } => match to {
+                    Phase::Result => to_result += 1,
+                    Phase::Crisis => {
+                        // A link into crisis with no reason cannot agree with
+                        // any `CrisisBegan`: leave the lists unequal.
+                        if let Some(reason) = reason {
+                            phase_reasons.push(*reason);
+                        } else {
+                            began_reasons.push(CrisisReason::Timer);
+                            began_reasons.push(CrisisReason::Timer);
+                        }
+                    }
+                    Phase::Quiet => {}
+                },
+                Event::CrisisBegan { reason } => began_reasons.push(*reason),
+                Event::UsbTaken { .. } => usb_taken = true,
+                Event::AlarmChanged {
+                    alarm,
+                    sounding: on,
+                    ..
+                } => {
+                    if sounding.contains(alarm) == *on {
+                        alarms_flip = false;
+                    }
+                    if *on {
+                        sounding.insert(alarm.clone());
+                    } else {
+                        sounding.remove(alarm);
+                    }
+                }
+                _ => {}
+            }
+        }
+        let t = EventTrans {
+            restart,
+            opens_run: opening.is_some(),
+            start_in_order,
+            start_seed,
+            announced_seed,
+            run_seed: r.sim.seed(),
+            start_config,
+            start_outside,
+            has_exterior: def.exterior.is_some(),
+            paused_before: self.paused,
+            paused_after: r.sim.is_paused(),
+            pause_events,
+            other_events,
+            noticed,
+            hacker_inputs: cmds
+                .iter()
+                .filter(|c| c.hacker_input_name().is_some())
+                .map(command_code)
+                .collect(),
+            uplink_tick: uplink.is_some(),
+            commanded,
+            named,
+            acted,
+            denials,
+            cd_before: self.cds[commanded],
+            bw_before: self.bandwidth,
+            cost: uplink
+                .and_then(|k| def.actions.get(&k))
+                .map(|a| a.cost)
+                .unwrap_or(0.0),
+            vacuum_kind: uplink == Some(ActionKind::Vacuum),
+            last_hops,
+            hops_after: s.agents.hacker.hops(),
+            ledger_same: self.ledger == s.objective_ledger,
+            updates,
+            last_is_ledger,
+            ended_before: self.ended,
+            ended_after: r.sim.is_ended(),
+            run_ended,
+            to_result,
+            alarms_flip,
+            alarms_agree: sounding == alarms_sounding(r),
+            began_reasons,
+            phase_reasons,
+            usb_taken,
+            forced: cmds.iter().any(|c| matches!(c, Command::ForceCrisis)),
+            quiet_remaining: s.quiet_remaining,
+        };
+        self.ended = t.ended_after;
+        self.ledger = s.objective_ledger;
+        t
+    }
+}
+
+fn silent() -> EventTrans {
+    EventTrans {
+        restart: false,
+        opens_run: false,
+        start_in_order: false,
+        start_seed: 0,
+        announced_seed: 0,
+        run_seed: 0,
+        start_config: false,
+        start_outside: false,
+        has_exterior: false,
+        paused_before: false,
+        paused_after: false,
+        pause_events: vec![],
+        other_events: 0,
+        noticed: vec![],
+        hacker_inputs: vec![],
+        uplink_tick: false,
+        commanded: 0,
+        named: vec![],
+        acted: 0,
+        denials: vec![],
+        cd_before: 0.0,
+        bw_before: 0.0,
+        cost: 0.0,
+        vacuum_kind: false,
+        last_hops: None,
+        hops_after: 0,
+        ledger_same: true,
+        updates: 0,
+        last_is_ledger: false,
+        ended_before: false,
+        ended_after: false,
+        run_ended: 0,
+        to_result: 0,
+        alarms_flip: true,
+        alarms_agree: true,
+        began_reasons: vec![],
+        phase_reasons: vec![],
+        usb_taken: false,
+        forced: false,
+        quiet_remaining: 5.0,
+    }
+}
+
+/// The Idris fixtures, row for row (`silentHolds` to `twoBrokenNamesBoth`).
+#[test]
+fn event_rules_match_the_idris_fixtures() {
+    use CrisisReason::{Test, Timer, Usb};
+    let s = silent();
+    let start = EventTrans {
+        opens_run: true,
+        start_in_order: true,
+        start_seed: 7,
+        announced_seed: 7,
+        run_seed: 7,
+        start_config: true,
+        other_events: 2,
+        ..s.clone()
+    };
+    let paused = EventTrans {
+        paused_before: true,
+        paused_after: true,
+        ..s.clone()
+    };
+    let uplink = EventTrans {
+        uplink_tick: true,
+        commanded: 2,
+        named: vec![2],
+        bw_before: 30.0,
+        cost: 20.0,
+        other_events: 1,
+        ..s.clone()
+    };
+    let crisis = EventTrans {
+        other_events: 3,
+        ..s.clone()
+    };
+    let security: &[Aspect] = &[Aspect::Security];
+    let network: &[Aspect] = &[Aspect::Network];
+    let ai: &[Aspect] = &[Aspect::Ai];
+    let persistence: &[Aspect] = &[Aspect::Persistence];
+    let ui: &[Aspect] = &[Aspect::Ui];
+    #[rustfmt::skip]
+    let fixtures: [(&str, EventTrans, &[Aspect]); 39] = [
+        ("silentHolds", s.clone(), &[]),
+        ("startHolds", start.clone(), &[]),
+        ("wrongSeedIsPersistence", EventTrans { start_seed: 8, ..start.clone() }, persistence),
+        ("wrongOutsideIsPersistence", EventTrans { start_outside: true, ..start.clone() }, persistence),
+        ("restartIsHeldToTheStart", EventTrans { restart: true, opens_run: true, other_events: 3, paused_before: true, ..s.clone() }, persistence),
+        ("pausedNoticeHolds", EventTrans { noticed: vec![3], hacker_inputs: vec![3], ..paused.clone() }, &[]),
+        ("pausingHolds", EventTrans { paused_after: true, pause_events: vec![true], ..s.clone() }, &[]),
+        ("missingNoticeIsUi", EventTrans { hacker_inputs: vec![3], ..paused.clone() }, ui),
+        ("noticeForNothingIsUi", EventTrans { noticed: vec![9], ..paused.clone() }, ui),
+        ("busyWhilePausedIsUi", EventTrans { other_events: 1, ..paused.clone() }, ui),
+        ("swappedPauseEventIsUi", EventTrans { paused_after: true, pause_events: vec![false], ..s.clone() }, ui),
+        ("silentPauseIsUi", EventTrans { paused_after: true, ..s.clone() }, ui),
+        ("uplinkReportHolds", EventTrans { acted: 1, ..uplink.clone() }, &[]),
+        ("cooldownDenialHolds", EventTrans { denials: vec![Deny::OnCooldown], cd_before: 1.5, ..uplink.clone() }, &[]),
+        ("throttledDenialHolds", EventTrans { uplink_tick: true, commanded: 2, cd_before: 1.5, ..s.clone() }, &[]),
+        ("wrongGateIsNetwork", EventTrans { denials: vec![Deny::NoBandwidth], cd_before: 1.5, ..uplink.clone() }, network),
+        ("wrongKindIsNetwork", EventTrans { named: vec![1], acted: 1, ..uplink.clone() }, network),
+        ("actedThroughAGateIsNetwork", EventTrans { acted: 1, bw_before: 10.0, ..uplink.clone() }, network),
+        ("vacuumFallenHolds", EventTrans { commanded: 3, named: vec![3, 3], acted: 1, denials: vec![Deny::VacuumFallen], vacuum_kind: true, other_events: 2, ..uplink.clone() }, &[]),
+        ("pivotHolds", EventTrans { last_hops: Some(1), hops_after: 1, other_events: 1, ..s.clone() }, &[]),
+        ("wrongHopsIsNetwork", EventTrans { last_hops: Some(0), hops_after: 1, other_events: 1, ..s.clone() }, network),
+        ("ledgerChangeHolds", EventTrans { ledger_same: false, updates: 1, last_is_ledger: true, other_events: 1, ..s.clone() }, &[]),
+        ("repeatedUpdateIsAi", EventTrans { updates: 1, last_is_ledger: true, other_events: 1, ..s.clone() }, ai),
+        ("silentLedgerChangeIsAi", EventTrans { ledger_same: false, ..s.clone() }, ai),
+        ("staleUpdateIsAi", EventTrans { ledger_same: false, updates: 1, other_events: 1, ..s.clone() }, ai),
+        ("endingHolds", EventTrans { ended_after: true, run_ended: 1, to_result: 1, other_events: 3, ..s.clone() }, &[]),
+        ("endedTwiceIsUi", EventTrans { ended_after: true, run_ended: 2, to_result: 1, other_events: 4, ..s.clone() }, ui),
+        ("unannouncedEndIsUi", EventTrans { ended_after: true, ..s.clone() }, ui),
+        ("noiseAfterTheEndIsUi", EventTrans { ended_before: true, ended_after: true, other_events: 1, ..s.clone() }, ui),
+        ("pausedAfterTheEndHolds", EventTrans { ended_before: true, ended_after: true, paused_after: true, pause_events: vec![true], ..s.clone() }, &[]),
+        ("alarmNotFlippedIsSecurity", EventTrans { alarms_flip: false, other_events: 1, ..s.clone() }, security),
+        ("alarmsDisagreeIsSecurity", EventTrans { alarms_agree: false, ..s.clone() }, security),
+        ("timerCrisisHolds", EventTrans { began_reasons: vec![Timer], phase_reasons: vec![Timer], quiet_remaining: 0.0, ..crisis.clone() }, &[]),
+        ("usbCrisisHolds", EventTrans { began_reasons: vec![Usb], phase_reasons: vec![Usb], usb_taken: true, other_events: 4, ..s.clone() }, &[]),
+        ("forcedCrisisHolds", EventTrans { began_reasons: vec![Test], phase_reasons: vec![Test], forced: true, ..crisis.clone() }, &[]),
+        ("wrongCauseIsAi", EventTrans { began_reasons: vec![Usb], phase_reasons: vec![Usb], quiet_remaining: 0.0, ..crisis.clone() }, ai),
+        ("earlyTimerIsAi", EventTrans { began_reasons: vec![Timer], phase_reasons: vec![Timer], ..crisis.clone() }, ai),
+        ("reasonsDisagreeIsAi", EventTrans { began_reasons: vec![Timer], phase_reasons: vec![Usb], quiet_remaining: 0.0, ..crisis.clone() }, ai),
+        ("twoBrokenNamesBoth", EventTrans { last_hops: Some(0), hops_after: 1, ended_after: true, ..s.clone() }, &[Aspect::Network, Aspect::Ui]),
+    ];
+    for (name, t, want) in fixtures {
+        assert_eq!(broken_by_events(&t), want, "fixture {name}");
+    }
+}
+
+/// The event rules can fail on a real tick: a pivot is observed as it
+/// happened, then with the hop count it reported altered, and with its
+/// notice to a paused run dropped.
+#[test]
+fn a_misreported_pivot_names_its_owner() {
+    let pivot = [Command::Pivot {
+        target: PivotTarget::Bridge,
+    }];
+    let mut r = Runner::standard();
+    let mut watch = MeterWatch::start(&r);
+    r.step(&pivot);
+    let seen = watch.observe_events(&r, &pivot);
+    assert_eq!(seen.last_hops, Some(1), "the pivot opened: {seen:?}");
+    assert!(seen.opens_run, "the first tick is held to the start rule");
+    assert_eq!(broken_by_events(&seen), []);
+    let wrong = EventTrans {
+        last_hops: Some(0),
+        ..seen
+    };
+    assert_eq!(broken_by_events(&wrong), [Aspect::Network]);
+
+    let mut r = Runner::standard();
+    r.step(&[Command::Pause { on: true }]);
+    let mut watch = MeterWatch::start(&r);
+    r.step(&pivot);
+    let seen = watch.observe_events(&r, &pivot);
+    assert_eq!(seen.noticed.len(), 1, "the paused run refused it: {seen:?}");
+    assert_eq!(broken_by_events(&seen), []);
+    let dropped = EventTrans {
+        noticed: vec![],
+        ..seen
+    };
+    assert_eq!(broken_by_events(&dropped), [Aspect::Ui]);
 }

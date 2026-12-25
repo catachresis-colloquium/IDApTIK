@@ -821,3 +821,369 @@ frozenButChangedIsUi = Refl
 export
 snapChangedIsPersistence : brokenByBody ({ clockMoved := False, snapStep := True } ZigzagAspects.walking) = [Persistence]
 snapChangedIsPersistence = Refl
+
+-- Events ---------------------------------------------------------------------
+-- Rules on what one tick may report. The earlier rules read events to
+-- classify a tick; these hold the events themselves to the commands given
+-- and to the state before and after. A tick that restarts the run is held
+-- only to the first rule.
+
+||| Why an uplink was denied.
+public export
+data Deny = OnCooldown | NoBandwidth | VacuumFallen | NoRoute
+
+||| Why the floor went into crisis.
+public export
+data Reason = Timer | Usb | Test
+
+public export
+reasonCode : Reason -> Nat
+reasonCode Timer = 0
+reasonCode Usb   = 1
+reasonCode Test  = 2
+
+public export
+sameNats : List Nat -> List Nat -> Bool
+sameNats [] [] = True
+sameNats (x :: xs) (y :: ys) = x == y && sameNats xs ys
+sameNats _ _ = False
+
+||| One tick, as the event rules read it.
+public export
+record EventTrans where
+  constructor MkEventTrans
+  ||| The tick restarted the run.
+  restart        : Bool
+  ||| These events open a run: they are the first of a new log, or follow a
+  ||| `Restarted`.
+  opensRun       : Bool
+  ||| The first two events of the run are `RunStarted` then `SeedAnnounced`.
+  startInOrder   : Bool
+  startSeed      : Nat
+  announcedSeed  : Nat
+  runSeed        : Nat
+  ||| `RunStarted` carries the configured difficulty and reduced-motion flag.
+  startConfig    : Bool
+  startOutside   : Bool
+  hasExterior    : Bool
+  pausedBefore   : Bool
+  pausedAfter    : Bool
+  ||| The tick's `Paused` (True) and `Resumed` (False) events, in order.
+  pauseEvents    : List Bool
+  ||| Events other than `Paused`, `Resumed` and `HackerInputPaused`.
+  otherEvents    : Nat
+  ||| The commands the `HackerInputPaused` events name, and the tick's
+  ||| commands that are hacker inputs, both in order, as codes.
+  noticed        : List Nat
+  hackerInputs   : List Nat
+  ||| The tick's one command is an uplink, on a run neither paused nor ended.
+  uplinkTick     : Bool
+  ||| The kind commanded, and the kinds the uplink events name.
+  commanded      : Nat
+  named          : List Nat
+  ||| `UplinkAction` events in the tick.
+  acted          : Nat
+  denials        : List Deny
+  ||| The commanded kind's cooldown and cost, and the bandwidth, before.
+  cdBefore       : Double
+  bwBefore       : Double
+  cost           : Double
+  vacuumKind     : Bool
+  ||| Hops carried by the tick's last `PivotOpened` or `PivotClosed`.
+  lastHops       : Maybe Nat
+  hopsAfter      : Nat
+  ||| The objective ledger is the same after the tick as before.
+  ledgerSame     : Bool
+  updates        : Nat
+  ||| The last `ObjectivesUpdated` carries the ledger after the tick.
+  lastIsLedger   : Bool
+  endedBefore    : Bool
+  endedAfter     : Bool
+  runEnded       : Nat
+  ||| `PhaseChanged` events into the result phase.
+  toResult       : Nat
+  ||| Each `AlarmChanged` reports the opposite of what its alarm was.
+  alarmsFlip     : Bool
+  ||| The alarms sounding, followed through the events, are the state's.
+  alarmsAgree    : Bool
+  ||| Reasons on `CrisisBegan`, and on `PhaseChanged` into crisis, in order.
+  beganReasons   : List Reason
+  phaseReasons   : List Reason
+  usbTaken       : Bool
+  forced         : Bool
+  quietRemaining : Double
+
+||| E1. The run announces itself truly.
+public export
+startObeys : EventTrans -> Bool
+startObeys t =
+  not t.opensRun
+  || (t.startInOrder
+      && t.startSeed == t.runSeed
+      && t.announcedSeed == t.runSeed
+      && t.startConfig
+      && t.startOutside == t.hasExterior)
+
+||| E2. A paused run answers hacker inputs and does nothing else.
+public export
+pausedAnswers : EventTrans -> Bool
+pausedAnswers t =
+  not t.pausedAfter
+  || (t.otherEvents == 0 && sameNats t.noticed t.hackerInputs)
+
+public export
+pauseChainEnd : Bool -> List Bool -> Maybe Bool
+pauseChainEnd now [] = Just now
+pauseChainEnd now (to :: rest) =
+  if now == to then Nothing else pauseChainEnd to rest
+
+||| E3. `Paused` and `Resumed` chain from the flag before to the flag after.
+public export
+pauseChains : EventTrans -> Bool
+pauseChains t = case pauseChainEnd t.pausedBefore t.pauseEvents of
+  Just end => end == t.pausedAfter
+  Nothing  => False
+
+public export
+gateOpen : EventTrans -> Bool
+gateOpen t = t.cdBefore <= 0.0 && t.bwBefore >= t.cost
+
+public export
+denialFits : EventTrans -> Deny -> Bool
+denialFits t OnCooldown   = t.cdBefore > 0.0
+denialFits t NoBandwidth  = t.cdBefore <= 0.0 && t.bwBefore < t.cost
+denialFits t NoRoute      = gateOpen t
+denialFits t VacuumFallen = t.vacuumKind && t.acted >= 1
+
+||| E4. An uplink's events name its kind, and a denial names the gate that
+||| closed.
+public export
+denialObeys : EventTrans -> Bool
+denialObeys t =
+  not t.uplinkTick
+  || (all (\k => k == t.commanded) t.named
+      && (t.acted == 0 || gateOpen t)
+      && all (denialFits t) t.denials)
+
+||| E5. A pivot event reports the session.
+public export
+hopsObey : EventTrans -> Bool
+hopsObey t = case t.lastHops of
+  Nothing => True
+  Just h  => h == t.hopsAfter
+
+||| E6. Objectives are announced when they change, and as they are.
+public export
+ledgerObeys : EventTrans -> Bool
+ledgerObeys t =
+  if t.ledgerSame then t.updates == 0 else t.updates >= 1 && t.lastIsLedger
+
+||| E7. The end is announced once and nothing follows.
+public export
+endObeys : EventTrans -> Bool
+endObeys t =
+  (if not t.endedBefore && t.endedAfter
+      then t.runEnded == 1 && t.toResult == 1
+      else t.runEnded == 0 && t.toResult == 0)
+  && (not t.endedBefore || t.otherEvents == 0)
+
+||| E8. An alarm event flips the alarm.
+public export
+alarmObeys : EventTrans -> Bool
+alarmObeys t = t.alarmsFlip && t.alarmsAgree
+
+public export
+causeFits : EventTrans -> Reason -> Bool
+causeFits t Usb   = t.usbTaken
+causeFits t Test  = t.forced
+causeFits t Timer = not t.usbTaken && not t.forced && t.quietRemaining <= 0.0
+
+||| E9. A crisis names its cause.
+public export
+causeObeys : EventTrans -> Bool
+causeObeys t =
+  sameNats (map ZigzagAspects.reasonCode t.beganReasons)
+           (map ZigzagAspects.reasonCode t.phaseReasons)
+  && all (causeFits t) t.beganReasons
+
+||| Owners, in the harness's order of aspects. Security owns alarms; Network
+||| the uplink and the session; Ai objectives and the crisis; Persistence
+||| the run's identity; Ui the pause and the end. A proposal, as the others
+||| are.
+public export
+brokenByEvents : EventTrans -> List Aspect
+brokenByEvents t =
+  let live = not t.restart in
+  (if live && not (alarmObeys t) then [Security] else [])
+  ++ (if live && not (denialObeys t && hopsObey t) then [Network] else [])
+  ++ (if live && not (ledgerObeys t && causeObeys t) then [Ai] else [])
+  ++ (if startObeys t then [] else [Persistence])
+  ++ (if live && not (pausedAnswers t && pauseChains t && endObeys t) then [Ui] else [])
+
+-- Fixtures. The Rust harness carries the same rows
+-- (`event_rules_match_the_idris_fixtures`).
+
+||| A tick in which nothing is reported.
+public export
+silent : EventTrans
+silent = MkEventTrans False False False 0 0 0 False False False
+                      False False [] 0 [] []
+                      False 0 [] 0 [] 0.0 0.0 0.0 False
+                      Nothing 0 True 0 False
+                      False False 0 0 True True [] [] False False 5.0
+
+export
+silentHolds : brokenByEvents ZigzagAspects.silent = []
+silentHolds = Refl
+
+export
+startHolds : brokenByEvents ({ opensRun := True, startInOrder := True, startSeed := 7, announcedSeed := 7, runSeed := 7, startConfig := True, otherEvents := 2 } ZigzagAspects.silent) = []
+startHolds = Refl
+
+export
+wrongSeedIsPersistence : brokenByEvents ({ opensRun := True, startInOrder := True, startSeed := 8, announcedSeed := 7, runSeed := 7, startConfig := True, otherEvents := 2 } ZigzagAspects.silent) = [Persistence]
+wrongSeedIsPersistence = Refl
+
+export
+wrongOutsideIsPersistence : brokenByEvents ({ opensRun := True, startInOrder := True, startSeed := 7, announcedSeed := 7, runSeed := 7, startConfig := True, startOutside := True, otherEvents := 2 } ZigzagAspects.silent) = [Persistence]
+wrongOutsideIsPersistence = Refl
+
+export
+restartIsHeldToTheStart : brokenByEvents ({ restart := True, opensRun := True, startInOrder := False, otherEvents := 3, pausedBefore := True } ZigzagAspects.silent) = [Persistence]
+restartIsHeldToTheStart = Refl
+
+export
+pausedNoticeHolds : brokenByEvents ({ pausedBefore := True, pausedAfter := True, noticed := [3], hackerInputs := [3] } ZigzagAspects.silent) = []
+pausedNoticeHolds = Refl
+
+export
+pausingHolds : brokenByEvents ({ pausedAfter := True, pauseEvents := [True] } ZigzagAspects.silent) = []
+pausingHolds = Refl
+
+export
+missingNoticeIsUi : brokenByEvents ({ pausedBefore := True, pausedAfter := True, hackerInputs := [3] } ZigzagAspects.silent) = [Ui]
+missingNoticeIsUi = Refl
+
+export
+noticeForNothingIsUi : brokenByEvents ({ pausedBefore := True, pausedAfter := True, noticed := [9] } ZigzagAspects.silent) = [Ui]
+noticeForNothingIsUi = Refl
+
+export
+busyWhilePausedIsUi : brokenByEvents ({ pausedBefore := True, pausedAfter := True, otherEvents := 1 } ZigzagAspects.silent) = [Ui]
+busyWhilePausedIsUi = Refl
+
+export
+swappedPauseEventIsUi : brokenByEvents ({ pausedAfter := True, pauseEvents := [False] } ZigzagAspects.silent) = [Ui]
+swappedPauseEventIsUi = Refl
+
+export
+silentPauseIsUi : brokenByEvents ({ pausedAfter := True } ZigzagAspects.silent) = [Ui]
+silentPauseIsUi = Refl
+
+export
+uplinkReportHolds : brokenByEvents ({ uplinkTick := True, commanded := 2, named := [2], acted := 1, bwBefore := 30.0, cost := 20.0, otherEvents := 1 } ZigzagAspects.silent) = []
+uplinkReportHolds = Refl
+
+export
+cooldownDenialHolds : brokenByEvents ({ uplinkTick := True, commanded := 2, named := [2], denials := [OnCooldown], cdBefore := 1.5, bwBefore := 30.0, cost := 20.0, otherEvents := 1 } ZigzagAspects.silent) = []
+cooldownDenialHolds = Refl
+
+export
+throttledDenialHolds : brokenByEvents ({ uplinkTick := True, commanded := 2, cdBefore := 1.5 } ZigzagAspects.silent) = []
+throttledDenialHolds = Refl
+
+export
+wrongGateIsNetwork : brokenByEvents ({ uplinkTick := True, commanded := 2, named := [2], denials := [NoBandwidth], cdBefore := 1.5, bwBefore := 30.0, cost := 20.0, otherEvents := 1 } ZigzagAspects.silent) = [Network]
+wrongGateIsNetwork = Refl
+
+export
+wrongKindIsNetwork : brokenByEvents ({ uplinkTick := True, commanded := 2, named := [1], acted := 1, bwBefore := 30.0, cost := 20.0, otherEvents := 1 } ZigzagAspects.silent) = [Network]
+wrongKindIsNetwork = Refl
+
+export
+actedThroughAGateIsNetwork : brokenByEvents ({ uplinkTick := True, commanded := 2, named := [2], acted := 1, bwBefore := 10.0, cost := 20.0, otherEvents := 1 } ZigzagAspects.silent) = [Network]
+actedThroughAGateIsNetwork = Refl
+
+export
+vacuumFallenHolds : brokenByEvents ({ uplinkTick := True, commanded := 3, named := [3, 3], acted := 1, denials := [VacuumFallen], bwBefore := 30.0, cost := 20.0, vacuumKind := True, otherEvents := 2 } ZigzagAspects.silent) = []
+vacuumFallenHolds = Refl
+
+export
+pivotHolds : brokenByEvents ({ lastHops := Just 1, hopsAfter := 1, otherEvents := 1 } ZigzagAspects.silent) = []
+pivotHolds = Refl
+
+export
+wrongHopsIsNetwork : brokenByEvents ({ lastHops := Just 0, hopsAfter := 1, otherEvents := 1 } ZigzagAspects.silent) = [Network]
+wrongHopsIsNetwork = Refl
+
+export
+ledgerChangeHolds : brokenByEvents ({ ledgerSame := False, updates := 1, lastIsLedger := True, otherEvents := 1 } ZigzagAspects.silent) = []
+ledgerChangeHolds = Refl
+
+export
+repeatedUpdateIsAi : brokenByEvents ({ updates := 1, lastIsLedger := True, otherEvents := 1 } ZigzagAspects.silent) = [Ai]
+repeatedUpdateIsAi = Refl
+
+export
+silentLedgerChangeIsAi : brokenByEvents ({ ledgerSame := False } ZigzagAspects.silent) = [Ai]
+silentLedgerChangeIsAi = Refl
+
+export
+staleUpdateIsAi : brokenByEvents ({ ledgerSame := False, updates := 1, otherEvents := 1 } ZigzagAspects.silent) = [Ai]
+staleUpdateIsAi = Refl
+
+export
+endingHolds : brokenByEvents ({ endedAfter := True, runEnded := 1, toResult := 1, otherEvents := 3 } ZigzagAspects.silent) = []
+endingHolds = Refl
+
+export
+endedTwiceIsUi : brokenByEvents ({ endedAfter := True, runEnded := 2, toResult := 1, otherEvents := 4 } ZigzagAspects.silent) = [Ui]
+endedTwiceIsUi = Refl
+
+export
+unannouncedEndIsUi : brokenByEvents ({ endedAfter := True } ZigzagAspects.silent) = [Ui]
+unannouncedEndIsUi = Refl
+
+export
+noiseAfterTheEndIsUi : brokenByEvents ({ endedBefore := True, endedAfter := True, otherEvents := 1 } ZigzagAspects.silent) = [Ui]
+noiseAfterTheEndIsUi = Refl
+
+export
+pausedAfterTheEndHolds : brokenByEvents ({ endedBefore := True, endedAfter := True, pausedAfter := True, pauseEvents := [True] } ZigzagAspects.silent) = []
+pausedAfterTheEndHolds = Refl
+
+export
+alarmNotFlippedIsSecurity : brokenByEvents ({ alarmsFlip := False, otherEvents := 1 } ZigzagAspects.silent) = [Security]
+alarmNotFlippedIsSecurity = Refl
+
+export
+alarmsDisagreeIsSecurity : brokenByEvents ({ alarmsAgree := False } ZigzagAspects.silent) = [Security]
+alarmsDisagreeIsSecurity = Refl
+
+export
+timerCrisisHolds : brokenByEvents ({ beganReasons := [Timer], phaseReasons := [Timer], quietRemaining := 0.0, otherEvents := 3 } ZigzagAspects.silent) = []
+timerCrisisHolds = Refl
+
+export
+usbCrisisHolds : brokenByEvents ({ beganReasons := [Usb], phaseReasons := [Usb], usbTaken := True, otherEvents := 4 } ZigzagAspects.silent) = []
+usbCrisisHolds = Refl
+
+export
+forcedCrisisHolds : brokenByEvents ({ beganReasons := [Test], phaseReasons := [Test], forced := True, otherEvents := 3 } ZigzagAspects.silent) = []
+forcedCrisisHolds = Refl
+
+export
+wrongCauseIsAi : brokenByEvents ({ beganReasons := [Usb], phaseReasons := [Usb], quietRemaining := 0.0, otherEvents := 3 } ZigzagAspects.silent) = [Ai]
+wrongCauseIsAi = Refl
+
+export
+earlyTimerIsAi : brokenByEvents ({ beganReasons := [Timer], phaseReasons := [Timer], otherEvents := 3 } ZigzagAspects.silent) = [Ai]
+earlyTimerIsAi = Refl
+
+export
+reasonsDisagreeIsAi : brokenByEvents ({ beganReasons := [Timer], phaseReasons := [Usb], quietRemaining := 0.0, otherEvents := 3 } ZigzagAspects.silent) = [Ai]
+reasonsDisagreeIsAi = Refl
+
+export
+twoBrokenNamesBoth : brokenByEvents ({ lastHops := Just 0, hopsAfter := 1, endedAfter := True } ZigzagAspects.silent) = [Network, Ui]
+twoBrokenNamesBoth = Refl
