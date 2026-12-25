@@ -36,9 +36,19 @@ let creusot_boundary = "Safe Rust in crates/idaptik-kernel only; the Rust compil
 let creusot_receipt = {
   workflow = ".github/workflows/creusot-proof.yml",
   job = "Creusot proof",
-  run = 51608255307,
-  commit = "1ae63911136c8195d5468400233fad4da6e23a1d",
-  inputs = "a932e1c5842cca24040e8c0e334c50a395cab25cf6826f438089809c9178cef9",
+  run = 51669182834,
+  commit = "ec116909b27c45acf7585cb0fe8799ece68e2c6a",
+  inputs = "589e59c4deaac8ded3088076e154c60deac51243b25f9b9b5e9380a324010c2d",
+} in
+let verus_checker = "Verus 0.2026.12.20.7c69201 (7c69201dc9760da87be2306d74fc2f281a4fbf50) with the Z3 and vstd in its release archive, Rust 1.100.1; scripts/verus_check.sh, --no-cheating, each claim checked as a caller (crates/idaptik-proof-ledger/verus_claims.rs), one planted fault per function" in
+# Creusot and Verus are two readings of one source, not two witnesses.
+let verus_boundary = "Not independent of Creusot, and not a second witness: both read the same source through a Rust compiler, both rest on SMT solving with Z3 among the solvers, and the Verus contracts were restated from Creusot's, so a wrong contract would pass twice. What Verus adds is a second translation of the code and a second statement of the same properties. The Rust compiler, Verus's translation, vstd's specifications of the integer operations and Z3 are trusted; callers outside the kernel are not verified." in
+let verus_receipt = {
+  workflow = ".github/workflows/verus-proof.yml",
+  job = "Verus proof",
+  run = 51669182856,
+  commit = "ec116909b27c45acf7585cb0fe8799ece68e2c6a",
+  inputs = "3b318baebbb2ccd9a515b470cfa2f8157676ed8fd6af21c5a952c7ceb7e69efe",
 } in
 let idris_checker = "Idris2 0.8.0 (Chez backend), %default total, escape scan, proof mutants; scripts/abi_model_check.sh" in
 let idris_boundary = "A model of the C ABI, not the Rust implementation in idaptik-ffi; see BR-ABI-MODEL-TO-RUST." in
@@ -60,6 +70,33 @@ let abi_receipt = idris_receipt & { inputs = "432aa8c8f3ff3bd7631043f9521a3d3c57
     path = "3-practice/PROOF-POLICY.adoc",
     commit = "9bdf864cc7f2c8e24b4df84bf00d04158eee3ad5",
   },
+  # Each is also stated in the workflow that installs the tool.
+  deviations = [
+    {
+      verifier = "creusot",
+      leg = "Creusot on crates/idaptik-kernel: `Creusot proof` in creusot-proof.yml, and the shared canary.",
+      tool = "Creusot 0.16.0, built from bd2a1c60706e73bbf0ab720f2399467d5d22ec8c, with Why3, Why3find, alt-ergo, cvc4, cvc5 and z3 as its installer provides them.",
+      asserted = "`Creusot proof` checks out that commit and refuses any other. At that commit the installer pins Why3 and Why3find by commit and checks a SHA-256 for each prover it downloads. The shared canary clones by the tag v0.16.0 and asserts no commit.",
+      reason = "guix.scm has no Creusot package, and Creusot's own installer needs opam.",
+      state = "open",
+    },
+    {
+      verifier = "verus",
+      leg = "Verus on crates/idaptik-kernel: `Verus proof` in verus-proof.yml.",
+      tool = "Verus 0.2026.12.20.7c69201 with its vstd and Z3, from its release archive, and Rust 1.100.1 from rustup.",
+      asserted = "The archive's SHA-256, eadaef1792343e7bb8c220d63411d228d898085f5a66bca79e15754cf443b365, before it is unpacked, and the versions of Verus and of its Rust before they are used.",
+      reason = "guix.scm has no Verus package.",
+      state = "open",
+    },
+    {
+      verifier = "idris2",
+      leg = "Idris2 on the ABI model and the verification packages: `abi-model` in ci.yml.",
+      tool = "Idris2 v0.8.0 on Chez Scheme v10.4.1, both built from source.",
+      asserted = "The gate checks that the version is 0.8.x. No digest is asserted: the job trusts both tags, which falls short of §6. On 2026-12-24 they pointed to 15a3e4e70843f7a34100f6470c04b791330788df and e95a7efbafa2cf3bd5343ea542e6bc909a7ab2c4.",
+      reason = "guix.scm leaves Idris2 out on purpose, because it bootstraps through Chez Scheme.",
+      state = "open",
+    },
+  ],
   rows = [
     # --- Creusot: the proof kernel (crates/idaptik-kernel) -------------------
     {
@@ -174,26 +211,55 @@ let abi_receipt = idris_receipt & { inputs = "432aa8c8f3ff3bd7631043f9521a3d3c57
       receipt = creusot_receipt,
     },
 
-    # --- Verus: the planned second verifier (PROOF-POLICY §1.2) ---------------
+    # --- Verus: the second verifier (PROOF-POLICY §1.2) ---------------
     {
-      id = "VE-KERNEL-RNG-TRACE",
-      obligation = "Verus leg for the rng and trace contracts.",
-      kind = "engineering", verifier = "verus", status = "open",
-      where = "crates/idaptik-kernel/src/{rng,trace}.rs",
-      checker = "Verus (not run on the kernel)",
-      trust_boundary = "Nothing is claimed until a Verus run is recorded. Verus would share SMT trust with Creusot, which is recorded, not claimed as independence.",
-      covers = ["CR-RNG-NEW", "CR-RNG-NEXT", "CR-RNG-EQ", "CR-TRACE-NEW", "CR-TRACE-ADVANCE", "CR-TRACE-ACCESSORS", "CR-TRACE-EQ", "CR-KERNEL-DERIVES"],
-      next_action = "Not run on the kernel, but nothing blocks it: on 2026-12-24 the prebuilt release 0.2026.12.20.7c69201 (its own Z3, Rust 1.100.1) ran in a cloud session without an install script. Put the postconditions on the shipped functions as conditional verus_spec attributes, as Creusot's are; that form was tried on the text of luminance, verified, and rejected its mutant. Copies of the rng and trace functions verified without hints; the derives and the two float functions are outside. Then add vstd as a verifier-only dependency, a pinned CI job with the same mutants and a PROOF-POLICY §6 deviation record, and say in crates/idaptik-proof-ledger what a Verus run covers. Until that last step a proven Verus row is refused.",
+      id = "VE-KERNEL-RNG",
+      obligation = "The rng contracts of CR-RNG-NEW, CR-RNG-NEXT and CR-RNG-EQ, restated for Verus: new starts from the seed, next_u32 cannot overflow or panic, and eq is equality of states.",
+      kind = "engineering", verifier = "verus", status = "proven",
+      where = "crates/idaptik-kernel/src/rng.rs",
+      sessions = ["rng::Mulberry32::new", "rng::Mulberry32::next_u32", "rng::Mulberry32::eq"],
+      checker = verus_checker, trust_boundary = verus_boundary,
+      covers = ["CR-RNG-NEW", "CR-RNG-NEXT", "CR-RNG-EQ"],
+      receipt = verus_receipt,
+    },
+    {
+      id = "VE-KERNEL-TRACE",
+      obligation = "The trace contracts of CR-TRACE-NEW, CR-TRACE-ADVANCE, CR-TRACE-ACCESSORS and CR-TRACE-EQ, restated for Verus, the anti-stall guarantee included. progress_model and threshold_model stand where Creusot writes self.progress@ and self.threshold@.",
+      kind = "engineering", verifier = "verus", status = "proven",
+      where = "crates/idaptik-kernel/src/trace.rs",
+      sessions = [
+        "trace::Trace::new",
+        "trace::Trace::advance",
+        "trace::Trace::traced",
+        "trace::Trace::progress",
+        "trace::Trace::threshold",
+        "trace::Trace::eq",
+        "trace::Alert::eq",
+      ],
+      checker = verus_checker, trust_boundary = verus_boundary,
+      covers = ["CR-TRACE-NEW", "CR-TRACE-ADVANCE", "CR-TRACE-ACCESSORS", "CR-TRACE-EQ"],
+      receipt = verus_receipt,
     },
     {
       id = "VE-CONTRAST",
-      obligation = "Verus leg for contrast::luminance and contrast::meets.",
-      kind = "engineering", verifier = "verus", status = "open",
+      obligation = "The contracts of CR-CONTRAST-LUMINANCE and CR-CONTRAST-MEETS, restated for Verus with the same bounds and the same literals.",
+      kind = "engineering", verifier = "verus", status = "proven",
       where = "crates/idaptik-kernel/src/contrast.rs",
-      checker = "Verus (not run on the kernel)",
-      trust_boundary = "Nothing is claimed until a Verus run is recorded. A separately written Verus model would not prove the shipped functions; the harness must verify them or be recorded as a model.",
+      sessions = ["contrast::luminance", "contrast::meets"],
+      checker = verus_checker,
+      trust_boundary = "meets is checked with Z3's nonlinear arithmetic, which can be fragile; it verified under seven solver seeds on 2026-12-24. %{verus_boundary}",
       covers = ["CR-CONTRAST-LUMINANCE", "CR-CONTRAST-MEETS"],
-      next_action = "As VE-KERNEL-RNG-TRACE. Copies of both functions verified on 2026-12-24 and both CI contrast mutants were rejected; a copy is not the shipped code, so nothing is claimed. meets needs a nonlinear-arithmetic hint for its overflow bound.",
+      receipt = verus_receipt,
+    },
+    {
+      id = "VE-KERNEL-DERIVES",
+      obligation = "Verus leg for the derived Clone, Debug and Eq impls.",
+      kind = "engineering", verifier = "verus", status = "open",
+      where = "crates/idaptik-kernel/src/{rng,trace}.rs",
+      checker = verus_checker,
+      trust_boundary = "Verus reports these functions, and the two float ones, as verified, but with almost empty queries for most of them. What that shows has not been worked out, so nothing is claimed.",
+      covers = ["CR-KERNEL-DERIVES"],
+      next_action = "Establish what Verus checks in a derived impl, with a fault it must reject, before claiming anything.",
     },
 
     # --- Proof debt: what the kernel deliberately does not prove -------------

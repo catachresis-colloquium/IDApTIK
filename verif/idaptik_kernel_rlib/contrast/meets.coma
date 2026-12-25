@@ -1,22 +1,22 @@
-(* #"crates/idaptik-kernel/src/contrast.rs" 67 0 67 56 *)
+(* #"crates/idaptik-kernel/src/contrast.rs" 88 0 88 56 *)
 
-let%span scontrast = "crates/idaptik-kernel/src/contrast.rs" 69 15 69 21
-let%span scontrast'0 = "crates/idaptik-kernel/src/contrast.rs" 69 4 69 22
-let%span scontrast'1 = "crates/idaptik-kernel/src/contrast.rs" 69 4 69 37
-let%span scontrast'2 = "crates/idaptik-kernel/src/contrast.rs" 69 51 69 57
-let%span scontrast'3 = "crates/idaptik-kernel/src/contrast.rs" 69 41 69 58
-let%span scontrast'4 = "crates/idaptik-kernel/src/contrast.rs" 69 41 69 73
-let%span scontrast'5 = "crates/idaptik-kernel/src/contrast.rs" 61 50 61 94
-let%span scontrast'6 = "crates/idaptik-kernel/src/contrast.rs" 62 50 62 100
-let%span scontrast'7 = "crates/idaptik-kernel/src/contrast.rs" 64 4 64 83
-let%span scontrast'8 = "crates/idaptik-kernel/src/contrast.rs" 66 4 66 82
-let%span scontrast'9 = "crates/idaptik-kernel/src/contrast.rs" 36 38 36 40
-let%span scontrast'10 = "crates/idaptik-kernel/src/contrast.rs" 36 20 36 40
-let%span scontrast'11 = "crates/idaptik-kernel/src/contrast.rs" 36 20 36 35
-let%span scontrast'12 = "crates/idaptik-kernel/src/contrast.rs" 28 42 28 54
-let%span scontrast'13 = "crates/idaptik-kernel/src/contrast.rs" 28 33 28 39
-let%span scontrast'14 = "crates/idaptik-kernel/src/contrast.rs" 28 33 28 54
-let%span scontrast'15 = "crates/idaptik-kernel/src/contrast.rs" 67 0 67 56
+let%span scontrast = "crates/idaptik-kernel/src/contrast.rs" 90 15 90 21
+let%span scontrast'0 = "crates/idaptik-kernel/src/contrast.rs" 90 4 90 22
+let%span scontrast'1 = "crates/idaptik-kernel/src/contrast.rs" 90 4 90 37
+let%span scontrast'2 = "crates/idaptik-kernel/src/contrast.rs" 90 51 90 57
+let%span scontrast'3 = "crates/idaptik-kernel/src/contrast.rs" 90 41 90 58
+let%span scontrast'4 = "crates/idaptik-kernel/src/contrast.rs" 90 41 90 73
+let%span scontrast'5 = "crates/idaptik-kernel/src/contrast.rs" 73 50 73 94
+let%span scontrast'6 = "crates/idaptik-kernel/src/contrast.rs" 74 50 74 100
+let%span scontrast'7 = "crates/idaptik-kernel/src/contrast.rs" 76 4 76 83
+let%span scontrast'8 = "crates/idaptik-kernel/src/contrast.rs" 78 4 78 82
+let%span scontrast'9 = "crates/idaptik-kernel/src/contrast.rs" 42 38 42 40
+let%span scontrast'10 = "crates/idaptik-kernel/src/contrast.rs" 42 20 42 40
+let%span scontrast'11 = "crates/idaptik-kernel/src/contrast.rs" 42 20 42 35
+let%span scontrast'12 = "crates/idaptik-kernel/src/contrast.rs" 33 42 33 54
+let%span scontrast'13 = "crates/idaptik-kernel/src/contrast.rs" 33 33 33 39
+let%span scontrast'14 = "crates/idaptik-kernel/src/contrast.rs" 33 33 33 54
+let%span scontrast'15 = "crates/idaptik-kernel/src/contrast.rs" 88 0 88 56
 let%span sord = "../../../.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/creusot-std-0.16.0/src/logic/ord.rs" 70 8 70 21
 
 use creusot.int.UInt64
@@ -30,7 +30,7 @@ constant const_LINEAR_SCALE: UInt64.t = [%#scontrast'15] (1000000: UInt64.t)
 
 type tup2_u64_bool = { f0'0: UInt64.t; f1'0: bool }
 
-constant const_LUMINANCE_SCALE [#"crates/idaptik-kernel/src/contrast.rs" 28 0 28 30] : UInt64.t
+constant const_LUMINANCE_SCALE [#"crates/idaptik-kernel/src/contrast.rs" 33 0 33 30] : UInt64.t
 
 let set_LUMINANCE_SCALE (return) = bb0
   [ bb0 = s0
@@ -43,7 +43,7 @@ let set_LUMINANCE_SCALE (return) = bb0
     | s3 = return {_ret} ] ] [ & _ret: UInt64.t = Any.any_l () | & _1: tup2_u64_bool = Any.any_l () ]
   [ return (_const: UInt64.t) -> -{const_LUMINANCE_SCALE = _const}- return ]
 
-constant const_OFFSET [#"crates/idaptik-kernel/src/contrast.rs" 36 0 36 17] : UInt64.t
+constant const_OFFSET [#"crates/idaptik-kernel/src/contrast.rs" 42 0 42 17] : UInt64.t
 
 let set_OFFSET (return) = bb0
   [ bb0 = s0
@@ -62,7 +62,7 @@ meta "compute_max_steps" 1000000
 
 meta "select_lsinst" "all"
 
-let meets [#"crates/idaptik-kernel/src/contrast.rs" 67 0 67 56] (a: UInt64.t) (b: UInt64.t) (num: UInt32.t)
+let meets [#"crates/idaptik-kernel/src/contrast.rs" 88 0 88 56] (a: UInt64.t) (b: UInt64.t) (num: UInt32.t)
   (den: UInt32.t) (return (x: bool)) =
 {[@stop_split] [@expl:meets requires] ([@stop_split] [@expl:meets requires #0] [%#scontrast'5] UInt64.t'int a
       <= 10000000000

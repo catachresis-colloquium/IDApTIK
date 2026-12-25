@@ -16,3 +16,5 @@ serde_json = { workspace = true }
 idaptik-brand = { workspace = true }
 # The digest a Creusot receipt records; the same crate idaptik-weevil uses.
 sha2 = "0.11"
+# Reads the kernel's source as tokens; already in the lock file through serde.
+proc-macro2 = "1"

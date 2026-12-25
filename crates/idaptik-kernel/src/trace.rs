@@ -6,10 +6,13 @@
 //! often to tick it.
 
 #[cfg(not(creusot))]
+#[cfg(not(verus_keep_ghost))]
 use serde::{Deserialize, Serialize};
 
 #[cfg(creusot)]
 use creusot_std::model::DeepModel;
+#[cfg(verus_keep_ghost)]
+use vstd::prelude::*;
 
 /// A live trace clock. It fills as the hacker works; when it reaches its
 /// threshold the intrusion is traced.
@@ -18,7 +21,11 @@ use creusot_std::model::DeepModel;
 /// translates but does not prove, and serialization is outside the proof
 /// boundary either way. See the crate docs and `CREUSOT-PROOF-DEBT.tsv`.
 #[derive(Debug, Clone, Eq)]
-#[cfg_attr(not(creusot), derive(Serialize, Deserialize))]
+#[cfg_attr(
+    not(verus_keep_ghost),
+    cfg_attr(not(creusot), derive(Serialize, Deserialize))
+)]
+#[cfg_attr(verus_keep_ghost, verus_verify)]
 pub struct Trace {
     progress: u32,
     threshold: u32,
@@ -35,11 +42,50 @@ impl DeepModel for Trace {
     }
 }
 
+// The same two counters for Verus, whose contracts on public functions may not
+// name a private field.
+#[cfg(verus_keep_ghost)]
+verus! {
+impl Trace {
+    pub closed spec fn progress_model(self) -> int {
+        self.progress as int
+    }
+
+    pub closed spec fn threshold_model(self) -> int {
+        self.threshold as int
+    }
+}
+
+// What `==` means on each type. `obeys_eq_spec` is a promise the hand-written
+// `eq` below has to keep: Verus checks its result against `eq_spec`.
+impl vstd::std_specs::cmp::PartialEqSpecImpl for Trace {
+    open spec fn obeys_eq_spec() -> bool {
+        true
+    }
+
+    open spec fn eq_spec(&self, rhs: &Trace) -> bool {
+        self.progress_model() == rhs.progress_model()
+            && self.threshold_model() == rhs.threshold_model()
+    }
+}
+
+impl vstd::std_specs::cmp::PartialEqSpecImpl for Alert {
+    open spec fn obeys_eq_spec() -> bool {
+        true
+    }
+
+    open spec fn eq_spec(&self, rhs: &Alert) -> bool {
+        *self == *rhs
+    }
+}
+}
+
 /// Hand-written rather than derived. A derived `PartialEq` cannot be proved
 /// under Creusot: `creusot-std` specs the trait, a derived impl supplies no
 /// contract of its own, and the resulting refinement goal is false by
 /// construction. Spelling the impl out lets it carry the contract the trait
 /// asks for, and this is the impl that actually ships — not a proof-only twin.
+#[cfg_attr(verus_keep_ghost, verus_verify)]
 impl PartialEq for Trace {
     #[cfg_attr(creusot, creusot_std::macros::ensures(result == (self.deep_model() == rhs.deep_model())))]
     fn eq(&self, rhs: &Trace) -> bool {
@@ -47,9 +93,14 @@ impl PartialEq for Trace {
     }
 }
 
+#[cfg_attr(verus_keep_ghost, verus_verify)]
 impl Trace {
     /// A fresh trace that trips once `threshold` progress has accumulated.
     #[cfg_attr(creusot, creusot_std::macros::ensures(result.deep_model() == (0int, threshold@)))]
+    #[cfg_attr(verus_keep_ghost, verus_spec(result => ensures
+        result.progress_model() == 0,
+        result.threshold_model() == threshold,
+    ))]
     pub fn new(threshold: u32) -> Self {
         Self {
             progress: 0,
@@ -68,16 +119,22 @@ impl Trace {
     /// — otherwise a hacker could pivot through enough machines to divide the
     /// integer rate down to 0 and stall the trace indefinitely.
     ///
-    /// The three `ensures` below are that paragraph, machine-checked: the
-    /// threshold is never moved, progress never passes it, and an active
-    /// intrusion short of the threshold always gains ground. The third is the
-    /// anti-stall guarantee, and deleting the `.max(1)` in the body — the exact
-    /// bug the paragraph warns about — makes it fail.
+    /// The three `ensures` below are what is proved: the threshold never moves,
+    /// progress never passes it, and an active intrusion short of it always
+    /// gains ground. Deleting the `.max(1)` in the body, the bug the paragraph
+    /// warns about, breaks the third. How much a hop slows the trace, and that
+    /// `base == 0` adds nothing, are tested below and not proved.
     #[cfg_attr(creusot, creusot_std::macros::ensures((^self).threshold@ == (*self).threshold@))]
     #[cfg_attr(creusot, creusot_std::macros::ensures((^self).progress@ <= (*self).threshold@))]
     #[cfg_attr(creusot, creusot_std::macros::ensures(
         base@ > 0 && (*self).progress@ < (*self).threshold@
             ==> (^self).progress@ > (*self).progress@))]
+    #[cfg_attr(verus_keep_ghost, verus_spec(ensures
+        final(self).threshold_model() == old(self).threshold_model(),
+        final(self).progress_model() <= old(self).threshold_model(),
+        base > 0 && old(self).progress_model() < old(self).threshold_model()
+            ==> final(self).progress_model() > old(self).progress_model(),
+    ))]
     pub fn advance(&mut self, base: u32, hops: u32) {
         let rate = if base == 0 {
             0
@@ -89,18 +146,23 @@ impl Trace {
 
     /// Whether the intrusion has been traced.
     #[cfg_attr(creusot, creusot_std::macros::ensures(result == (self.progress@ >= self.threshold@)))]
+    #[cfg_attr(verus_keep_ghost, verus_spec(result => ensures
+        result == (self.progress_model() >= self.threshold_model()),
+    ))]
     pub fn traced(&self) -> bool {
         self.progress >= self.threshold
     }
 
     /// Progress so far.
     #[cfg_attr(creusot, creusot_std::macros::ensures(result@ == self.progress@))]
+    #[cfg_attr(verus_keep_ghost, verus_spec(result => ensures result == self.progress_model()))]
     pub fn progress(&self) -> u32 {
         self.progress
     }
 
     /// The threshold at which the trace trips.
     #[cfg_attr(creusot, creusot_std::macros::ensures(result@ == self.threshold@))]
+    #[cfg_attr(verus_keep_ghost, verus_spec(result => ensures result == self.threshold_model()))]
     pub fn threshold(&self) -> u32 {
         self.threshold
     }
@@ -137,8 +199,12 @@ impl Trace {
 /// ledger keys `cfg-out` on the trait name, not the mechanism, so the swap
 /// keeps the row it already had.
 #[derive(Debug, Clone, Copy, Eq)]
-#[cfg_attr(not(creusot), derive(Serialize, Deserialize))]
+#[cfg_attr(
+    not(verus_keep_ghost),
+    cfg_attr(not(creusot), derive(Serialize, Deserialize))
+)]
 #[cfg_attr(creusot, derive(creusot_std::model::DeepModel))]
+#[cfg_attr(verus_keep_ghost, verus_verify)]
 pub enum Alert {
     FailedLogin,
     PortScan,
@@ -147,6 +213,7 @@ pub enum Alert {
 }
 
 /// Hand-written for the same reason as [`Trace`]'s.
+#[cfg_attr(verus_keep_ghost, verus_verify)]
 impl PartialEq for Alert {
     #[cfg_attr(creusot, creusot_std::macros::ensures(result == (self.deep_model() == rhs.deep_model())))]
     fn eq(&self, rhs: &Alert) -> bool {

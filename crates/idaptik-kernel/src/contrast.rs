@@ -19,12 +19,17 @@
 //! look exactly like a passing one, which is the failure shape the proof is
 //! here to exclude.
 
+#[cfg(verus_keep_ghost)]
+use vstd::prelude::*;
+
 /// A linearised channel is an integer in `0..=LINEAR_SCALE` (`1.0` light is
 /// `LINEAR_SCALE`).
+#[cfg_attr(verus_keep_ghost, verus_verify)]
 pub const LINEAR_SCALE: u64 = 1_000_000;
 
 /// Luminance is `2126 R + 7152 G + 722 B` over channels at [`LINEAR_SCALE`],
 /// so `1.0` luminance is `10_000 * LINEAR_SCALE`.
+#[cfg_attr(verus_keep_ghost, verus_verify)]
 pub const LUMINANCE_SCALE: u64 = 10_000 * LINEAR_SCALE;
 
 /// The largest `num` or `den` [`meets`] accepts. It mirrors the literal in
@@ -33,6 +38,7 @@ pub const LUMINANCE_SCALE: u64 = 10_000 * LINEAR_SCALE;
 pub const THRESHOLD_TERM_MAX: u32 = 1_000_000;
 
 /// WCAG's `0.05` offset at [`LUMINANCE_SCALE`].
+#[cfg_attr(verus_keep_ghost, verus_verify)]
 const OFFSET: u64 = LUMINANCE_SCALE / 20;
 
 /// Relative luminance of linearised channels, at [`LUMINANCE_SCALE`].
@@ -44,6 +50,12 @@ const OFFSET: u64 = LUMINANCE_SCALE / 20;
 #[cfg_attr(creusot, creusot_std::macros::requires(r@ <= 1_000_000 && g@ <= 1_000_000 && b@ <= 1_000_000))]
 #[cfg_attr(creusot, creusot_std::macros::ensures(result@ == 2126 * r@ + 7152 * g@ + 722 * b@))]
 #[cfg_attr(creusot, creusot_std::macros::ensures(result@ <= 10_000_000_000))]
+#[cfg_attr(verus_keep_ghost, verus_spec(result =>
+    requires r <= 1_000_000, g <= 1_000_000, b <= 1_000_000,
+    ensures
+        result == 2126 * r + 7152 * g + 722 * b,
+        result <= 10_000_000_000,
+))]
 pub fn luminance(r: u32, g: u32, b: u32) -> u64 {
     2126 * (r as u64) + 7152 * (g as u64) + 722 * (b as u64)
 }
@@ -64,6 +76,15 @@ pub fn luminance(r: u32, g: u32, b: u32) -> u64 {
     a@ >= b@ ==> result == ((a@ + 500_000_000) * den@ >= (b@ + 500_000_000) * num@)))]
 #[cfg_attr(creusot, creusot_std::macros::ensures(
     a@ < b@ ==> result == ((b@ + 500_000_000) * den@ >= (a@ + 500_000_000) * num@)))]
+#[cfg_attr(verus_keep_ghost, verus_spec(result =>
+    requires
+        a <= 10_000_000_000, b <= 10_000_000_000,
+        0 < den, den <= 1_000_000, num <= 1_000_000,
+    ensures
+        a >= b ==> result == ((a + 500_000_000) * den >= (b + 500_000_000) * num),
+        a < b ==> result == ((b + 500_000_000) * den >= (a + 500_000_000) * num),
+))]
+#[cfg_attr(verus_keep_ghost, verifier::nonlinear)]
 pub fn meets(a: u64, b: u64, num: u32, den: u32) -> bool {
     let (lighter, darker) = if a >= b { (a, b) } else { (b, a) };
     (lighter + OFFSET) * (den as u64) >= (darker + OFFSET) * (num as u64)
