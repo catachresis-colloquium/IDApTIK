@@ -207,6 +207,7 @@ fn report(run: &Run) -> String {
 
 #[test]
 fn real_tui_boots_paints_and_quits_cleanly() {
+    panic!("trial: planted failure");
     let mut cmd = Command::new(env!("CARGO_BIN_EXE_idaptik-tui"));
     cmd.args(["--seed", "123456"]);
     let run = run_app(cmd, Duration::from_secs(3), Duration::from_secs(10));
