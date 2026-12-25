@@ -12,25 +12,25 @@
 set -euo pipefail
 
 JUDGE_REPO=https://github.com/hyperpolymath/proven-cicd-and-workflows
-JUDGE_REF=a2bcc77b6408c59687dbba4c95a27ee1df585050
+JUDGE_REF=34d68562616708c0d07bc935a4ebda423e33439b
 
 here=$(cd "$(dirname "$0")/.." && pwd)
 registry=$here/config/evidence-registry.txt
 notrun() { echo "evidence-verdict: $1; NO VERDICT" >&2; exit 2; }
-[ $# -eq 1 ] || notrun "usage: evidence_verdict.sh NEEDS_JSON | --local"
+[[ $# -eq 1 ]] || notrun "usage: evidence_verdict.sh NEEDS_JSON | --local"
 for tool in git gcc jq; do command -v "$tool" >/dev/null 2>&1 || notrun "$tool is missing"; done
 subject=$(git -C "$here" rev-parse --verify HEAD) || notrun "not a git checkout"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
 suite=${EVIDENCE_JUDGE_DIR:-$tmp/suite}
-if [ ! -d "$suite/.git" ]; then
+if [[ ! -d "$suite/.git" ]]; then
   git init -q "$suite"
   git -C "$suite" fetch -q --no-tags --depth=1 "$JUDGE_REPO" "$JUDGE_REF" || notrun "the judge could not be fetched"
   git -C "$suite" checkout -q --detach FETCH_HEAD
 fi
-[ "$(git -C "$suite" rev-parse HEAD)" = "$JUDGE_REF" ] || notrun "the judge is not at its pinned commit"
-[ -z "$(git -C "$suite" status --porcelain)" ] || notrun "the judge's checkout has been modified"
+[[ "$(git -C "$suite" rev-parse HEAD)" = "$JUDGE_REF" ]] || notrun "the judge is not at its pinned commit"
+[[ -z "$(git -C "$suite" status --porcelain)" ]] || notrun "the judge's checkout has been modified"
 bash "$suite/scripts/build-registry-judge.sh" "$tmp/judge" || notrun "the judge did not build"
 
 # A judge that cannot say no is not used. One set must pass, and switching off
@@ -43,12 +43,12 @@ jq -Rn --arg sha "$subject" \
 while read -r check; do
   jq --arg c "$check" '.[$c].result = "skipped"' "$tmp/good.json" > "$tmp/bad.json"
   rc=0; "$tmp/judge" "$registry" "$tmp/bad.json" "$subject" > "$tmp/said" || rc=$?
-  { [ "$rc" -eq 1 ] && grep -q "^BLOCK $check: the job was skipped" "$tmp/said"; } ||
+  { [[ "$rc" -eq 1 ]] && grep -q "^BLOCK $check: the job was skipped" "$tmp/said"; } ||
     { cat "$tmp/said" >&2; notrun "the judge did not block a skipped $check"; }
 done <<<"$names"
 echo "judge self-test: passes a sound set, blocks each of $(wc -l <<<"$names") checks when it is switched off"
 
-if [ "$1" = --local ]; then
+if [[ "$1" = --local ]]; then
   echo '{}' > "$tmp/needs.json"
   while read -r check; do
     echo "== $check"; result=success

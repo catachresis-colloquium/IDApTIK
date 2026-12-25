@@ -10,7 +10,7 @@ Written against `metadatastician/standards` `3-practice/PROOF-POLICY.adoc` at `9
 
 == Census
 
-*20 proven of 35 obligations; 0 proven-with-postulates, 8 tested-only, 2 argued, 5 open.*
+*21 proven of 35 obligations; 0 proven-with-postulates, 8 tested-only, 2 argued, 4 open.*
 
 Rows by verifier: creusot 13, idris2 8, nickel 2, tests 8, verus 4.
 

@@ -20,10 +20,10 @@ tmp=$(mktemp -d) || exit 2
 cleanup() { git worktree remove --force "$tmp/tree" >/dev/null 2>&1; rm -rf "$tmp"; }
 trap cleanup EXIT
 
-say() { echo "$1"; if [ -n "${GITHUB_OUTPUT:-}" ]; then echo "$1" >> "$GITHUB_OUTPUT"; fi; }
+say() { echo "$1"; if [[ -n "${GITHUB_OUTPUT:-}" ]]; then echo "$1" >> "$GITHUB_OUTPUT"; fi; }
 stop() { echo "evidence-receipt: $1" >&2; exit "$2"; }
 # require STATUS LOG: the check must have passed before anything is claimed
-require() { [ "$1" -eq 0 ] || { tail -40 "$2" >&2; stop "$name failed (exit $1)" "$1"; }; }
+require() { [[ "$1" -eq 0 ]] || { tail -40 "$2" >&2; stop "$name failed (exit $1)" "$1"; }; }
 
 revision=$(git rev-parse --verify HEAD) || stop "not a git checkout" 2
 command -v cargo >/dev/null 2>&1 || stop "cargo is missing; the check was not run" 2
@@ -49,7 +49,7 @@ case "$name" in
     # Banned crates under this repository's own deny.toml. Covers the ban list only.
     bash tests/supply_chain_banned_crate_test.sh > "$tmp/planted" 2>&1
     case $? in 0) control=red ;; 1) control=green ;; esac
-    [ "$control" = red ] || tail -20 "$tmp/planted" >&2
+    [[ "$control" = red ]] || tail -20 "$tmp/planted" >&2
     ;;
   runtime-smoke)
     cargo test --locked -p idaptik-tui --test runtime_smoke > "$tmp/log" 2>&1; require $? "$tmp/log"
@@ -64,7 +64,7 @@ case "$name" in
 esac
 
 say "items=${items:-0}"
-if [ -n "$control" ]; then say "control=$control"; fi
+if [[ -n "$control" ]]; then say "control=$control"; fi
 if git diff --quiet HEAD --; then say "revision=$revision"
 else echo "tracked files are modified, so this is not evidence about $revision" >&2; fi
 exit 0
