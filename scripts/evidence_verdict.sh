@@ -12,7 +12,7 @@
 set -euo pipefail
 
 JUDGE_REPO=https://github.com/hyperpolymath/proven-cicd-and-workflows
-JUDGE_REF=a2bcc77b6408c59687dbba4c95a27ee1df585050
+JUDGE_REF=34d68562616708c0d07bc935a4ebda423e33439b
 
 here=$(cd "$(dirname "$0")/.." && pwd)
 registry=$here/config/evidence-registry.txt
