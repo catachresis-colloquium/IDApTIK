@@ -3818,6 +3818,7 @@ name = "idaptik-proof-ledger"
 version = "0.1.0"
 dependencies = [
  "idaptik-brand",
+ "proc-macro2",
  "serde",
  "serde_json",
  "sha2 0.11.3",

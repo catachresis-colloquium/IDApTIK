@@ -80,6 +80,21 @@ disk_escapes() {
         next
       }
 
+      # A derive compiled out under cfg(creusot). Keyed by derive NAME, one
+      # record each, because the escape belongs to the derive and not to the
+      # type it happens to sit on. Read before the wrapped-attribute rule below,
+      # which consumes its lines: rustfmt wraps a long attribute, and a derive
+      # on a line of its own is the same escape.
+      /cfg_attr\(not\(creusot\), *derive\(/ {
+        line = $0
+        sub(/.*derive\(/, "", line); sub(/\).*/, "", line)
+        n = split(line, d, /, */)
+        for (i = 1; i <= n; i++) {
+          gsub(/[ \t]/, "", d[i])
+          if (d[i] != "") print "crates/idaptik-kernel\t" d[i] "\tcfg-out"
+        }
+      }
+
       # A multi-line attribute. Creusot contracts routinely wrap across lines,
       # and a continuation line looks like nothing in particular -- so the block
       # is held open on bracket balance rather than on how the line begins.
@@ -93,19 +108,6 @@ disk_escapes() {
         attrs = attrs "\n" $0
         in_attr += gsub(/\[/, "[") - gsub(/\]/, "]")
         next
-      }
-
-      # A derive compiled out under cfg(creusot). Keyed by derive NAME, one
-      # record each, because the escape belongs to the derive and not to the
-      # type it happens to sit on.
-      /cfg_attr\(not\(creusot\), *derive\(/ {
-        line = $0
-        sub(/.*derive\(/, "", line); sub(/\).*/, "", line)
-        n = split(line, d, /, */)
-        for (i = 1; i <= n; i++) {
-          gsub(/[ \t]/, "", d[i])
-          if (d[i] != "") print "crates/idaptik-kernel\t" d[i] "\tcfg-out"
-        }
       }
 
       # Doc comments accumulate but do NOT participate in bracket balance.

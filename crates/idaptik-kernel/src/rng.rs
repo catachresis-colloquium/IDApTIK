@@ -10,15 +10,22 @@
 //! keeping it out of this crate is what makes the kernel float-free.
 
 #[cfg(not(creusot))]
+#[cfg(not(verus_keep_ghost))]
 use serde::{Deserialize, Serialize};
 
 #[cfg(creusot)]
 use creusot_std::model::DeepModel;
+#[cfg(verus_keep_ghost)]
+use vstd::prelude::*;
 
 /// `mulberry32` PRNG. The `state` is serialized so a snapshot resumes the exact
 /// sequence.
 #[derive(Debug, Clone, Eq)]
-#[cfg_attr(not(creusot), derive(Serialize, Deserialize))]
+#[cfg_attr(
+    not(verus_keep_ghost),
+    cfg_attr(not(creusot), derive(Serialize, Deserialize))
+)]
+#[cfg_attr(verus_keep_ghost, verus_verify)]
 pub struct Mulberry32 {
     pub state: u32,
 }
@@ -34,8 +41,23 @@ impl DeepModel for Mulberry32 {
     }
 }
 
+#[cfg(verus_keep_ghost)]
+verus! {
+// What `==` means here; `eq` below is checked against it.
+impl vstd::std_specs::cmp::PartialEqSpecImpl for Mulberry32 {
+    open spec fn obeys_eq_spec() -> bool {
+        true
+    }
+
+    open spec fn eq_spec(&self, rhs: &Mulberry32) -> bool {
+        self.state == rhs.state
+    }
+}
+}
+
 /// Hand-written rather than derived — see [`crate::trace::Trace`]'s impl for
 /// why a derived `PartialEq` cannot be proved under Creusot.
+#[cfg_attr(verus_keep_ghost, verus_verify)]
 impl PartialEq for Mulberry32 {
     #[cfg_attr(creusot, creusot_std::macros::ensures(result == (self.deep_model() == rhs.deep_model())))]
     fn eq(&self, rhs: &Mulberry32) -> bool {
@@ -43,9 +65,11 @@ impl PartialEq for Mulberry32 {
     }
 }
 
+#[cfg_attr(verus_keep_ghost, verus_verify)]
 impl Mulberry32 {
     /// Seed the generator.
     #[cfg_attr(creusot, creusot_std::macros::ensures(result.deep_model() == seed@))]
+    #[cfg_attr(verus_keep_ghost, verus_spec(result => ensures result.state == seed))]
     pub fn new(seed: u32) -> Self {
         Self { state: seed }
     }
@@ -62,6 +86,7 @@ impl Mulberry32 {
     /// An earlier draft specced this as `result@ == state@ + 1`, which is false
     /// at `u32::MAX`. A false contract is a mutant that passes for the wrong
     /// reason; it is recorded here so it is not reintroduced.
+    #[cfg_attr(verus_keep_ghost, verus_spec())]
     pub fn next_u32(&mut self) -> u32 {
         self.state = self.state.wrapping_add(0x6D2B_79F5);
         let mut t = self.state;

@@ -764,11 +764,24 @@ proof-ledger-regen:
     cargo test -q -p idaptik-proof-ledger regenerate_proof_status_adoc -- --ignored
     @echo "proof-ledger: proof-ledger.json and PROOF-STATUS.adoc regenerated"
 
+# Verify the shipped kernel with Verus: what the ledger claims about each
+# function, that the claim needs the function's contract, and one planted fault in
+# each. A missing Verus is a failure; `just install-verus` fetches the pinned
+# release.
+verus-check:
+    bash scripts/verus_check.sh
+
+install-verus:
+    bash scripts/verus_check.sh --install
+
 # The inputs of a proof run on this tree, and the digest a ledger receipt records
-# for each: the Creusot kernel, then every Idris2 package. The `Creusot proof` and
-# `abi-model` jobs print the same digests after proving.
+# for each: the kernel under Creusot, the kernel under Verus, then every Idris2
+# package. The `Creusot proof`, `Verus proof` and `abi-model` jobs print the same
+# digests after proving.
 proof-inputs:
     cargo run -q -p idaptik-proof-ledger --bin proof-receipt -- creusot inputs
+    @echo
+    cargo run -q -p idaptik-proof-ledger --bin proof-receipt -- verus inputs
     @echo
     cargo run -q -p idaptik-proof-ledger --bin proof-receipt -- idris2 inputs
 

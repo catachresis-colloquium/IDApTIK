@@ -1,17 +1,17 @@
-(* #"crates/idaptik-kernel/src/trace.rs" 152 4 152 37 *)
+(* #"crates/idaptik-kernel/src/trace.rs" 219 4 219 37 *)
 
 (* <trace::Alert as std::cmp::PartialEq> *)
 
 let%span smodel = "../../../.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/creusot-std-0.16.0/src/model.rs" 99 8 99 28
-let%span strace = "crates/idaptik-kernel/src/trace.rs" 151 53 151 102
-let%span strace'0 = "crates/idaptik-kernel/src/trace.rs" 141 27 141 56
+let%span strace = "crates/idaptik-kernel/src/trace.rs" 218 53 218 102
+let%span strace'0 = "crates/idaptik-kernel/src/trace.rs" 206 27 206 56
 let%span scmp = "../../../.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/creusot-std-0.16.0/src/std/cmp.rs" 22 26 22 75
 
 type t_Alert = FailedLogin | PortScan | FirewallTrip | PowerCut
 
 type t_AlertDeepModel = FailedLogin'0 | PortScan'0 | FirewallTrip'0 | PowerCut'0
 
-function deep_model_Alert [#"crates/idaptik-kernel/src/trace.rs" 141 27 141 56] (self: t_Alert) : t_AlertDeepModel =
+function deep_model_Alert [#"crates/idaptik-kernel/src/trace.rs" 206 27 206 56] (self: t_Alert) : t_AlertDeepModel =
   [%#strace'0] match self with
     | FailedLogin -> FailedLogin'0
     | PortScan -> PortScan'0
