@@ -1,9 +1,9 @@
-(* #"crates/idaptik-kernel/src/rng.rs" 41 4 41 42 *)
+(* #"crates/idaptik-kernel/src/rng.rs" 63 4 63 42 *)
 
 (* <rng::Mulberry32 as std::cmp::PartialEq> *)
 
-let%span srng = "crates/idaptik-kernel/src/rng.rs" 40 53 40 102
-let%span srng'0 = "crates/idaptik-kernel/src/rng.rs" 33 8 33 31
+let%span srng = "crates/idaptik-kernel/src/rng.rs" 62 53 62 102
+let%span srng'0 = "crates/idaptik-kernel/src/rng.rs" 40 8 40 31
 let%span snum = "../../../.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/creusot-std-0.16.0/src/std/num.rs" 66 28 66 33
 let%span smodel = "../../../.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/creusot-std-0.16.0/src/model.rs" 99 8 99 28
 let%span scmp = "../../../.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/creusot-std-0.16.0/src/std/cmp.rs" 22 26 22 75
@@ -16,7 +16,7 @@ function deep_model_u32 [@inline:trivial] (self: UInt32.t) : int = [%#snum] UInt
 
 meta "rewrite_def" function deep_model_u32
 
-function deep_model_Mulberry32 [#"crates/idaptik-kernel/src/rng.rs" 32 4 32 50] (self: t_Mulberry32) : int =
+function deep_model_Mulberry32 [#"crates/idaptik-kernel/src/rng.rs" 39 4 39 50] (self: t_Mulberry32) : int =
   [%#srng'0] deep_model_u32 self.state
 
 function deep_model_ref_Mulberry32 [@inline:trivial] (self: t_Mulberry32) : int = [%#smodel] deep_model_Mulberry32 self

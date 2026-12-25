@@ -8,7 +8,7 @@
 # strength: exact   a rule fixes the value from the value before and the tick's commands or events
 #           bounded a rule limits how it may move on some ticks; other movement is unchecked
 #           range   only a range, finiteness or one-state relation is checked
-#           read    a rule reads it to classify a tick; nothing constrains it
+#           read    a rule reads it to classify a tick or to check an event; nothing constrains it
 #           none    nothing reads it
 # Columns: kind <TAB> name <TAB> strength <TAB> owner <TAB> note
 # On a tick where the clock stands still (a paused tick, or a snapshot-and-restore step) the
@@ -17,11 +17,11 @@
 # Checked by `the_ownership_inventory_is_complete`: a field or event kind with no row,
 # or a row for something that no longer exists, fails the test.
 snapshot	paused	exact	Ui	pause rule; also: the clock does not move while paused
-snapshot	cfg	none	-	
-snapshot	definition	none	-	
+snapshot	cfg	read	-	start rule: the opening event is held to its difficulty and reduced-motion flag
+snapshot	definition	read	-	start rule: whether the floor has an exterior
 snapshot	format	none	-	
 snapshot	rng	none	-	
-snapshot	seed	none	-	
+snapshot	seed	read	-	start rule: the opening events are held to it
 snapshot	tick	none	-	
 snapshot	validation	none	-	
 state	actions	exact	Network	cooldown rule, on the cd of each kind; max is not read
@@ -35,7 +35,7 @@ state	isolation	range	Ai	not negative
 state	player	bounded	Sim	ground rule; closed-door rule; x finite. Horizontal speed and everything else unchecked
 state	billy	bounded	Ai	mode chain (exact for the mode); heading; closed-door rule; x finite. His decisions and timers unchecked
 state	t	range	Sim	finite and not negative; does not move while paused (Ui)
-state	agents	none	-	
+state	agents	read	-	session rule: the hacker's hop count; nothing constrains the sessions
 state	camera_detection	none	-	
 state	camera_lockout	none	-	
 state	camera_looped	none	-	
@@ -49,8 +49,8 @@ state	lights_flicker	none	-
 state	lights_uses	none	-	
 state	net_hack_cd	none	-	
 state	note	none	-	
-state	objective_ledger	none	-	
-state	quiet_remaining	none	-	
+state	objective_ledger	read	-	ledger rule: the announcement is held to it; nothing constrains the ledger itself
+state	quiet_remaining	read	-	cause rule: a timer crisis needs it at zero
 state	result	none	-	
 state	stats	none	-	
 state	supervision	none	-	
@@ -62,7 +62,7 @@ state	arrival_held	none	-
 state	diversion	none	-	
 state	gates	none	-	
 state	guard_noticed	none	-	
-state	infra	none	-	
+state	infra	read	-	alarm rule: the alarms sounding; nothing else in it is read
 state	intel	none	-	
 state	lifts	none	-	
 state	mole	none	-	
@@ -71,29 +71,29 @@ state	power_busy	none	-
 state	signal	none	-	
 state	signal_busy	none	-	
 state	using_console	none	-	
-event	PhaseChanged	exact	Ai	phase rule: the tick's links chain from the phase before to the phase after
-event	CrisisBegan	exact	Ai	phase rule: once for each entry into crisis
-event	UplinkAction	read	-	classifies a tick as an uplink; names the kind charged
-event	AlarmChanged	read	-	tracks whether an alarm is sounding
+event	PhaseChanged	exact	Ai	phase rule: the tick's links chain from the phase before to the phase after; cause rule: a link into crisis carries the reason the crisis event carries; end rule: one link into the result phase, in the tick the run ends
+event	CrisisBegan	exact	Ai	phase rule: once for each entry into crisis; cause rule: its reason is the one on the phase change, and names what happened in the tick
+event	UplinkAction	bounded	Network	denial rule, on ticks whose one command is an uplink: names the kind, and needs cooldown at zero and bandwidth at least cost; also classifies a tick for the meter rules
+event	AlarmChanged	exact	Security	alarm rule: reports the opposite of what the alarm was, and the alarms followed through events are the state's; no run in the harness sounds an alarm
 event	NetHackAction	read	-	counted as other spending
 event	RescueUsed	read	-	counted as other spending
 event	Signal	read	-	counted as other spending
 event	Power	read	-	counted as other spending
 event	Mole	read	-	counted as other spending
 event	FeedOpened	read	-	counted as other spending
-event	RunStarted	none	-	
-event	SeedAnnounced	none	-	
-event	HackerInputPaused	none	-	
+event	RunStarted	exact	Persistence	start rule: opens the run, carrying its seed, its configuration and whether the floor has an exterior
+event	SeedAnnounced	exact	Persistence	start rule: second event of the run, carrying its seed
+event	HackerInputPaused	exact	Ui	paused rule: one for each hacker input a paused run is given, in order, naming it
 event	FieldAgentCrossedDoor	read	-	exempts the player from the closed-door rule for the tick
-event	PivotOpened	none	-	
+event	PivotOpened	bounded	Network	session rule: the tick's last pivot event carries the hop count after; the host is unchecked
 event	PivotDenied	none	-	
-event	PivotClosed	none	-	
+event	PivotClosed	bounded	Network	session rule: the tick's last pivot event carries the hop count after
 event	CameraPinged	none	-	
 event	DoorRouted	none	-	
 event	GateUnlocked	none	-	
 event	VacuumRouted	none	-	
 event	LightsFlickered	none	-	
-event	UplinkDenied	none	-	
+event	UplinkDenied	bounded	Network	denial rule, on ticks whose one command is an uplink: names the kind, and its reason is the gate that closed; whether a denial is sent at all is throttled and unchecked
 event	NetHackDenied	none	-	
 event	WaterReleased	none	-	
 event	InfraShorted	none	-	
@@ -102,7 +102,7 @@ event	MoleDenied	none	-
 event	DoorHoldActive	none	-	
 event	NoteSecured	none	-	
 event	NoteExposed	none	-	
-event	UsbTaken	none	-	
+event	UsbTaken	read	-	cause rule: a crisis whose reason is the USB stick needs one in the tick
 event	UsbThrown	none	-	
 event	UsbSelfWiped	none	-	
 event	BillyTookNote	none	-	
@@ -118,13 +118,13 @@ event	BillyStateChanged	exact	Ai	mode chain: the tick's links run from his mode 
 event	BillyBeliefFormed	none	-	
 event	BillyBadgedDoor	read	-	exempts the guard from the closed-door rule for the tick
 event	BossCalled	none	-	
-event	ObjectivesUpdated	none	-	
+event	ObjectivesUpdated	exact	Ai	ledger rule: sent when the ledger changes and only then, carrying the ledger after
 event	Extracted	none	-	
 event	FieldAgentExited	none	-	
 event	MissionFailed	none	-	
-event	RunEnded	none	-	
-event	Paused	none	-	
-event	Resumed	none	-	
+event	RunEnded	bounded	Ui	end rule: exactly one, in the tick the run becomes ended; the outcome is unchecked
+event	Paused	exact	Ui	pause chain: the tick's pause events run from the flag before to the flag after
+event	Resumed	exact	Ui	pause chain: the tick's pause events run from the flag before to the flag after
 event	Restarted	none	-	
 event	TeamAttentionAllocated	none	-	
 event	CoverageRetargeted	none	-	

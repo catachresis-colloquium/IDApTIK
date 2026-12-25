@@ -1,0 +1,8 @@
+# Checks that must count as evidence before `evidence verdict` passes.
+# One ci.yml job id a line. Each needs a receipt from scripts/evidence_receipt.sh:
+# items examined, a planted fault caught, and the commit it looked at.
+# A job in the verdict's `needs` that is missing here blocks, and so does a line
+# here with no job.
+fmt
+supply-chain
+runtime-smoke

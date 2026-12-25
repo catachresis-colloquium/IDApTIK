@@ -60,6 +60,9 @@ D	crates/idaptik-proof-ledger/src/lib.rs	the proof ledger as a typed model over 
 T	crates/idaptik-proof-ledger/src/receipt.rs	judges whether a proven row is about this tree; it observes the proof rather than defining the game, and planted-fault tests hold it, because proving the judge of receipts with the verifiers it judges would be circular
 T	crates/idaptik-proof-ledger/src/creusot.rs	what a Creusot run covers: pins, kernel inputs, sessions; part of the receipt judge above
 T	crates/idaptik-proof-ledger/src/idris2.rs	what an Idris2 run covers: one package, its dependencies and the compiler; part of the receipt judge above
+T	crates/idaptik-proof-ledger/src/verus.rs	what a Verus run covers: the kernel, the check with its pins, the claims; part of the receipt judge above
+T	crates/idaptik-proof-ledger/src/kernel.rs	the kernel as both Rust verifiers read it, and the rule that it is the crate that ships; part of the receipt judge above
+T	crates/idaptik-proof-ledger/verus_claims.rs	the ledger's Verus claims as callers of the kernel; compiled only by scripts/verus_check.sh, never shipped
 T	crates/idaptik-proof-ledger/src/bin/proof-receipt.rs	command-line front of the receipt judge for the proof jobs; no policy of its own
 T	crates/idaptik-brand/tests/legibility.rs	pins the WCAG verdict of every pair the HUD draws, failures included, so the brand book cannot drift from the palette
 T	crates/idaptik-bevy/examples/brand_sheet.rs	draws every colour token and the type ramp with the real frontend; --screenshot renders the brand book's sheets

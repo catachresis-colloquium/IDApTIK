@@ -37,6 +37,15 @@
 //! record that class -- one per derive name, which is what makes the
 //! ledger gate an exact bijection with what is on disk.
 
+//!
+//! # Two verifiers, one source
+//!
+//! Each proved function carries its contract twice: for Creusot, in Pearlite,
+//! and for Verus, under `cfg(verus_keep_ghost)`. Both are attributes, so
+//! neither is in a normal build and no body is written for a prover. They are
+//! two readings of the same code, not two independent witnesses. Change one
+//! contract and the other has to follow.
+
 #![forbid(unsafe_code)]
 
 #[cfg(creusot)]

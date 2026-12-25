@@ -1,9 +1,9 @@
-(* #"crates/idaptik-kernel/src/trace.rs" 139 9 139 14 *)
+(* #"crates/idaptik-kernel/src/trace.rs" 201 9 201 14 *)
 
 (* <trace::Alert as std::fmt::Debug> *)
 
 let%span sinvariant = "../../../.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/creusot-std-0.16.0/src/invariant.rs" 98 20 98 44
-let%span strace = "crates/idaptik-kernel/src/trace.rs" 139 9 139 14
+let%span strace = "crates/idaptik-kernel/src/trace.rs" 201 9 201 14
 
 use creusot.prelude.MutBorrow
 use creusot.prelude.Any
@@ -37,7 +37,7 @@ meta "compute_max_steps" 1000000
 
 meta "select_lsinst" "all"
 
-let fmt_Alert [#"crates/idaptik-kernel/src/trace.rs" 139 9 139 14] (self: t_Alert) (f: MutBorrow.t t_Formatter)
+let fmt_Alert [#"crates/idaptik-kernel/src/trace.rs" 201 9 201 14] (self: t_Alert) (f: MutBorrow.t t_Formatter)
   (return (x: t_Result_unit_Error)) = {[@stop_split] [@expl:fmt 'f' type invariant] [%#strace] inv_refmut_Formatter f}
   (! bb0
   [ bb0 = any

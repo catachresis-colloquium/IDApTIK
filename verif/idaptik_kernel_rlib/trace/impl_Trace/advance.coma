@@ -1,4 +1,4 @@
-(* #"crates/idaptik-kernel/src/trace.rs" 81 4 81 51 *)
+(* #"crates/idaptik-kernel/src/trace.rs" 138 4 138 51 *)
 
 (* trace::Trace *)
 
@@ -8,18 +8,18 @@ let%span snum = "../../../.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/c
 let%span snum'0 = "../../../.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/creusot-std-0.16.0/src/std/num.rs" 451 26 451 83
 let%span snum'1 = "../../../.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/creusot-std-0.16.0/src/std/num.rs" 452 26 452 83
 let%span snum'2 = "../../../.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/creusot-std-0.16.0/src/std/num.rs" 66 28 66 33
-let%span strace = "crates/idaptik-kernel/src/trace.rs" 82 30 82 31
-let%span strace'0 = "crates/idaptik-kernel/src/trace.rs" 83 12 83 13
-let%span strace'1 = "crates/idaptik-kernel/src/trace.rs" 85 29 85 30
-let%span strace'2 = "crates/idaptik-kernel/src/trace.rs" 85 20 85 31
-let%span strace'3 = "crates/idaptik-kernel/src/trace.rs" 85 12 85 32
-let%span strace'4 = "crates/idaptik-kernel/src/trace.rs" 85 37 85 38
-let%span strace'5 = "crates/idaptik-kernel/src/trace.rs" 85 12 85 39
-let%span strace'6 = "crates/idaptik-kernel/src/trace.rs" 87 24 87 58
-let%span strace'7 = "crates/idaptik-kernel/src/trace.rs" 87 24 87 78
-let%span strace'8 = "crates/idaptik-kernel/src/trace.rs" 76 53 76 93
-let%span strace'9 = "crates/idaptik-kernel/src/trace.rs" 77 53 77 92
-let%span strace'10 = "crates/idaptik-kernel/src/trace.rs" 79 8 80 53
+let%span strace = "crates/idaptik-kernel/src/trace.rs" 139 30 139 31
+let%span strace'0 = "crates/idaptik-kernel/src/trace.rs" 140 12 140 13
+let%span strace'1 = "crates/idaptik-kernel/src/trace.rs" 142 29 142 30
+let%span strace'2 = "crates/idaptik-kernel/src/trace.rs" 142 20 142 31
+let%span strace'3 = "crates/idaptik-kernel/src/trace.rs" 142 12 142 32
+let%span strace'4 = "crates/idaptik-kernel/src/trace.rs" 142 37 142 38
+let%span strace'5 = "crates/idaptik-kernel/src/trace.rs" 142 12 142 39
+let%span strace'6 = "crates/idaptik-kernel/src/trace.rs" 144 24 144 58
+let%span strace'7 = "crates/idaptik-kernel/src/trace.rs" 144 24 144 78
+let%span strace'8 = "crates/idaptik-kernel/src/trace.rs" 127 53 127 93
+let%span strace'9 = "crates/idaptik-kernel/src/trace.rs" 128 53 128 92
+let%span strace'10 = "crates/idaptik-kernel/src/trace.rs" 130 8 131 53
 let%span scmp = "../../../.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/creusot-std-0.16.0/src/std/cmp.rs" 74 26 74 66
 let%span scmp'0 = "../../../.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/creusot-std-0.16.0/src/std/cmp.rs" 75 26 75 63
 let%span scmp'1 = "../../../.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/creusot-std-0.16.0/src/std/cmp.rs" 76 26 76 55
@@ -93,7 +93,7 @@ meta "compute_max_steps" 1000000
 
 meta "select_lsinst" "all"
 
-let advance [#"crates/idaptik-kernel/src/trace.rs" 81 4 81 51] (self: MutBorrow.t t_Trace) (base: UInt32.t)
+let advance [#"crates/idaptik-kernel/src/trace.rs" 138 4 138 51] (self: MutBorrow.t t_Trace) (base: UInt32.t)
   (hops: UInt32.t) (return (x: ())) = (! bb0
   [ bb0 = s0
     [ s0 = [ &_12 <- base = ([%#strace] (0: UInt32.t)) ] s1
