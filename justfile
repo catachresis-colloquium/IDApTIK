@@ -575,6 +575,12 @@ creusot-theatre-test:
 lint:
     cargo clippy --workspace --all-targets -- -D warnings
 
+# Run the declared checks here and judge them as the `evidence verdict` CI job
+# does: each must examine something and catch a planted fault (#296). Needs
+# cargo-deny, gcc, libgmp headers and jq.
+evidence:
+    bash scripts/evidence_verdict.sh --local
+
 # Audit the complete lock graph against deny.toml. A missing cargo-deny binary
 # is a hard failure: install the pinned version used by CI (0.20.2).
 supply-chain:
@@ -764,11 +770,24 @@ proof-ledger-regen:
     cargo test -q -p idaptik-proof-ledger regenerate_proof_status_adoc -- --ignored
     @echo "proof-ledger: proof-ledger.json and PROOF-STATUS.adoc regenerated"
 
+# Verify the shipped kernel with Verus: what the ledger claims about each
+# function, that the claim needs the function's contract, and one planted fault in
+# each. A missing Verus is a failure; `just install-verus` fetches the pinned
+# release.
+verus-check:
+    bash scripts/verus_check.sh
+
+install-verus:
+    bash scripts/verus_check.sh --install
+
 # The inputs of a proof run on this tree, and the digest a ledger receipt records
-# for each: the Creusot kernel, then every Idris2 package. The `Creusot proof` and
-# `abi-model` jobs print the same digests after proving.
+# for each: the kernel under Creusot, the kernel under Verus, then every Idris2
+# package. The `Creusot proof`, `Verus proof` and `abi-model` jobs print the same
+# digests after proving.
 proof-inputs:
     cargo run -q -p idaptik-proof-ledger --bin proof-receipt -- creusot inputs
+    @echo
+    cargo run -q -p idaptik-proof-ledger --bin proof-receipt -- verus inputs
     @echo
     cargo run -q -p idaptik-proof-ledger --bin proof-receipt -- idris2 inputs
 

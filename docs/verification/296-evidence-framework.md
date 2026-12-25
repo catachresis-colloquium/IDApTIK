@@ -3,8 +3,9 @@
 
 Status: **decided 22/12/2026: option A first, and red should block merges once `main`
 is green.** This document is the case that was put. The judge is
-hyperpolymath/proven-cicd-and-workflows#277 (draft). Nothing here is wired into CI and
-no gate, setting or existing test is changed. It ticks no #296 box. Measured at
+hyperpolymath/proven-cicd-and-workflows#277. Since 25/12/2026 it judges three CI jobs
+(`fmt`, `supply-chain`, `runtime-smoke`) in `evidence verdict`; `just evidence` runs the
+same thing locally. The experiments below are wired into nothing. It ticks no #296 box. Measured at
 `main` `8c843fb` on a 4-core cloud container, except where a CI run is named.
 
 ## The finding

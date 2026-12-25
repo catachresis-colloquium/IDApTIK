@@ -1,11 +1,11 @@
-(* #"crates/idaptik-kernel/src/trace.rs" 53 4 53 38 *)
+(* #"crates/idaptik-kernel/src/trace.rs" 104 4 104 38 *)
 
 (* trace::Trace *)
 
 let%span snum = "../../../.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/creusot-std-0.16.0/src/std/num.rs" 66 28 66 33
-let%span strace = "crates/idaptik-kernel/src/trace.rs" 55 22 55 23
-let%span strace'0 = "crates/idaptik-kernel/src/trace.rs" 52 53 52 94
-let%span strace'1 = "crates/idaptik-kernel/src/trace.rs" 34 8 34 65
+let%span strace = "crates/idaptik-kernel/src/trace.rs" 106 22 106 23
+let%span strace'0 = "crates/idaptik-kernel/src/trace.rs" 99 53 99 94
+let%span strace'1 = "crates/idaptik-kernel/src/trace.rs" 41 8 41 65
 
 use creusot.int.UInt32
 use creusot.prelude.Any
@@ -18,14 +18,14 @@ function deep_model_u32 [@inline:trivial] (self: UInt32.t) : int = [%#snum] UInt
 
 meta "rewrite_def" function deep_model_u32
 
-function deep_model_Trace [#"crates/idaptik-kernel/src/trace.rs" 33 4 33 77] (self: t_Trace) : tup2_Int_Int =
+function deep_model_Trace [#"crates/idaptik-kernel/src/trace.rs" 40 4 40 77] (self: t_Trace) : tup2_Int_Int =
   [%#strace'1] { f0 = deep_model_u32 self.progress; f1 = deep_model_u32 self.threshold }
 
 meta "compute_max_steps" 1000000
 
 meta "select_lsinst" "all"
 
-let new [#"crates/idaptik-kernel/src/trace.rs" 53 4 53 38] (threshold'0: UInt32.t) (return (x: t_Trace)) = (! bb0
+let new [#"crates/idaptik-kernel/src/trace.rs" 104 4 104 38] (threshold'0: UInt32.t) (return (x: t_Trace)) = (! bb0
   [ bb0 = s0
     [ s0 = [ &_ret <- { progress = ([%#strace] (0: UInt32.t)); threshold = threshold'0 } ] s1 | s1 = return {_ret} ] ]
   [ & _ret: t_Trace = Any.any_l () | & threshold'0: UInt32.t = threshold'0 ])

@@ -1,11 +1,11 @@
-(* #"crates/idaptik-kernel/src/trace.rs" 45 4 45 37 *)
+(* #"crates/idaptik-kernel/src/trace.rs" 91 4 91 37 *)
 
 (* <trace::Trace as std::cmp::PartialEq> *)
 
 let%span snum = "../../../.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/creusot-std-0.16.0/src/std/num.rs" 66 28 66 33
 let%span smodel = "../../../.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/creusot-std-0.16.0/src/model.rs" 99 8 99 28
-let%span strace = "crates/idaptik-kernel/src/trace.rs" 44 53 44 102
-let%span strace'0 = "crates/idaptik-kernel/src/trace.rs" 34 8 34 65
+let%span strace = "crates/idaptik-kernel/src/trace.rs" 90 53 90 102
+let%span strace'0 = "crates/idaptik-kernel/src/trace.rs" 41 8 41 65
 let%span scmp = "../../../.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/creusot-std-0.16.0/src/std/cmp.rs" 22 26 22 75
 
 use creusot.int.UInt32
@@ -18,7 +18,7 @@ function deep_model_u32 [@inline:trivial] (self: UInt32.t) : int = [%#snum] UInt
 
 meta "rewrite_def" function deep_model_u32
 
-function deep_model_Trace [#"crates/idaptik-kernel/src/trace.rs" 33 4 33 77] (self: t_Trace) : tup2_Int_Int =
+function deep_model_Trace [#"crates/idaptik-kernel/src/trace.rs" 40 4 40 77] (self: t_Trace) : tup2_Int_Int =
   [%#strace'0] { f0 = deep_model_u32 self.progress; f1 = deep_model_u32 self.threshold }
 
 function deep_model_ref_Trace [@inline:trivial] (self: t_Trace) : tup2_Int_Int = [%#smodel] deep_model_Trace self

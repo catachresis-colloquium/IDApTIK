@@ -1,9 +1,9 @@
-(* #"crates/idaptik-kernel/src/trace.rs" 92 4 92 32 *)
+(* #"crates/idaptik-kernel/src/trace.rs" 152 4 152 32 *)
 
 (* trace::Trace *)
 
 let%span sord = "../../../.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/creusot-std-0.16.0/src/logic/ord.rs" 70 8 70 21
-let%span strace = "crates/idaptik-kernel/src/trace.rs" 91 53 91 98
+let%span strace = "crates/idaptik-kernel/src/trace.rs" 148 53 148 98
 
 use creusot.int.UInt32
 use creusot.prelude.Any
@@ -19,7 +19,7 @@ meta "compute_max_steps" 1000000
 
 meta "select_lsinst" "all"
 
-let traced [#"crates/idaptik-kernel/src/trace.rs" 92 4 92 32] (self: t_Trace) (return (x: bool)) = (! bb0
+let traced [#"crates/idaptik-kernel/src/trace.rs" 152 4 152 32] (self: t_Trace) (return (x: bool)) = (! bb0
   [ bb0 = s0 [ s0 = [ &_ret <- UInt32.ge self.progress self.threshold ] s1 | s1 = return {_ret} ] ]
   [ & _ret: bool = Any.any_l () | & self: t_Trace = self ])
   [ return (result: bool) -> {[@stop_split] [@expl:traced ensures] [%#strace] result

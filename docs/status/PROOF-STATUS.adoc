@@ -10,9 +10,9 @@ Written against `metadatastician/standards` `3-practice/PROOF-POLICY.adoc` at `9
 
 == Census
 
-*18 proven of 33 obligations; 0 proven-with-postulates, 8 tested-only, 2 argued, 5 open.*
+*20 proven of 35 obligations; 0 proven-with-postulates, 8 tested-only, 2 argued, 5 open.*
 
-Rows by verifier: creusot 13, idris2 8, nickel 2, tests 8, verus 2.
+Rows by verifier: creusot 13, idris2 8, nickel 2, tests 8, verus 4.
 
 Proof Witness Grades: not applicable. Every row is an engineering obligation and there are no theory obligations (PROOF-POLICY §8.1).
 
@@ -83,17 +83,29 @@ Proof Witness Grades: not applicable. Every row is an engineering obligation and
 | `crates/idaptik-kernel/src/contrast.rs:meets`
 | The CI job's mutant control (the offset at 1/21) must fail on Coma.vc_meets. That this integer test is WCAG's ratio test is BR-CONTRAST-RATIO. Safe Rust in crates/idaptik-kernel only; the Rust compiler, Creusot's translation and the SMT provers are trusted; callers outside the kernel are not verified.
 
-| *VE-KERNEL-RNG-TRACE* Verus leg for the rng and trace contracts.
-| `open`
-| Verus (not run on the kernel)
-| `crates/idaptik-kernel/src/{rng,trace}.rs`
-| Nothing is claimed until a Verus run is recorded. Verus would share SMT trust with Creusot, which is recorded, not claimed as independence.
+| *VE-KERNEL-RNG* The rng contracts of CR-RNG-NEW, CR-RNG-NEXT and CR-RNG-EQ, restated for Verus: new starts from the seed, next_u32 cannot overflow or panic, and eq is equality of states.
+| `proven`
+| Verus 0.2026.12.20.7c69201 (7c69201dc9760da87be2306d74fc2f281a4fbf50) with the Z3 and vstd in its release archive, Rust 1.100.1; scripts/verus_check.sh, --no-cheating, each claim checked as a caller (crates/idaptik-proof-ledger/verus_claims.rs), one planted fault per function
+| `crates/idaptik-kernel/src/rng.rs`
+| Not independent of Creusot, and not a second witness: both read the same source through a Rust compiler, both rest on SMT solving with Z3 among the solvers, and the Verus contracts were restated from Creusot's, so a wrong contract would pass twice. What Verus adds is a second translation of the code and a second statement of the same properties. The Rust compiler, Verus's translation, vstd's specifications of the integer operations and Z3 are trusted; callers outside the kernel are not verified.
 
-| *VE-CONTRAST* Verus leg for contrast::luminance and contrast::meets.
-| `open`
-| Verus (not run on the kernel)
+| *VE-KERNEL-TRACE* The trace contracts of CR-TRACE-NEW, CR-TRACE-ADVANCE, CR-TRACE-ACCESSORS and CR-TRACE-EQ, restated for Verus, the anti-stall guarantee included. progress_model and threshold_model stand where Creusot writes self.progress@ and self.threshold@.
+| `proven`
+| Verus 0.2026.12.20.7c69201 (7c69201dc9760da87be2306d74fc2f281a4fbf50) with the Z3 and vstd in its release archive, Rust 1.100.1; scripts/verus_check.sh, --no-cheating, each claim checked as a caller (crates/idaptik-proof-ledger/verus_claims.rs), one planted fault per function
+| `crates/idaptik-kernel/src/trace.rs`
+| Not independent of Creusot, and not a second witness: both read the same source through a Rust compiler, both rest on SMT solving with Z3 among the solvers, and the Verus contracts were restated from Creusot's, so a wrong contract would pass twice. What Verus adds is a second translation of the code and a second statement of the same properties. The Rust compiler, Verus's translation, vstd's specifications of the integer operations and Z3 are trusted; callers outside the kernel are not verified.
+
+| *VE-CONTRAST* The contracts of CR-CONTRAST-LUMINANCE and CR-CONTRAST-MEETS, restated for Verus with the same bounds and the same literals.
+| `proven`
+| Verus 0.2026.12.20.7c69201 (7c69201dc9760da87be2306d74fc2f281a4fbf50) with the Z3 and vstd in its release archive, Rust 1.100.1; scripts/verus_check.sh, --no-cheating, each claim checked as a caller (crates/idaptik-proof-ledger/verus_claims.rs), one planted fault per function
 | `crates/idaptik-kernel/src/contrast.rs`
-| Nothing is claimed until a Verus run is recorded. A separately written Verus model would not prove the shipped functions; the harness must verify them or be recorded as a model.
+| meets is checked with Z3's nonlinear arithmetic, which can be fragile; it verified under seven solver seeds on 2026-12-24. Not independent of Creusot, and not a second witness: both read the same source through a Rust compiler, both rest on SMT solving with Z3 among the solvers, and the Verus contracts were restated from Creusot's, so a wrong contract would pass twice. What Verus adds is a second translation of the code and a second statement of the same properties. The Rust compiler, Verus's translation, vstd's specifications of the integer operations and Z3 are trusted; callers outside the kernel are not verified.
+
+| *VE-KERNEL-DERIVES* Verus leg for the derived Clone, Debug and Eq impls.
+| `open`
+| Verus 0.2026.12.20.7c69201 (7c69201dc9760da87be2306d74fc2f281a4fbf50) with the Z3 and vstd in its release archive, Rust 1.100.1; scripts/verus_check.sh, --no-cheating, each claim checked as a caller (crates/idaptik-proof-ledger/verus_claims.rs), one planted fault per function
+| `crates/idaptik-kernel/src/{rng,trace}.rs`
+| Verus reports these functions, and the two float ones, as verified, but with almost empty queries for most of them. What that shows has not been worked out, so nothing is claimed.
 
 | *PD-TRACE-FRACTION* Trace::fraction (f32) has no proof: #[trusted] with an empty contract (CREUSOT-PROOF-DEBT PD-01).
 | `open`
@@ -222,81 +234,113 @@ Proof Witness Grades: not applicable. Every row is an engineering obligation and
 | The schema checks the ledger's shape and its stated dependencies. A proven row's receipt is compared with the tree by digest. Nothing fetches the run it cites, and nothing judges whether a row's sentence says what was proved.
 |===
 
+== Toolchain deviations
+
+PROOF-POLICY §6 wants proof tools installed through Guix or the repository's container. These are not.
+
+* *creusot* (open). Creusot on crates/idaptik-kernel: `Creusot proof` in creusot-proof.yml, and the shared canary.
+** Tool: Creusot 0.16.0, built from bd2a1c60706e73bbf0ab720f2399467d5d22ec8c, with Why3, Why3find, alt-ergo, cvc4, cvc5 and z3 as its installer provides them.
+** Asserted: `Creusot proof` checks out that commit and refuses any other. At that commit the installer pins Why3 and Why3find by commit and checks a SHA-256 for each prover it downloads. The shared canary clones by the tag v0.16.0 and asserts no commit.
+** Why not Guix: guix.scm has no Creusot package, and Creusot's own installer needs opam.
+* *verus* (open). Verus on crates/idaptik-kernel: `Verus proof` in verus-proof.yml.
+** Tool: Verus 0.2026.12.20.7c69201 with its vstd and Z3, from its release archive, and Rust 1.100.1 from rustup.
+** Asserted: The archive's SHA-256, eadaef1792343e7bb8c220d63411d228d898085f5a66bca79e15754cf443b365, before it is unpacked, and the versions of Verus and of its Rust before they are used.
+** Why not Guix: guix.scm has no Verus package.
+* *idris2* (open). Idris2 on the ABI model and the verification packages: `abi-model` in ci.yml.
+** Tool: Idris2 v0.8.0 on Chez Scheme v10.4.1, both built from source.
+** Asserted: The gate checks that the version is 0.8.x. No digest is asserted: the job trusts both tags, which falls short of §6. On 2026-12-24 they pointed to 15a3e4e70843f7a34100f6470c04b791330788df and e95a7efbafa2cf3bd5343ea542e6bc909a7ab2c4.
+** Why not Guix: guix.scm leaves Idris2 out on purpose, because it bootstraps through Chez Scheme.
+
 == Receipts, dependencies and next actions
 
 A receipt is the CI job that checks the row and the run and commit it was last observed passing on. The job re-checks on every push; a receipt is not carried forward as a promise. A proven row's receipt also names the digest of what the run proved (sources, settings, toolchain), and `just proof-ledger-check` refuses the row once the tree no longer matches it.
 
 === CR-RNG-NEW
 
-* Receipt: `.github/workflows/creusot-proof.yml`, job "Creusot proof", run 51608255307 at `1ae63911136c8195d5468400233fad4da6e23a1d`.
-* Proved inputs: `a932e1c5842cca24040e8c0e334c50a395cab25cf6826f438089809c9178cef9`.
+* Receipt: `.github/workflows/creusot-proof.yml`, job "Creusot proof", run 51669182834 at `ec116909b27c45acf7585cb0fe8799ece68e2c6a`.
+* Proved inputs: `589e59c4deaac8ded3088076e154c60deac51243b25f9b9b5e9380a324010c2d`.
 * Sessions: `rng/impl_Mulberry32/new`.
 
 === CR-RNG-NEXT
 
-* Receipt: `.github/workflows/creusot-proof.yml`, job "Creusot proof", run 51608255307 at `1ae63911136c8195d5468400233fad4da6e23a1d`.
-* Proved inputs: `a932e1c5842cca24040e8c0e334c50a395cab25cf6826f438089809c9178cef9`.
+* Receipt: `.github/workflows/creusot-proof.yml`, job "Creusot proof", run 51669182834 at `ec116909b27c45acf7585cb0fe8799ece68e2c6a`.
+* Proved inputs: `589e59c4deaac8ded3088076e154c60deac51243b25f9b9b5e9380a324010c2d`.
 * Sessions: `rng/impl_Mulberry32/next_u32`.
 
 === CR-RNG-EQ
 
-* Receipt: `.github/workflows/creusot-proof.yml`, job "Creusot proof", run 51608255307 at `1ae63911136c8195d5468400233fad4da6e23a1d`.
-* Proved inputs: `a932e1c5842cca24040e8c0e334c50a395cab25cf6826f438089809c9178cef9`.
+* Receipt: `.github/workflows/creusot-proof.yml`, job "Creusot proof", run 51669182834 at `ec116909b27c45acf7585cb0fe8799ece68e2c6a`.
+* Proved inputs: `589e59c4deaac8ded3088076e154c60deac51243b25f9b9b5e9380a324010c2d`.
 * Sessions: `rng/impl_PartialEq_for_Mulberry32/eq`, `rng/impl_PartialEq_for_Mulberry32/eq__refines`.
 
 === CR-TRACE-NEW
 
-* Receipt: `.github/workflows/creusot-proof.yml`, job "Creusot proof", run 51608255307 at `1ae63911136c8195d5468400233fad4da6e23a1d`.
-* Proved inputs: `a932e1c5842cca24040e8c0e334c50a395cab25cf6826f438089809c9178cef9`.
+* Receipt: `.github/workflows/creusot-proof.yml`, job "Creusot proof", run 51669182834 at `ec116909b27c45acf7585cb0fe8799ece68e2c6a`.
+* Proved inputs: `589e59c4deaac8ded3088076e154c60deac51243b25f9b9b5e9380a324010c2d`.
 * Sessions: `trace/impl_Trace/new`.
 
 === CR-TRACE-ADVANCE
 
-* Receipt: `.github/workflows/creusot-proof.yml`, job "Creusot proof", run 51608255307 at `1ae63911136c8195d5468400233fad4da6e23a1d`.
-* Proved inputs: `a932e1c5842cca24040e8c0e334c50a395cab25cf6826f438089809c9178cef9`.
+* Receipt: `.github/workflows/creusot-proof.yml`, job "Creusot proof", run 51669182834 at `ec116909b27c45acf7585cb0fe8799ece68e2c6a`.
+* Proved inputs: `589e59c4deaac8ded3088076e154c60deac51243b25f9b9b5e9380a324010c2d`.
 * Sessions: `trace/impl_Trace/advance`.
 
 === CR-TRACE-ACCESSORS
 
-* Receipt: `.github/workflows/creusot-proof.yml`, job "Creusot proof", run 51608255307 at `1ae63911136c8195d5468400233fad4da6e23a1d`.
-* Proved inputs: `a932e1c5842cca24040e8c0e334c50a395cab25cf6826f438089809c9178cef9`.
+* Receipt: `.github/workflows/creusot-proof.yml`, job "Creusot proof", run 51669182834 at `ec116909b27c45acf7585cb0fe8799ece68e2c6a`.
+* Proved inputs: `589e59c4deaac8ded3088076e154c60deac51243b25f9b9b5e9380a324010c2d`.
 * Sessions: `trace/impl_Trace/traced`, `trace/impl_Trace/progress`, `trace/impl_Trace/threshold`.
 
 === CR-TRACE-EQ
 
-* Receipt: `.github/workflows/creusot-proof.yml`, job "Creusot proof", run 51608255307 at `1ae63911136c8195d5468400233fad4da6e23a1d`.
-* Proved inputs: `a932e1c5842cca24040e8c0e334c50a395cab25cf6826f438089809c9178cef9`.
+* Receipt: `.github/workflows/creusot-proof.yml`, job "Creusot proof", run 51669182834 at `ec116909b27c45acf7585cb0fe8799ece68e2c6a`.
+* Proved inputs: `589e59c4deaac8ded3088076e154c60deac51243b25f9b9b5e9380a324010c2d`.
 * Sessions: `trace/impl_PartialEq_for_Trace/eq`, `trace/impl_PartialEq_for_Trace/eq__refines`, `trace/impl_PartialEq_for_Alert/eq`, `trace/impl_PartialEq_for_Alert/eq__refines`.
 
 === CR-KERNEL-DERIVES
 
-* Receipt: `.github/workflows/creusot-proof.yml`, job "Creusot proof", run 51608255307 at `1ae63911136c8195d5468400233fad4da6e23a1d`.
-* Proved inputs: `a932e1c5842cca24040e8c0e334c50a395cab25cf6826f438089809c9178cef9`.
+* Receipt: `.github/workflows/creusot-proof.yml`, job "Creusot proof", run 51669182834 at `ec116909b27c45acf7585cb0fe8799ece68e2c6a`.
+* Proved inputs: `589e59c4deaac8ded3088076e154c60deac51243b25f9b9b5e9380a324010c2d`.
 * Sessions: `rng/impl_Clone_for_Mulberry32/clone`, `rng/impl_Debug_for_Mulberry32/fmt`, `rng/impl_Eq_for_Mulberry32/assert_fields_are_eq`, `trace/impl_Clone_for_Trace/clone`, `trace/impl_Debug_for_Trace/fmt`, `trace/impl_Eq_for_Trace/assert_fields_are_eq`, `trace/impl_Clone_for_Alert/clone`, `trace/impl_Debug_for_Alert/fmt`.
 
 === CR-CONTRAST-LUMINANCE
 
-* Receipt: `.github/workflows/creusot-proof.yml`, job "Creusot proof", run 51608255307 at `1ae63911136c8195d5468400233fad4da6e23a1d`.
-* Proved inputs: `a932e1c5842cca24040e8c0e334c50a395cab25cf6826f438089809c9178cef9`.
+* Receipt: `.github/workflows/creusot-proof.yml`, job "Creusot proof", run 51669182834 at `ec116909b27c45acf7585cb0fe8799ece68e2c6a`.
+* Proved inputs: `589e59c4deaac8ded3088076e154c60deac51243b25f9b9b5e9380a324010c2d`.
 * Sessions: `contrast/luminance`.
 
 === CR-CONTRAST-MEETS
 
-* Receipt: `.github/workflows/creusot-proof.yml`, job "Creusot proof", run 51608255307 at `1ae63911136c8195d5468400233fad4da6e23a1d`.
-* Proved inputs: `a932e1c5842cca24040e8c0e334c50a395cab25cf6826f438089809c9178cef9`.
+* Receipt: `.github/workflows/creusot-proof.yml`, job "Creusot proof", run 51669182834 at `ec116909b27c45acf7585cb0fe8799ece68e2c6a`.
+* Proved inputs: `589e59c4deaac8ded3088076e154c60deac51243b25f9b9b5e9380a324010c2d`.
 * Sessions: `contrast/meets`.
 
-=== VE-KERNEL-RNG-TRACE
+=== VE-KERNEL-RNG
 
-* Receipt: none.
-* Covers: CR-RNG-NEW, CR-RNG-NEXT, CR-RNG-EQ, CR-TRACE-NEW, CR-TRACE-ADVANCE, CR-TRACE-ACCESSORS, CR-TRACE-EQ, CR-KERNEL-DERIVES.
-* Next action: Not run on the kernel, but nothing blocks it: on 2026-12-24 the prebuilt release 0.2026.12.20.7c69201 (its own Z3, Rust 1.100.1) ran in a cloud session without an install script. Put the postconditions on the shipped functions as conditional verus_spec attributes, as Creusot's are; that form was tried on the text of luminance, verified, and rejected its mutant. Copies of the rng and trace functions verified without hints; the derives and the two float functions are outside. Then add vstd as a verifier-only dependency, a pinned CI job with the same mutants and a PROOF-POLICY §6 deviation record, and say in crates/idaptik-proof-ledger what a Verus run covers. Until that last step a proven Verus row is refused.
+* Receipt: `.github/workflows/verus-proof.yml`, job "Verus proof", run 51669182856 at `ec116909b27c45acf7585cb0fe8799ece68e2c6a`.
+* Proved inputs: `3b318baebbb2ccd9a515b470cfa2f8157676ed8fd6af21c5a952c7ceb7e69efe`.
+* Sessions: `rng::Mulberry32::new`, `rng::Mulberry32::next_u32`, `rng::Mulberry32::eq`.
+* Covers: CR-RNG-NEW, CR-RNG-NEXT, CR-RNG-EQ.
+
+=== VE-KERNEL-TRACE
+
+* Receipt: `.github/workflows/verus-proof.yml`, job "Verus proof", run 51669182856 at `ec116909b27c45acf7585cb0fe8799ece68e2c6a`.
+* Proved inputs: `3b318baebbb2ccd9a515b470cfa2f8157676ed8fd6af21c5a952c7ceb7e69efe`.
+* Sessions: `trace::Trace::new`, `trace::Trace::advance`, `trace::Trace::traced`, `trace::Trace::progress`, `trace::Trace::threshold`, `trace::Trace::eq`, `trace::Alert::eq`.
+* Covers: CR-TRACE-NEW, CR-TRACE-ADVANCE, CR-TRACE-ACCESSORS, CR-TRACE-EQ.
 
 === VE-CONTRAST
 
-* Receipt: none.
+* Receipt: `.github/workflows/verus-proof.yml`, job "Verus proof", run 51669182856 at `ec116909b27c45acf7585cb0fe8799ece68e2c6a`.
+* Proved inputs: `3b318baebbb2ccd9a515b470cfa2f8157676ed8fd6af21c5a952c7ceb7e69efe`.
+* Sessions: `contrast::luminance`, `contrast::meets`.
 * Covers: CR-CONTRAST-LUMINANCE, CR-CONTRAST-MEETS.
-* Next action: As VE-KERNEL-RNG-TRACE. Copies of both functions verified on 2026-12-24 and both CI contrast mutants were rejected; a copy is not the shipped code, so nothing is claimed. meets needs a nonlinear-arithmetic hint for its overflow bound.
+
+=== VE-KERNEL-DERIVES
+
+* Receipt: none.
+* Covers: CR-KERNEL-DERIVES.
+* Next action: Establish what Verus checks in a derived impl, with a fault it must reject, before claiming anything.
 
 === PD-TRACE-FRACTION
 

@@ -1,8 +1,8 @@
-(* #"crates/idaptik-kernel/src/trace.rs" 104 4 104 34 *)
+(* #"crates/idaptik-kernel/src/trace.rs" 166 4 166 34 *)
 
 (* trace::Trace *)
 
-let%span strace = "crates/idaptik-kernel/src/trace.rs" 103 53 103 79
+let%span strace = "crates/idaptik-kernel/src/trace.rs" 164 53 164 79
 
 use creusot.int.UInt32
 use creusot.prelude.Any
@@ -13,7 +13,7 @@ meta "compute_max_steps" 1000000
 
 meta "select_lsinst" "all"
 
-let threshold'0 [#"crates/idaptik-kernel/src/trace.rs" 104 4 104 34] (self: t_Trace) (return (x: UInt32.t)) = (! bb0
+let threshold'0 [#"crates/idaptik-kernel/src/trace.rs" 166 4 166 34] (self: t_Trace) (return (x: UInt32.t)) = (! bb0
   [ bb0 = s0 [ s0 = [ &_ret <- self.threshold ] s1 | s1 = return {_ret} ] ]
   [ & _ret: UInt32.t = Any.any_l () | & self: t_Trace = self ])
   [ return (result: UInt32.t) -> {[@stop_split] [@expl:threshold ensures] [%#strace] UInt32.t'int result

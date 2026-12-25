@@ -1,8 +1,8 @@
-(* #"crates/idaptik-kernel/src/rng.rs" 20 16 20 21 *)
+(* #"crates/idaptik-kernel/src/rng.rs" 23 16 23 21 *)
 
 (* <rng::Mulberry32 as std::clone::Clone> *)
 
-let%span srng = "crates/idaptik-kernel/src/rng.rs" 23 4 23 18
+let%span srng = "crates/idaptik-kernel/src/rng.rs" 30 4 30 18
 let%span snum = "../../../.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/creusot-std-0.16.0/src/std/num.rs" 89 26 89 33
 
 use creusot.int.UInt32
@@ -17,7 +17,7 @@ meta "compute_max_steps" 1000000
 
 meta "select_lsinst" "all"
 
-let clone_Mulberry32 [#"crates/idaptik-kernel/src/rng.rs" 20 16 20 21] (self: t_Mulberry32) (return (x: t_Mulberry32)) =
+let clone_Mulberry32 [#"crates/idaptik-kernel/src/rng.rs" 23 16 23 21] (self: t_Mulberry32) (return (x: t_Mulberry32)) =
 (! bb0
   [ bb0 = s0
     [ s0 = [ &_4 <- self.state ] s1

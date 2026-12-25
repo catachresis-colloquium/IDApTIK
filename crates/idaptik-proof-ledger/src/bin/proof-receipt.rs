@@ -1,10 +1,14 @@
 //! What a proof run on this tree covers, on the command line.
 //!
-//! * `proof-receipt creusot inputs` and `proof-receipt idris2 inputs` print the
-//!   inputs of a run and the digest a receipt records: one for the Creusot
-//!   kernel, one for each Idris2 package.
+//! * `proof-receipt creusot inputs`, `verus inputs` and `idris2 inputs` print
+//!   the inputs of a run and the digest a receipt records: one for the kernel
+//!   under each of the two Rust verifiers, one for each Idris2 package.
 //! * `proof-receipt creusot run <prove.log>` checks one finished Creusot run:
 //!   it translated the sessions the ledger names and proved all of them.
+//! * `proof-receipt verus run <report.json> <dropped> <killed>` checks one
+//!   finished Verus run: every claim the ledger makes verified, failed without
+//!   the contract it rests on, and had a planted fault in its function rejected
+//!   (`scripts/verus_check.sh` makes the three files).
 //!
 //! The proof jobs call it after proving, so the digest in a job's log is the
 //! digest that was proved.
@@ -15,7 +19,7 @@
 //!
 //! Exit 0 when the claim holds, 1 when it does not, 2 when it could not check.
 
-use idaptik_proof_ledger::{Ledger, creusot::check_run, receipt::Tree};
+use idaptik_proof_ledger::{Ledger, creusot, receipt::Tree, verus};
 use std::path::Path;
 use std::process::ExitCode;
 
@@ -31,9 +35,13 @@ fn main() -> ExitCode {
     let answer = match args[..] {
         ["creusot", "inputs"] => creusot_inputs(),
         ["creusot", "run", log] => creusot_run(log),
+        ["verus", "inputs"] => verus_inputs(),
+        ["verus", "run", report, dropped, killed] => verus_run(report, dropped, killed),
         ["idris2", "inputs"] => idris2_inputs(),
         _ => Err(
-            "usage: proof-receipt creusot inputs | creusot run <prove.log> | idris2 inputs".into(),
+            "usage: proof-receipt creusot inputs | creusot run <prove.log> | \
+             verus inputs | verus run <report.json> <dropped> <killed> | idris2 inputs"
+                .into(),
         ),
     };
     match answer {
@@ -63,7 +71,22 @@ fn creusot_inputs() -> Result<Verdict, String> {
 fn creusot_run(log: &str) -> Result<Verdict, String> {
     let text = std::fs::read_to_string(log).map_err(|e| format!("{log}: {e}"))?;
     let root = Path::new(ROOT);
-    let verdict = check_run(&Ledger::load_from(root), &Tree::load(root)?, &text);
+    let verdict = creusot::check_run(&Ledger::load_from(root), &Tree::load(root)?, &text);
+    Ok(verdict.map(|line| format!("proof-receipt: {line}\n")))
+}
+
+fn verus_inputs() -> Result<Verdict, String> {
+    let tree = Tree::load(Path::new(ROOT))?;
+    let digest = tree.verus_digest()?;
+    Ok(Ok(format!("{}inputs {digest}\n", tree.verus_manifest()?)))
+}
+
+fn verus_run(report: &str, dropped: &str, killed: &str) -> Result<Verdict, String> {
+    let read = |p: &str| std::fs::read_to_string(p).map_err(|e| format!("{p}: {e}"));
+    let (report, dropped, killed) = (read(report)?, read(dropped)?, read(killed)?);
+    let root = Path::new(ROOT);
+    let ledger = Ledger::load_from(root);
+    let verdict = verus::check_run(&ledger, &Tree::load(root)?, &report, &dropped, &killed);
     Ok(verdict.map(|line| format!("proof-receipt: {line}\n")))
 }
 

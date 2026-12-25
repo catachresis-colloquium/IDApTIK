@@ -15,7 +15,7 @@
 #   - a `proven` or `proven-with-postulates` row without a receipt (the CI job
 #     that checks it, and the run and commit it was last seen passing on);
 #   - a proven row whose receipt names no `inputs` digest, or a proven Creusot
-#     row that names no proof session: nothing would tie the claim to a run;
+#     or Verus row that names no session: nothing would tie the claim to a run;
 #   - sessions on a row of another verifier, or a proven row whose verifier is
 #     `tests` or `nickel`: relabelling a row must not take it out of the gate;
 #   - an `open` row without a next action: an unrun check is never silent;
@@ -36,6 +36,8 @@ let statuses = ["proven", "proven-with-postulates", "tested-only", "argued", "op
 let verifiers = ["creusot", "verus", "idris2", "tests", "nickel"] in
 let kinds = ["engineering", "theory"] in
 let strong = ["proven", "proven-with-postulates"] in
+# What these prove is counted by function, so their rows say which.
+let in_sessions = ["creusot", "verus"] in
 
 let one_of = fun options =>
   std.contract.from_predicate (fun v => std.is_string v && std.array.elem v options)
@@ -98,6 +100,20 @@ let RowShape = {
 }
 in
 
+# PROOF-POLICY §6: a proof toolchain installed outside Guix or the repository's
+# container is a deviation, and is recorded here and in the workflow.
+let Deviation = {
+  verifier | one_of verifiers,
+  leg | String,
+  tool | String,
+  asserted
+    | doc "What the job checks about the tool it installed, and what it does not."
+    | String,
+  reason | String,
+  state | one_of ["open", "closed"],
+}
+in
+
 let check = fun ok msg =>
   if ok then 'Ok else 'Error { message = msg }
 in
@@ -118,16 +134,16 @@ let Row =
     std.contract.from_validator (fun r =>
       check
         (
-          r.verifier != "creusot"
+          !(std.array.elem r.verifier in_sessions)
           || !(std.array.elem r.status strong)
           || std.array.length r.sessions > 0
         )
-        "%{r.id}: a proven Creusot row needs the sessions it rests on"
+        "%{r.id}: a proven %{r.verifier} row needs the sessions it rests on"
     ),
     std.contract.from_validator (fun r =>
       check
-        (std.array.length r.sessions == 0 || r.verifier == "creusot")
-        "%{r.id}: only a creusot row may name proof sessions"
+        (std.array.length r.sessions == 0 || std.array.elem r.verifier in_sessions)
+        "%{r.id}: only a creusot or verus row may name proof sessions"
     ),
     std.contract.from_validator (fun r =>
       check
@@ -219,6 +235,10 @@ in
           path | String,
           commit | Sha,
         },
+      deviations
+        | doc "Proof toolchains installed outside Guix (PROOF-POLICY §6)."
+        | Array Deviation
+        | default = [],
       rows | Rows,
     },
 }

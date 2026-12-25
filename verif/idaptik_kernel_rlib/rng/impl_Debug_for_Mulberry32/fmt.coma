@@ -1,9 +1,9 @@
-(* #"crates/idaptik-kernel/src/rng.rs" 20 9 20 14 *)
+(* #"crates/idaptik-kernel/src/rng.rs" 23 9 23 14 *)
 
 (* <rng::Mulberry32 as std::fmt::Debug> *)
 
-let%span srng = "crates/idaptik-kernel/src/rng.rs" 20 9 20 14
-let%span srng'0 = "crates/idaptik-kernel/src/rng.rs" 23 4 23 18
+let%span srng = "crates/idaptik-kernel/src/rng.rs" 23 9 23 14
+let%span srng'0 = "crates/idaptik-kernel/src/rng.rs" 30 4 30 18
 let%span sinvariant = "../../../.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/creusot-std-0.16.0/src/invariant.rs" 98 20 98 44
 
 use creusot.int.UInt32
@@ -44,7 +44,7 @@ meta "compute_max_steps" 1000000
 
 meta "select_lsinst" "all"
 
-let fmt_Mulberry32 [#"crates/idaptik-kernel/src/rng.rs" 20 9 20 14] (self: t_Mulberry32) (f: MutBorrow.t t_Formatter)
+let fmt_Mulberry32 [#"crates/idaptik-kernel/src/rng.rs" 23 9 23 14] (self: t_Mulberry32) (f: MutBorrow.t t_Formatter)
   (return (x: t_Result_unit_Error)) = {[@stop_split] [@expl:fmt 'f' type invariant] [%#srng] inv_refmut_Formatter f}
   (! bb0
   [ bb0 = s0
