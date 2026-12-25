@@ -48,3 +48,5 @@ pub mod trace;
 
 pub use rng::Mulberry32;
 pub use trace::{Alert, Trace};
+
+fn  misformatted( ){}
