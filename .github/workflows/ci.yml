@@ -284,7 +284,8 @@ jobs:
           git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
           git fetch --no-tags --depth=1 origin "$GITHUB_SHA"
           git checkout --detach --force FETCH_HEAD
-      # Everything the toolchain is built from.
+      # Everything the toolchain is built from, and the only step that downloads
+      # any of it: the build below was run without a network on 2026-12-28.
       - name: Fetch Chez and Idris2, and refuse any other source
         run: |
           mkdir -p /tmp/idris-bootstrap && cd /tmp/idris-bootstrap

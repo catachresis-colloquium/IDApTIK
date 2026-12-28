@@ -210,7 +210,8 @@ header):
 
 Both compilers are fetched by commit, because a tag can be moved. `CHEZ_REF` and
 `IDRIS2_REF` are in the `abi-model` job of `.github/workflows/ci.yml`, the one
-place that holds them; the job also checks a SHA-256 of every source file.
+place that holds them; the job also checks a SHA-256 of every source file. The
+build itself downloads nothing.
 
 ```sh
 git init ChezScheme && cd ChezScheme
