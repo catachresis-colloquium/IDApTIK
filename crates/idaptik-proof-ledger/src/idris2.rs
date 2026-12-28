@@ -15,7 +15,7 @@
 //! The gate's scripts are not inputs. A receipt says what one run checked, and
 //! a later edit to the script does not change what that run did.
 
-use crate::receipt::{Basis, Tree, sha256_hex, walk};
+use crate::receipt::{Basis, Tree, field, sha256_hex, walk};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
@@ -193,21 +193,30 @@ impl Tree {
             .collect())
     }
 
-    /// The Idris2 version those steps build, as a row's `checker` names it.
-    fn idris2_version(&self) -> Result<String, String> {
-        const KEY: &str = "Idris2 && git checkout v";
+    /// The compiler those steps build, as a row's `checker` names it: its
+    /// version and commit. Both sources must be pinned by commit and digest; a
+    /// tag or a branch would let the same steps build another compiler.
+    fn idris2_compiler(&self) -> Result<String, String> {
         let steps = self.idris2_toolchain()?;
-        let found: Vec<&str> = steps
-            .lines()
-            .filter_map(|l| Some(l.split_once(KEY)?.1))
-            .collect();
-        match found[..] {
-            [one] => Ok(one.trim().to_string()),
-            _ => Err(format!(
-                "{WORKFLOW}: expected one `{KEY}..` in the {JOB} job, found {}",
-                found.len()
-            )),
+        let pin = |key: &str| field(&steps, WORKFLOW, key);
+        for (key, digits) in [
+            ("CHEZ_REF: ", 40),
+            ("CHEZ_SHA256: ", 64),
+            ("IDRIS2_REF: ", 40),
+            ("IDRIS2_SHA256: ", 64),
+        ] {
+            let value = pin(key)?;
+            if value.len() != digits || !value.bytes().all(|b| b.is_ascii_hexdigit()) {
+                return Err(format!(
+                    "{WORKFLOW}: `{key}` must be {digits} hex digits, not {value}"
+                ));
+            }
         }
+        Ok(format!(
+            "{} ({})",
+            pin("IDRIS2_VERSION: ")?,
+            pin("IDRIS2_REF: ")?
+        ))
     }
 
     /// The `.ipkg` files directly in `dir`.
@@ -304,7 +313,7 @@ impl Tree {
     /// one `name<TAB>value` line each.
     pub fn idris2_manifest(&self, dir: &str) -> Result<String, String> {
         let mut lines = vec![
-            format!("idris2\t{}", self.idris2_version()?),
+            format!("idris2\t{}", self.idris2_compiler()?),
             format!(
                 "toolchain\t{}",
                 sha256_hex(self.idris2_toolchain()?.as_bytes())
@@ -352,7 +361,7 @@ impl Tree {
             postulates |= !waivers(self.text(&ledger)?).is_empty();
         }
         Ok(Basis {
-            checker: format!("Idris2 {}", self.idris2_version()?),
+            checker: format!("Idris2 {}", self.idris2_compiler()?),
             inputs: self.idris2_digest(&dir)?,
             workflow: WORKFLOW,
             job: JOB,
@@ -450,16 +459,12 @@ mod tests {
     fn a_changed_toolchain_refuses_every_package() {
         let l = honest(&tree(), "idris2");
         for (from, to) in [
-            (
-                "Idris2 && git checkout v0.8.0",
-                "Idris2 && git checkout v0.9.0",
-            ),
-            ("--branch v10.4.1", "--branch v10.5.0"),
+            ("IDRIS2_VERSION: 0.8.0", "IDRIS2_VERSION: 0.9.0"),
+            ("CHEZ_REF: e", "CHEZ_REF: f"),
+            ("CHEZ_SHA256: 2", "CHEZ_SHA256: 3"),
+            ("IDRIS2_REF: 1", "IDRIS2_REF: 2"),
+            ("IDRIS2_SHA256: d", "IDRIS2_SHA256: e"),
             ("idris-lang/Idris2.git", "someone-else/Idris2.git"),
-            (
-                "Idris2 && git checkout v0.8.0\n",
-                "Idris2 && git checkout v0.8.0\n          git checkout main\n",
-            ),
             (
                 "          for lib in prelude base",
                 "          sed -i s/a/b/ libs/prelude/Builtin.idr\n          for lib in prelude base",
@@ -468,12 +473,27 @@ mod tests {
             let t = edited(WORKFLOW, from, to);
             assert_eq!(unbound(&l, &t).len(), proven(&l), "{to}");
         }
+        // A pin that could move, or that is cut short or gone, is no pin.
+        let good = tree();
+        for key in [
+            "CHEZ_REF: ",
+            "CHEZ_SHA256: ",
+            "IDRIS2_REF: ",
+            "IDRIS2_SHA256: ",
+        ] {
+            let value = field(good.text(WORKFLOW).unwrap(), WORKFLOW, key).unwrap();
+            for to in ["main", "v0.8.0", &value[1..], ""] {
+                let t = edited(WORKFLOW, &format!("{key}{value}"), &format!("{key}{to}"));
+                assert!(t.idris2_compiler().is_err(), "{key}{to}");
+                assert_eq!(l.overclaims(&t).len(), proven(&l), "{key}{to}");
+            }
+        }
         // Prose, and what follows the check, are not part of the toolchain;
         // nor is the next job.
         for (from, to) in [
             (
-                "          # On a fresh clone,",
-                "          # On any fresh clone,",
+                "          # MEASURED 2026-12-28",
+                "          # Measured 2026-12-28",
             ),
             ("idris2 inputs\n", "idris2 inputs\n      - run: echo done\n"),
             ("  fmt:\n", "  fmt:\n    # new\n    env: { A: b }\n"),
@@ -483,10 +503,10 @@ mod tests {
         }
         // A gate step in some other job is not this job's.
         let mut t = edited(WORKFLOW, GATE_STEP, "      - name: gate");
-        assert!(t.idris2_version().is_err());
+        assert!(t.idris2_compiler().is_err());
         let moved = t.files[WORKFLOW].clone() + "  another:\n    steps:\n" + GATE_STEP + "\n";
         t.files.insert(WORKFLOW.into(), moved);
-        assert!(t.idris2_version().is_err());
+        assert!(t.idris2_compiler().is_err());
         // The version a row prints must be the one the job builds, too.
         let mut l = l;
         for r in l.rows.iter_mut().filter(|r| r.is_proven()) {

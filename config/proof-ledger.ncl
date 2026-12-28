@@ -50,18 +50,18 @@ let verus_receipt = {
   commit = "ec116909b27c45acf7585cb0fe8799ece68e2c6a",
   inputs = "3b318baebbb2ccd9a515b470cfa2f8157676ed8fd6af21c5a952c7ceb7e69efe",
 } in
-let idris_checker = "Idris2 0.8.0 (Chez backend), %default total, escape scan, proof mutants; scripts/abi_model_check.sh" in
+let idris_checker = "Idris2 0.8.0 (15a3e4e70843f7a34100f6470c04b791330788df) on Chez Scheme 10.4.1, %default total, escape scan, proof mutants; scripts/abi_model_check.sh" in
 let idris_boundary = "A model of the C ABI, not the Rust implementation in idaptik-ffi; see BR-ABI-MODEL-TO-RUST." in
-let idris_verif_checker = "Idris2 0.8.0, %default total, escape scan; scripts/abi_model_check.sh step 7" in
-# One run of the Idris2 job checked every package: the push to main at 88cc5d5
-# (PR #411). It predates the digests; each was computed from that commit.
+let idris_verif_checker = "Idris2 0.8.0 (15a3e4e70843f7a34100f6470c04b791330788df) on Chez Scheme 10.4.1, %default total, escape scan; scripts/abi_model_check.sh step 7" in
+# One run of the Idris2 job checked every package with the pinned compiler; a
+# row adds the digest of its own package.
 let idris_receipt = {
   workflow = ".github/workflows/ci.yml",
   job = "abi-model (Idris2 gate)",
-  run = 51252421447,
-  commit = "88cc5d51b510e3348c36bfeaf95dd20c5e0df114",
+  run = 52287376553,
+  commit = "fdaaee039015acbfcba1621ad8974fc0f68a24e0",
 } in
-let abi_receipt = idris_receipt & { inputs = "432aa8c8f3ff3bd7631043f9521a3d3c57226ecdc4b66683620165d23f85c447" } in
+let abi_receipt = idris_receipt & { inputs = "07e17b4ec25b1133f6d181af72944e6f71439935436e25a70c37c98955061bd2" } in
 
 {
   schema_version = "1",
@@ -91,8 +91,8 @@ let abi_receipt = idris_receipt & { inputs = "432aa8c8f3ff3bd7631043f9521a3d3c57
     {
       verifier = "idris2",
       leg = "Idris2 on the ABI model and the verification packages: `abi-model` in ci.yml.",
-      tool = "Idris2 v0.8.0 on Chez Scheme v10.4.1, both built from source.",
-      asserted = "The gate checks that the version is 0.8.x. No digest is asserted: the job trusts both tags, which falls short of §6. On 2026-12-24 they pointed to 15a3e4e70843f7a34100f6470c04b791330788df and e95a7efbafa2cf3bd5343ea542e6bc909a7ab2c4.",
+      tool = "Idris2 0.8.0 on Chez Scheme 10.4.1, both built from source.",
+      asserted = "Before anything is built, the commit of each source and a SHA-256 of all its files, submodules included: 15a3e4e70843f7a34100f6470c04b791330788df for Idris2, e95a7efbafa2cf3bd5343ea542e6bc909a7ab2c4 for Chez. The finished compiler must report the same Idris2 commit. The build ran without a network on 2026-12-28, so it downloads nothing else. Not asserted: the runner's C compiler, make and GMP header, which the build uses.",
       reason = "guix.scm leaves Idris2 out on purpose, because it bootstraps through Chez Scheme.",
       state = "open",
     },
@@ -356,7 +356,7 @@ let abi_receipt = idris_receipt & { inputs = "432aa8c8f3ff3bd7631043f9521a3d3c57
       where = "verification/idris/oracle-echo",
       checker = idris_verif_checker,
       trust_boundary = "A design-stage model; no Oracle implementation exists to conform to it.",
-      receipt = idris_receipt & { inputs = "7a6710e2f572284d7d2551c59f716d82291592ac3e3e9b166da919b85a2ae396" },
+      receipt = idris_receipt & { inputs = "43b88f894ed61a06398aa39f85a3f75da34222a847791cd4fa410c25907dc079" },
     },
     {
       id = "ID-VERIF-PROTOCOL",
@@ -365,7 +365,7 @@ let abi_receipt = idris_receipt & { inputs = "432aa8c8f3ff3bd7631043f9521a3d3c57
       where = "verification/idris/protocol/Protocol.idr",
       checker = idris_verif_checker,
       trust_boundary = "A model. Rust golden tests pin its values; it does not prove the Rust or Burble implementation conforms.",
-      receipt = idris_receipt & { inputs = "13fa3d4e67c3721bb84cb10725854267df9e16308e2a103022aed33c9abce30e" },
+      receipt = idris_receipt & { inputs = "50573dda7f52d72deaae60068fb42134d35b49da1c47fa4a5fecbe7739049207" },
     },
     {
       id = "ID-VERIF-PROTOCOL-CONTRACT",
@@ -374,7 +374,7 @@ let abi_receipt = idris_receipt & { inputs = "432aa8c8f3ff3bd7631043f9521a3d3c57
       where = "verification/idris/rust-elixir-contract/ProtocolContract.idr",
       checker = idris_verif_checker,
       trust_boundary = "A design-stage model; it does not prove either implementation conforms.",
-      receipt = idris_receipt & { inputs = "2d923c929e485ad865327033c194692e8f19d43fd9c44f6f0a7d81faa0765e19" },
+      receipt = idris_receipt & { inputs = "48ca58b67931b4ee8b2709120de03ac5181f71db6ae62b827d5751193d2f9564" },
     },
     {
       id = "ID-VERIF-ZIGZAG-ASPECTS",
@@ -383,15 +383,7 @@ let abi_receipt = idris_receipt & { inputs = "432aa8c8f3ff3bd7631043f9521a3d3c57
       where = "verification/idris/zigzag-aspects/ZigzagAspects.idr",
       checker = idris_verif_checker,
       trust_boundary = "Proved for the examples written in the model, not for all runs; the Rust harness is not verified against it.",
-      # The model changed in PR #425 (nine event rules), so this row has its own
-      # run: the push of that change to main.
-      receipt = {
-        workflow = ".github/workflows/ci.yml",
-        job = "abi-model (Idris2 gate)",
-        run = 51674182358,
-        commit = "2cb29253fbe11291f4b6de83f951be04406acb61",
-        inputs = "a3eb610e9364560b850eb08a7923bbb4d537fcc3ef986b09604b7f00268aed83",
-      },
+      receipt = idris_receipt & { inputs = "0e8652c6c5a2503ab12a2bcd50b5f1acdcbd00b81c4bc74bbf1d1355840d4e25" },
     },
 
     # --- Tests standing where the repository says "enforced" or "proves" ------

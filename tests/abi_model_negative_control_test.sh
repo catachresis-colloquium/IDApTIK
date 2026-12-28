@@ -98,10 +98,22 @@ check_gate() {
     "abi-model job name" || bad=1
   require_once "$section" 'timeout-minutes: 45' \
     "abi-model timeout" || bad=1
-  require_once "$section" '--branch v10.4.1' \
+  # Both sources by commit and digest, each compared, and no other way in.
+  require_once "$section" \
+    'source_at ChezScheme https://github.com/cisco/ChezScheme.git "$CHEZ_REF" "$CHEZ_SHA256"' \
     "Chez bootstrap pin" || bad=1
-  require_once "$section" 'git checkout v0.8.0' \
+  require_once "$section" \
+    'source_at Idris2 https://github.com/idris-lang/Idris2.git "$IDRIS2_REF" "$IDRIS2_SHA256"' \
     "Idris2 bootstrap pin" || bad=1
+  require_once "$section" 'test "$(git -C "$1" rev-parse HEAD)" = "$3"' \
+    "fetched commit check" || bad=1
+  require_once "$section" 'echo "$4  $1.sha256" | sha256sum --check' \
+    "source digest check" || bad=1
+  require_once "$section" \
+    '--version)" = "Idris 2, version $IDRIS2_VERSION-${IDRIS2_REF:0:9}"' \
+    "compiler commit check" || bad=1
+  require_absent "$section" 'git clone' \
+    "unpinned clone" || bad=1
   require_once "$section" 'test -x build/exec/idris2' \
     "bootstrap failure guard" || bad=1
   require_once "$section" 'run: bash scripts/abi_model_check.sh' \
@@ -118,13 +130,10 @@ check_gate() {
   fi
   require_absent "$section" 'continue-on-error' \
     "abi-model continue-on-error" || bad=1
-  # The one tolerated `|| true` is the bootstrap make, guarded
-  # by the test -x above; any second one swallows a failure.
-  n=$(grep -cF '|| true' "$section" || true)
-  if [ "$n" != "1" ]; then
-    echo "FAIL: abi-model job must contain exactly one guarded || true, found $n" >&2
-    bad=1
-  fi
+  # Not even on the bootstrap make: it left the stage 1 compiler in place and
+  # the job went on with it.
+  require_absent "$section" '|| true' \
+    "abi-model exit-code swallowing" || bad=1
 
   # --- Gate script: every leg, exactly once, fail-closed.
   require_once "$gate" 'set -uo pipefail' \
@@ -307,7 +316,7 @@ expect_reject "renamed abi-model check" "$tmp/ci1.yml" "$GATE" \
 mutate "$WORKFLOW" "$tmp/ci2.yml" \
   's|run: bash scripts/abi_model_check.sh|run: bash scripts/abi_model_check.sh \|\| true|'
 expect_reject "gate run swallowed with || true" "$tmp/ci2.yml" "$GATE" \
-  "exactly one guarded || true"
+  "abi-model exit-code swallowing"
 
 mutate "$WORKFLOW" "$tmp/ci3.yml" \
   '/^  abi-model:$/a\    continue-on-error: true'
@@ -315,9 +324,34 @@ expect_reject "continue-on-error on abi-model job" "$tmp/ci3.yml" "$GATE" \
   "abi-model continue-on-error"
 
 mutate "$WORKFLOW" "$tmp/ci4.yml" \
-  's/git checkout v0.8.0/git checkout main/'
+  's/"$IDRIS2_REF" "$IDRIS2_SHA256"/main "$IDRIS2_SHA256"/'
 expect_reject "unpinned Idris2 bootstrap" "$tmp/ci4.yml" "$GATE" \
   "Idris2 bootstrap pin"
+
+mutate "$WORKFLOW" "$tmp/ci7.yml" \
+  '/rev-parse HEAD)" = "$3"/d'
+expect_reject "fetched commit not compared" "$tmp/ci7.yml" "$GATE" \
+  "fetched commit check"
+
+mutate "$WORKFLOW" "$tmp/ci8.yml" \
+  '/echo "$4  $1.sha256" | sha256sum --check/d'
+expect_reject "source digest not compared" "$tmp/ci8.yml" "$GATE" \
+  "source digest check"
+
+mutate "$WORKFLOW" "$tmp/ci9.yml" \
+  '/Idris 2, version $IDRIS2_VERSION/d'
+expect_reject "compiler not asked for its commit" "$tmp/ci9.yml" "$GATE" \
+  "compiler commit check"
+
+mutate "$WORKFLOW" "$tmp/ci10.yml" \
+  's|^          make -C support/c$|          git clone https://github.com/idris-lang/Idris2.git again\n&|'
+expect_reject "a second, unpinned source" "$tmp/ci10.yml" "$GATE" \
+  "unpinned clone"
+
+mutate "$WORKFLOW" "$tmp/ci11.yml" \
+  '/make bootstrap SCHEME=/s/$/ || true/'
+expect_reject "bootstrap failure ignored" "$tmp/ci11.yml" "$GATE" \
+  "abi-model exit-code swallowing"
 
 mutate "$WORKFLOW" "$tmp/ci5.yml" \
   '/proof-receipt -- idris2 inputs/d'
