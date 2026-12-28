@@ -50,18 +50,12 @@ let verus_receipt = {
   commit = "ec116909b27c45acf7585cb0fe8799ece68e2c6a",
   inputs = "3b318baebbb2ccd9a515b470cfa2f8157676ed8fd6af21c5a952c7ceb7e69efe",
 } in
-let idris_checker = "Idris2 0.8.0 (Chez backend), %default total, escape scan, proof mutants; scripts/abi_model_check.sh" in
+let idris_checker = "Idris2 0.8.0 (15a3e4e70843f7a34100f6470c04b791330788df) on Chez Scheme 10.4.1, %default total, escape scan, proof mutants; scripts/abi_model_check.sh" in
 let idris_boundary = "A model of the C ABI, not the Rust implementation in idaptik-ffi; see BR-ABI-MODEL-TO-RUST." in
-let idris_verif_checker = "Idris2 0.8.0, %default total, escape scan; scripts/abi_model_check.sh step 7" in
-# One run of the Idris2 job checked every package: the push to main at 88cc5d5
-# (PR #411). It predates the digests; each was computed from that commit.
-let idris_receipt = {
-  workflow = ".github/workflows/ci.yml",
-  job = "abi-model (Idris2 gate)",
-  run = 51252421447,
-  commit = "88cc5d51b510e3348c36bfeaf95dd20c5e0df114",
-} in
-let abi_receipt = idris_receipt & { inputs = "432aa8c8f3ff3bd7631043f9521a3d3c57226ecdc4b66683620165d23f85c447" } in
+let idris_verif_checker = "Idris2 0.8.0 (15a3e4e70843f7a34100f6470c04b791330788df) on Chez Scheme 10.4.1, %default total, escape scan; scripts/abi_model_check.sh step 7" in
+# Why the Idris2 rows are open: the job now builds its compiler from pinned
+# sources, and no recorded run has checked the packages with that compiler.
+let idris_pending = "Record the first green `abi-model (Idris2 gate)` run with the pinned toolchain, with the inputs its log prints. Runs 51252421447 and 51674182358 checked these same sources with a compiler built from the tags." in
 
 {
   schema_version = "1",
@@ -91,8 +85,8 @@ let abi_receipt = idris_receipt & { inputs = "432aa8c8f3ff3bd7631043f9521a3d3c57
     {
       verifier = "idris2",
       leg = "Idris2 on the ABI model and the verification packages: `abi-model` in ci.yml.",
-      tool = "Idris2 v0.8.0 on Chez Scheme v10.4.1, both built from source.",
-      asserted = "The gate checks that the version is 0.8.x. No digest is asserted: the job trusts both tags, which falls short of §6. On 2026-12-24 they pointed to 15a3e4e70843f7a34100f6470c04b791330788df and e95a7efbafa2cf3bd5343ea542e6bc909a7ab2c4.",
+      tool = "Idris2 0.8.0 on Chez Scheme 10.4.1, both built from source.",
+      asserted = "Before anything is built, the commit of each source and a SHA-256 of all its files, submodules included: 15a3e4e70843f7a34100f6470c04b791330788df for Idris2, e95a7efbafa2cf3bd5343ea542e6bc909a7ab2c4 for Chez. The finished compiler must report the same Idris2 commit. Not asserted: the runner's C compiler and make, which build both.",
       reason = "guix.scm leaves Idris2 out on purpose, because it bootstraps through Chez Scheme.",
       state = "open",
     },
@@ -313,30 +307,30 @@ let abi_receipt = idris_receipt & { inputs = "432aa8c8f3ff3bd7631043f9521a3d3c57
     {
       id = "ID-ABI-OWNERSHIP",
       obligation = "O1: no operation takes a freed handle back to live, and every complete session frees its handle exactly once (noResurrection, completeFreesExactlyOnce).",
-      kind = "engineering", verifier = "idris2", status = "proven",
+      kind = "engineering", verifier = "idris2", status = "open",
       where = "crates/idaptik-ffi/abi/src/Idaptik/Abi/Protocol.idr",
-      checker = idris_checker, trust_boundary = idris_boundary, receipt = abi_receipt,
+      checker = idris_checker, trust_boundary = idris_boundary, next_action = idris_pending,
     },
     {
       id = "ID-ABI-STRINGS",
       obligation = "O2: at every prefix of a session, strings handed out balance strings freed; a complete session frees exactly as many as it was given (sessionBalance, completeBalancesStrings).",
-      kind = "engineering", verifier = "idris2", status = "proven",
+      kind = "engineering", verifier = "idris2", status = "open",
       where = "crates/idaptik-ffi/abi/src/Idaptik/Abi/Protocol.idr",
-      checker = idris_checker, trust_boundary = idris_boundary, receipt = abi_receipt,
+      checker = idris_checker, trust_boundary = idris_boundary, next_action = idris_pending,
     },
     {
       id = "ID-ABI-WIRE",
       obligation = "O3: rendered results close their delimiters, a tick result's first character identifies its shape, and a rendered snapshot holds no interior NUL (snapshotOfIsNulFree).",
-      kind = "engineering", verifier = "idris2", status = "proven",
+      kind = "engineering", verifier = "idris2", status = "open",
       where = "crates/idaptik-ffi/abi/src/Idaptik/Abi/Json.idr",
-      checker = idris_checker, trust_boundary = idris_boundary, receipt = abi_receipt,
+      checker = idris_checker, trust_boundary = idris_boundary, next_action = idris_pending,
     },
     {
       id = "ID-ABI-RUN",
       obligation = "O4 and snapshots: the frame clock advances by the frame count, restore refuses a foreign format, and a snapshot restores to exactly itself (snapshotRoundTrip).",
-      kind = "engineering", verifier = "idris2", status = "proven",
+      kind = "engineering", verifier = "idris2", status = "open",
       where = "crates/idaptik-ffi/abi/src/Idaptik/Abi/Run.idr",
-      checker = idris_checker, trust_boundary = idris_boundary, receipt = abi_receipt,
+      checker = idris_checker, trust_boundary = idris_boundary, next_action = idris_pending,
     },
     {
       id = "ID-HEADER-PARITY",
@@ -352,46 +346,38 @@ let abi_receipt = idris_receipt & { inputs = "432aa8c8f3ff3bd7631043f9521a3d3c57
     {
       id = "ID-VERIF-ORACLE-ECHO",
       obligation = "Oracle and actor lifecycle models: Live is reached only through Warming, Stopped and Offline are terminal, a degraded oracle cannot drive acting, and step is sound and complete for the step relation (liveOnlyViaWarming, stoppedTerminal, offlineTerminal, noActWhenDegraded, stepSound, stepComplete).",
-      kind = "engineering", verifier = "idris2", status = "proven",
+      kind = "engineering", verifier = "idris2", status = "open",
       where = "verification/idris/oracle-echo",
       checker = idris_verif_checker,
       trust_boundary = "A design-stage model; no Oracle implementation exists to conform to it.",
-      receipt = idris_receipt & { inputs = "7a6710e2f572284d7d2551c59f716d82291592ac3e3e9b166da919b85a2ae396" },
+      next_action = idris_pending,
     },
     {
       id = "ID-VERIF-PROTOCOL",
       obligation = "Protocol model: an accepted protocol version is the current one, compatible hellos agree on version, a sequence number is never strictly after itself, and one seat cannot send the other's command (acceptedIsCurrent, compatibleProtosEqual, hackerCannotSendInfiltratorCommand, infiltratorCannotSendHackerCommand).",
-      kind = "engineering", verifier = "idris2", status = "proven",
+      kind = "engineering", verifier = "idris2", status = "open",
       where = "verification/idris/protocol/Protocol.idr",
       checker = idris_verif_checker,
       trust_boundary = "A model. Rust golden tests pin its values; it does not prove the Rust or Burble implementation conforms.",
-      receipt = idris_receipt & { inputs = "13fa3d4e67c3721bb84cb10725854267df9e16308e2a103022aed33c9abce30e" },
+      next_action = idris_pending,
     },
     {
       id = "ID-VERIF-PROTOCOL-CONTRACT",
       obligation = "Design-stage protocol contract: a role is never distinct from itself and a sequence number is never its own next (sameRoleNotDistinct, seqNeverRepeats).",
-      kind = "engineering", verifier = "idris2", status = "proven",
+      kind = "engineering", verifier = "idris2", status = "open",
       where = "verification/idris/rust-elixir-contract/ProtocolContract.idr",
       checker = idris_verif_checker,
       trust_boundary = "A design-stage model; it does not prove either implementation conforms.",
-      receipt = idris_receipt & { inputs = "2d923c929e485ad865327033c194692e8f19d43fd9c44f6f0a7d81faa0765e19" },
+      next_action = idris_pending,
     },
     {
       id = "ID-VERIF-ZIGZAG-ASPECTS",
       obligation = "Aspect-owned invariants of the zigzag harness: on the stated example observations and transitions, each fault is attributed to the aspects the model names, and a sound observation to none.",
-      kind = "engineering", verifier = "idris2", status = "proven",
+      kind = "engineering", verifier = "idris2", status = "open",
       where = "verification/idris/zigzag-aspects/ZigzagAspects.idr",
       checker = idris_verif_checker,
       trust_boundary = "Proved for the examples written in the model, not for all runs; the Rust harness is not verified against it.",
-      # The model changed in PR #425 (nine event rules), so this row has its own
-      # run: the push of that change to main.
-      receipt = {
-        workflow = ".github/workflows/ci.yml",
-        job = "abi-model (Idris2 gate)",
-        run = 51674182358,
-        commit = "2cb29253fbe11291f4b6de83f951be04406acb61",
-        inputs = "a3eb610e9364560b850eb08a7923bbb4d537fcc3ef986b09604b7f00268aed83",
-      },
+      next_action = idris_pending,
     },
 
     # --- Tests standing where the repository says "enforced" or "proves" ------

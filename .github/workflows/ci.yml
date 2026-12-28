@@ -248,11 +248,12 @@ jobs:
 # (issue #142); an earlier revision of this comment claimed 20-25, which was
 # pessimistic and is corrected here rather than left to be rediscovered.
   # DEVIATION (PROOF-POLICY 6), open. Leg: Idris2 on the ABI model and the
-  # verification packages. Tool: Idris2 v0.8.0 on Chez Scheme v10.4.1, both built
-  # from source. Asserted: that the version is 0.8.x. No digest is asserted: the
-  # job trusts both tags, which falls short of the policy. Reason: guix.scm leaves
-  # Idris2 out on purpose, because it bootstraps through Chez Scheme. The proof
-  # ledger's `deviations` record the same.
+  # verification packages. Tool: Idris2 0.8.0 on Chez Scheme 10.4.1, both built
+  # from source. Asserted: the commit and a SHA-256 of every source file of each,
+  # submodules included, before anything is built, and the commit again as the
+  # finished compiler reports it. Not asserted: the runner's C compiler and make.
+  # Reason: guix.scm leaves Idris2 out on purpose, because it bootstraps through
+  # Chez Scheme. The proof ledger's `deviations` record the same.
   abi-model:
     permissions:
       actions: read
@@ -268,6 +269,14 @@ jobs:
       # searches this exact path (see its toolchain-resolution list), so the
       # wrapper must be written here and nowhere else.
       IDRIS2_BOOTSTRAP_BIN: /tmp/idris-bootstrap/bin
+      # Tags can be moved, so the sources are fetched by commit: v10.4.1 and
+      # v0.8.0 as they stood on 2026-12-28. Each SHA-256 is of the `sha256sum`
+      # listing of every file, submodules included, as the fetch step makes it.
+      CHEZ_REF: e95a7efbafa2cf3bd5343ea542e6bc909a7ab2c4
+      CHEZ_SHA256: 27d5890ec0907bd729848ee00fc51e6159fa276be9fb0e3d93d06c114037b5f0
+      IDRIS2_VERSION: 0.8.0
+      IDRIS2_REF: 15a3e4e70843f7a34100f6470c04b791330788df
+      IDRIS2_SHA256: dae239ac02c2ce90865c089d12d9a57a915c434213f77995048b9ad0875b4c06
     steps:
       - name: Checkout
         run: |
@@ -275,18 +284,29 @@ jobs:
           git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
           git fetch --no-tags --depth=1 origin "$GITHUB_SHA"
           git checkout --detach --force FETCH_HEAD
-      - name: "Bootstrap Chez + Idris2 (recipe: crates/idaptik-ffi/abi/README.md)"
+      # Everything the toolchain is built from.
+      - name: Fetch Chez and Idris2, and refuse any other source
         run: |
           mkdir -p /tmp/idris-bootstrap && cd /tmp/idris-bootstrap
-          git clone --depth 1 --branch v10.4.1 --recurse-submodules --shallow-submodules \
-            https://github.com/cisco/ChezScheme.git ChezScheme
-          cd ChezScheme
+          source_at() { # <folder> <repository> <commit> <sha256>
+            git init -q "$1"
+            git -C "$1" remote add origin "$2"
+            git -C "$1" fetch -q --no-tags --depth 1 origin "$3"
+            git -C "$1" checkout -q --detach FETCH_HEAD
+            test "$(git -C "$1" rev-parse HEAD)" = "$3"
+            git -C "$1" submodule update -q --init --recursive --depth 1
+            (cd "$1" && git ls-files -z --recurse-submodules | xargs -0 sha256sum) > "$1.sha256"
+            echo "$4  $1.sha256" | sha256sum --check
+          }
+          source_at ChezScheme https://github.com/cisco/ChezScheme.git "$CHEZ_REF" "$CHEZ_SHA256"
+          source_at Idris2 https://github.com/idris-lang/Idris2.git "$IDRIS2_REF" "$IDRIS2_SHA256"
+      - name: "Bootstrap Chez + Idris2 (recipe: crates/idaptik-ffi/abi/README.md)"
+        run: |
+          cd /tmp/idris-bootstrap/ChezScheme
           ./configure --threads --disable-curses --disable-x11 \
             --installprefix=/tmp/idris-bootstrap/chez-native
           make -j"$(nproc)" && make install
-          cd /tmp/idris-bootstrap
-          git clone https://github.com/idris-lang/Idris2.git
-          cd Idris2 && git checkout v0.8.0
+          cd /tmp/idris-bootstrap/Idris2
           export PATH=/tmp/idris-bootstrap/chez-native/bin:$PATH
           export LD_LIBRARY_PATH=/tmp/idris-bootstrap/chez-native/lib
           # On a fresh clone, `make bootstrap` stops early building the RefC
@@ -341,6 +361,9 @@ jobs:
           # (No de-indent pass: YAML strips the block scalar's common indentation,
           # so the heredoc body already lands at column 0.)
           chmod +x "$IDRIS2_BOOTSTRAP_BIN/idris2"
+          # Idris2 builds the commit into its version when no tag names it, so
+          # the finished compiler says which source it was built from.
+          test "$("$IDRIS2_BOOTSTRAP_BIN/idris2" --version)" = "Idris 2, version $IDRIS2_VERSION-${IDRIS2_REF:0:9}"
           # Prove the toolchain is COMPLETE here, in seconds, rather than 14
           # minutes later as a confusing loader error in the gate. This builds
           # and runs a trivial program exactly as scripts/abi_model_check.sh

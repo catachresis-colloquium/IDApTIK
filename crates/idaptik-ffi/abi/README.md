@@ -207,16 +207,22 @@ There is no distribution package for Idris 2 on the runner image this
 repository's CI uses, so CI builds one with the recipe below (native Chez
 10.4.1, no curses/X11 — no system library dependencies beyond libc):
 
+Both compilers are fetched by commit, because a tag can be moved. `CHEZ_REF` and
+`IDRIS2_REF` are in the `abi-model` job of `.github/workflows/ci.yml`, the one
+place that holds them; the job also checks a SHA-256 of every source file.
+
 ```sh
-git clone --depth 1 --branch v10.4.1 --recurse-submodules \
-  --shallow-submodules https://github.com/cisco/ChezScheme.git
-cd ChezScheme
+git init ChezScheme && cd ChezScheme
+git fetch --no-tags --depth 1 https://github.com/cisco/ChezScheme.git "$CHEZ_REF"
+git checkout --detach FETCH_HEAD
+git submodule update --init --recursive --depth 1
 ./configure --threads --disable-curses --disable-x11 \
   --installprefix="$PREFIX/chez-native"
 make -j"$(nproc)" && make install
 
-git clone https://github.com/idris-lang/Idris2.git && cd Idris2
-git checkout v0.8.0
+cd .. && git init Idris2 && cd Idris2
+git fetch --no-tags --depth 1 https://github.com/idris-lang/Idris2.git "$IDRIS2_REF"
+git checkout --detach FETCH_HEAD
 export PATH="$PREFIX/chez-native/bin:$PATH"
 export LD_LIBRARY_PATH="$PREFIX/chez-native/lib"
 make -C support/c        # a fresh clone must build this first: without it,
