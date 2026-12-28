@@ -240,7 +240,7 @@ jobs:
           fi
 
 # Idris2 ABI model gate (issue #103): bootstrap Idris 2 0.8.0 with a source
-# built Chez (no system deps beyond libc), then run the model gate.
+# built Chez (no system deps beyond libc and GMP's header), then run the model gate.
 #
 # Deliberately no actions/cache (and no new `uses:` entries): the estate
 # manages actions through .github/workflows/actions.lock, and the toolchain
@@ -251,9 +251,9 @@ jobs:
   # verification packages. Tool: Idris2 0.8.0 on Chez Scheme 10.4.1, both built
   # from source. Asserted: the commit and a SHA-256 of every source file of each,
   # submodules included, before anything is built, and the commit again as the
-  # finished compiler reports it. Not asserted: the runner's C compiler and make.
-  # Reason: guix.scm leaves Idris2 out on purpose, because it bootstraps through
-  # Chez Scheme. The proof ledger's `deviations` record the same.
+  # finished compiler reports it. Not asserted: the runner's C compiler, make and
+  # GMP header. Reason: guix.scm leaves Idris2 out on purpose, because it
+  # bootstraps through Chez Scheme. The proof ledger's `deviations` record the same.
   abi-model:
     permissions:
       actions: read
@@ -309,13 +309,15 @@ jobs:
           cd /tmp/idris-bootstrap/Idris2
           export PATH=/tmp/idris-bootstrap/chez-native/bin:$PATH
           export LD_LIBRARY_PATH=/tmp/idris-bootstrap/chez-native/lib
-          # On a fresh clone, `make bootstrap` stops early building the RefC
-          # support (gmp.h) before ever reaching the compiler stages. Building
-          # the C support library first satisfies the bootstrap's support
-          # target, so the bootstrap then runs stage 1 + stage 2 and only its
-          # final install-refc step can fail - harmless for the Chez codegen.
+          # `make bootstrap` first compiles the generated Scheme file that ships
+          # in the repository (stage 1), then uses that to build the compiler
+          # from its own source (stage 2). In between it builds the RefC support,
+          # which needs gmp.h; the runner has it. Without it make stops there and
+          # leaves the stage 1 compiler in build/exec, where it passes for the
+          # real one. The job used to ignore make's failure here, which hid that.
+          # MEASURED 2026-12-28 on a machine without gmp.h.
           make -C support/c
-          make bootstrap SCHEME=/tmp/idris-bootstrap/chez-native/bin/scheme || true
+          make bootstrap SCHEME=/tmp/idris-bootstrap/chez-native/bin/scheme
           test -x build/exec/idris2
           export IDRIS2_DATA=/tmp/idris-bootstrap/Idris2/support
           export IDRIS2_PREFIX=/tmp/idris-bootstrap/idris-install
@@ -362,7 +364,8 @@ jobs:
           # so the heredoc body already lands at column 0.)
           chmod +x "$IDRIS2_BOOTSTRAP_BIN/idris2"
           # Idris2 builds the commit into its version when no tag names it, so
-          # the finished compiler says which source it was built from.
+          # the finished compiler says which source it was built from. The stage 1
+          # compiler names another commit, the one its Scheme file was made at.
           test "$("$IDRIS2_BOOTSTRAP_BIN/idris2" --version)" = "Idris 2, version $IDRIS2_VERSION-${IDRIS2_REF:0:9}"
           # Prove the toolchain is COMPLETE here, in seconds, rather than 14
           # minutes later as a confusing loader error in the gate. This builds

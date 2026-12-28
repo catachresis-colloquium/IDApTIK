@@ -205,7 +205,8 @@ IDRIS2=/path/to/idris2 bash scripts/abi_model_check.sh
 
 There is no distribution package for Idris 2 on the runner image this
 repository's CI uses, so CI builds one with the recipe below (native Chez
-10.4.1, no curses/X11 — no system library dependencies beyond libc):
+10.4.1, no curses/X11; the only system library needed beyond libc is GMP, for its
+header):
 
 Both compilers are fetched by commit, because a tag can be moved. `CHEZ_REF` and
 `IDRIS2_REF` are in the `abi-model` job of `.github/workflows/ci.yml`, the one
@@ -225,11 +226,11 @@ git fetch --no-tags --depth 1 https://github.com/idris-lang/Idris2.git "$IDRIS2_
 git checkout --detach FETCH_HEAD
 export PATH="$PREFIX/chez-native/bin:$PATH"
 export LD_LIBRARY_PATH="$PREFIX/chez-native/lib"
-make -C support/c        # a fresh clone must build this first: without it,
-                         # `make bootstrap` stops at the RefC support (gmp.h)
-make bootstrap SCHEME="$PREFIX/chez-native/bin/scheme"   # install-refc may
-# still fail on a missing gmp.h — harmless for the Chez codegen; the compiler
-# and libraries are built by then
+make -C support/c
+# Needs gmp.h (libgmp-dev). Without it this stops half way and leaves the stage 1
+# compiler in build/exec: one made from a generated file, not from this source.
+make bootstrap SCHEME="$PREFIX/chez-native/bin/scheme"
+build/exec/idris2 --version   # must name the commit you fetched
 export IDRIS2_PREFIX="$PREFIX/idris-install"   # where the libraries below land
 for lib in prelude base linear network; do
   (cd libs/$lib && ../../build/exec/idris2 --install $lib.ipkg)

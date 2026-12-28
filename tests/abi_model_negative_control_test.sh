@@ -130,13 +130,10 @@ check_gate() {
   fi
   require_absent "$section" 'continue-on-error' \
     "abi-model continue-on-error" || bad=1
-  # The one tolerated `|| true` is the bootstrap make, guarded
-  # by the test -x above; any second one swallows a failure.
-  n=$(grep -cF '|| true' "$section" || true)
-  if [ "$n" != "1" ]; then
-    echo "FAIL: abi-model job must contain exactly one guarded || true, found $n" >&2
-    bad=1
-  fi
+  # Not even on the bootstrap make: it left the stage 1 compiler in place and
+  # the job went on with it.
+  require_absent "$section" '|| true' \
+    "abi-model exit-code swallowing" || bad=1
 
   # --- Gate script: every leg, exactly once, fail-closed.
   require_once "$gate" 'set -uo pipefail' \
@@ -319,7 +316,7 @@ expect_reject "renamed abi-model check" "$tmp/ci1.yml" "$GATE" \
 mutate "$WORKFLOW" "$tmp/ci2.yml" \
   's|run: bash scripts/abi_model_check.sh|run: bash scripts/abi_model_check.sh \|\| true|'
 expect_reject "gate run swallowed with || true" "$tmp/ci2.yml" "$GATE" \
-  "exactly one guarded || true"
+  "abi-model exit-code swallowing"
 
 mutate "$WORKFLOW" "$tmp/ci3.yml" \
   '/^  abi-model:$/a\    continue-on-error: true'
@@ -350,6 +347,11 @@ mutate "$WORKFLOW" "$tmp/ci10.yml" \
   's|^          make -C support/c$|          git clone https://github.com/idris-lang/Idris2.git again\n&|'
 expect_reject "a second, unpinned source" "$tmp/ci10.yml" "$GATE" \
   "unpinned clone"
+
+mutate "$WORKFLOW" "$tmp/ci11.yml" \
+  '/make bootstrap SCHEME=/s/$/ || true/'
+expect_reject "bootstrap failure ignored" "$tmp/ci11.yml" "$GATE" \
+  "abi-model exit-code swallowing"
 
 mutate "$WORKFLOW" "$tmp/ci5.yml" \
   '/proof-receipt -- idris2 inputs/d'

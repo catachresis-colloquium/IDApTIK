@@ -86,7 +86,7 @@ let idris_pending = "Record the first green `abi-model (Idris2 gate)` run with t
       verifier = "idris2",
       leg = "Idris2 on the ABI model and the verification packages: `abi-model` in ci.yml.",
       tool = "Idris2 0.8.0 on Chez Scheme 10.4.1, both built from source.",
-      asserted = "Before anything is built, the commit of each source and a SHA-256 of all its files, submodules included: 15a3e4e70843f7a34100f6470c04b791330788df for Idris2, e95a7efbafa2cf3bd5343ea542e6bc909a7ab2c4 for Chez. The finished compiler must report the same Idris2 commit. Not asserted: the runner's C compiler and make, which build both.",
+      asserted = "Before anything is built, the commit of each source and a SHA-256 of all its files, submodules included: 15a3e4e70843f7a34100f6470c04b791330788df for Idris2, e95a7efbafa2cf3bd5343ea542e6bc909a7ab2c4 for Chez. The finished compiler must report the same Idris2 commit. Not asserted: the runner's C compiler, make and GMP header, which the build uses.",
       reason = "guix.scm leaves Idris2 out on purpose, because it bootstraps through Chez Scheme.",
       state = "open",
     },

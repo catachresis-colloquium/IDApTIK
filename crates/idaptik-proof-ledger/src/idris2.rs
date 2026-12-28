@@ -492,8 +492,8 @@ mod tests {
         // nor is the next job.
         for (from, to) in [
             (
-                "          # On a fresh clone,",
-                "          # On any fresh clone,",
+                "          # MEASURED 2026-12-28",
+                "          # Measured 2026-12-28",
             ),
             ("idris2 inputs\n", "idris2 inputs\n      - run: echo done\n"),
             ("  fmt:\n", "  fmt:\n    # new\n    env: { A: b }\n"),
