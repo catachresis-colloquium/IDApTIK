@@ -10,7 +10,7 @@ Written against `metadatastician/standards` `3-practice/PROOF-POLICY.adoc` at `9
 
 == Census
 
-*13 proven of 35 obligations; 0 proven-with-postulates, 8 tested-only, 2 argued, 12 open.*
+*21 proven of 35 obligations; 0 proven-with-postulates, 8 tested-only, 2 argued, 4 open.*
 
 Rows by verifier: creusot 13, idris2 8, nickel 2, tests 8, verus 4.
 
@@ -138,25 +138,25 @@ Proof Witness Grades: not applicable. Every row is an engineering obligation and
 | Header-to-model is gated (ID-HEADER-PARITY); model-to-Rust is argued and exercised by the conformance fixtures, not proved.
 
 | *ID-ABI-OWNERSHIP* O1: no operation takes a freed handle back to live, and every complete session frees its handle exactly once (noResurrection, completeFreesExactlyOnce).
-| `open`
+| `proven`
 | Idris2 0.8.0 (15a3e4e70843f7a34100f6470c04b791330788df) on Chez Scheme 10.4.1, %default total, escape scan, proof mutants; scripts/abi_model_check.sh
 | `crates/idaptik-ffi/abi/src/Idaptik/Abi/Protocol.idr`
 | A model of the C ABI, not the Rust implementation in idaptik-ffi; see BR-ABI-MODEL-TO-RUST.
 
 | *ID-ABI-STRINGS* O2: at every prefix of a session, strings handed out balance strings freed; a complete session frees exactly as many as it was given (sessionBalance, completeBalancesStrings).
-| `open`
+| `proven`
 | Idris2 0.8.0 (15a3e4e70843f7a34100f6470c04b791330788df) on Chez Scheme 10.4.1, %default total, escape scan, proof mutants; scripts/abi_model_check.sh
 | `crates/idaptik-ffi/abi/src/Idaptik/Abi/Protocol.idr`
 | A model of the C ABI, not the Rust implementation in idaptik-ffi; see BR-ABI-MODEL-TO-RUST.
 
 | *ID-ABI-WIRE* O3: rendered results close their delimiters, a tick result's first character identifies its shape, and a rendered snapshot holds no interior NUL (snapshotOfIsNulFree).
-| `open`
+| `proven`
 | Idris2 0.8.0 (15a3e4e70843f7a34100f6470c04b791330788df) on Chez Scheme 10.4.1, %default total, escape scan, proof mutants; scripts/abi_model_check.sh
 | `crates/idaptik-ffi/abi/src/Idaptik/Abi/Json.idr`
 | A model of the C ABI, not the Rust implementation in idaptik-ffi; see BR-ABI-MODEL-TO-RUST.
 
 | *ID-ABI-RUN* O4 and snapshots: the frame clock advances by the frame count, restore refuses a foreign format, and a snapshot restores to exactly itself (snapshotRoundTrip).
-| `open`
+| `proven`
 | Idris2 0.8.0 (15a3e4e70843f7a34100f6470c04b791330788df) on Chez Scheme 10.4.1, %default total, escape scan, proof mutants; scripts/abi_model_check.sh
 | `crates/idaptik-ffi/abi/src/Idaptik/Abi/Run.idr`
 | A model of the C ABI, not the Rust implementation in idaptik-ffi; see BR-ABI-MODEL-TO-RUST.
@@ -168,25 +168,25 @@ Proof Witness Grades: not applicable. Every row is an engineering obligation and
 | A syntactic diff of names and one constant, not of behaviour.
 
 | *ID-VERIF-ORACLE-ECHO* Oracle and actor lifecycle models: Live is reached only through Warming, Stopped and Offline are terminal, a degraded oracle cannot drive acting, and step is sound and complete for the step relation (liveOnlyViaWarming, stoppedTerminal, offlineTerminal, noActWhenDegraded, stepSound, stepComplete).
-| `open`
+| `proven`
 | Idris2 0.8.0 (15a3e4e70843f7a34100f6470c04b791330788df) on Chez Scheme 10.4.1, %default total, escape scan; scripts/abi_model_check.sh step 7
 | `verification/idris/oracle-echo`
 | A design-stage model; no Oracle implementation exists to conform to it.
 
 | *ID-VERIF-PROTOCOL* Protocol model: an accepted protocol version is the current one, compatible hellos agree on version, a sequence number is never strictly after itself, and one seat cannot send the other's command (acceptedIsCurrent, compatibleProtosEqual, hackerCannotSendInfiltratorCommand, infiltratorCannotSendHackerCommand).
-| `open`
+| `proven`
 | Idris2 0.8.0 (15a3e4e70843f7a34100f6470c04b791330788df) on Chez Scheme 10.4.1, %default total, escape scan; scripts/abi_model_check.sh step 7
 | `verification/idris/protocol/Protocol.idr`
 | A model. Rust golden tests pin its values; it does not prove the Rust or Burble implementation conforms.
 
 | *ID-VERIF-PROTOCOL-CONTRACT* Design-stage protocol contract: a role is never distinct from itself and a sequence number is never its own next (sameRoleNotDistinct, seqNeverRepeats).
-| `open`
+| `proven`
 | Idris2 0.8.0 (15a3e4e70843f7a34100f6470c04b791330788df) on Chez Scheme 10.4.1, %default total, escape scan; scripts/abi_model_check.sh step 7
 | `verification/idris/rust-elixir-contract/ProtocolContract.idr`
 | A design-stage model; it does not prove either implementation conforms.
 
 | *ID-VERIF-ZIGZAG-ASPECTS* Aspect-owned invariants of the zigzag harness: on the stated example observations and transitions, each fault is attributed to the aspects the model names, and a sound observation to none.
-| `open`
+| `proven`
 | Idris2 0.8.0 (15a3e4e70843f7a34100f6470c04b791330788df) on Chez Scheme 10.4.1, %default total, escape scan; scripts/abi_model_check.sh step 7
 | `verification/idris/zigzag-aspects/ZigzagAspects.idr`
 | Proved for the examples written in the model, not for all runs; the Rust harness is not verified against it.
@@ -367,23 +367,23 @@ A receipt is the CI job that checks the row and the run and commit it was last o
 
 === ID-ABI-OWNERSHIP
 
-* Receipt: none.
-* Next action: Record the first green `abi-model (Idris2 gate)` run with the pinned toolchain, with the inputs its log prints. Runs 51252421447 and 51674182358 checked these same sources with a compiler built from the tags.
+* Receipt: `.github/workflows/ci.yml`, job "abi-model (Idris2 gate)", run 52287376553 at `fdaaee039015acbfcba1621ad8974fc0f68a24e0`.
+* Proved inputs: `07e17b4ec25b1133f6d181af72944e6f71439935436e25a70c37c98955061bd2`.
 
 === ID-ABI-STRINGS
 
-* Receipt: none.
-* Next action: Record the first green `abi-model (Idris2 gate)` run with the pinned toolchain, with the inputs its log prints. Runs 51252421447 and 51674182358 checked these same sources with a compiler built from the tags.
+* Receipt: `.github/workflows/ci.yml`, job "abi-model (Idris2 gate)", run 52287376553 at `fdaaee039015acbfcba1621ad8974fc0f68a24e0`.
+* Proved inputs: `07e17b4ec25b1133f6d181af72944e6f71439935436e25a70c37c98955061bd2`.
 
 === ID-ABI-WIRE
 
-* Receipt: none.
-* Next action: Record the first green `abi-model (Idris2 gate)` run with the pinned toolchain, with the inputs its log prints. Runs 51252421447 and 51674182358 checked these same sources with a compiler built from the tags.
+* Receipt: `.github/workflows/ci.yml`, job "abi-model (Idris2 gate)", run 52287376553 at `fdaaee039015acbfcba1621ad8974fc0f68a24e0`.
+* Proved inputs: `07e17b4ec25b1133f6d181af72944e6f71439935436e25a70c37c98955061bd2`.
 
 === ID-ABI-RUN
 
-* Receipt: none.
-* Next action: Record the first green `abi-model (Idris2 gate)` run with the pinned toolchain, with the inputs its log prints. Runs 51252421447 and 51674182358 checked these same sources with a compiler built from the tags.
+* Receipt: `.github/workflows/ci.yml`, job "abi-model (Idris2 gate)", run 52287376553 at `fdaaee039015acbfcba1621ad8974fc0f68a24e0`.
+* Proved inputs: `07e17b4ec25b1133f6d181af72944e6f71439935436e25a70c37c98955061bd2`.
 
 === ID-HEADER-PARITY
 
@@ -391,23 +391,23 @@ A receipt is the CI job that checks the row and the run and commit it was last o
 
 === ID-VERIF-ORACLE-ECHO
 
-* Receipt: none.
-* Next action: Record the first green `abi-model (Idris2 gate)` run with the pinned toolchain, with the inputs its log prints. Runs 51252421447 and 51674182358 checked these same sources with a compiler built from the tags.
+* Receipt: `.github/workflows/ci.yml`, job "abi-model (Idris2 gate)", run 52287376553 at `fdaaee039015acbfcba1621ad8974fc0f68a24e0`.
+* Proved inputs: `43b88f894ed61a06398aa39f85a3f75da34222a847791cd4fa410c25907dc079`.
 
 === ID-VERIF-PROTOCOL
 
-* Receipt: none.
-* Next action: Record the first green `abi-model (Idris2 gate)` run with the pinned toolchain, with the inputs its log prints. Runs 51252421447 and 51674182358 checked these same sources with a compiler built from the tags.
+* Receipt: `.github/workflows/ci.yml`, job "abi-model (Idris2 gate)", run 52287376553 at `fdaaee039015acbfcba1621ad8974fc0f68a24e0`.
+* Proved inputs: `50573dda7f52d72deaae60068fb42134d35b49da1c47fa4a5fecbe7739049207`.
 
 === ID-VERIF-PROTOCOL-CONTRACT
 
-* Receipt: none.
-* Next action: Record the first green `abi-model (Idris2 gate)` run with the pinned toolchain, with the inputs its log prints. Runs 51252421447 and 51674182358 checked these same sources with a compiler built from the tags.
+* Receipt: `.github/workflows/ci.yml`, job "abi-model (Idris2 gate)", run 52287376553 at `fdaaee039015acbfcba1621ad8974fc0f68a24e0`.
+* Proved inputs: `48ca58b67931b4ee8b2709120de03ac5181f71db6ae62b827d5751193d2f9564`.
 
 === ID-VERIF-ZIGZAG-ASPECTS
 
-* Receipt: none.
-* Next action: Record the first green `abi-model (Idris2 gate)` run with the pinned toolchain, with the inputs its log prints. Runs 51252421447 and 51674182358 checked these same sources with a compiler built from the tags.
+* Receipt: `.github/workflows/ci.yml`, job "abi-model (Idris2 gate)", run 52287376553 at `fdaaee039015acbfcba1621ad8974fc0f68a24e0`.
+* Proved inputs: `0e8652c6c5a2503ab12a2bcd50b5f1acdcbd00b81c4bc74bbf1d1355840d4e25`.
 
 === TE-DETERMINISM
 
