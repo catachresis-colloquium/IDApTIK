@@ -1,0 +1,12 @@
+SPDX-License-Identifier: AGPL-3.0-or-later
+Deliberate fault F21 for a testing experiment. Do not apply to a branch that ships. See ../README.md.
+
+diff --git a/crates/idaptik-core/src/scenario/sim/systems.rs b/crates/idaptik-core/src/scenario/sim/systems.rs
+index 67f000e..be9713c 100644
+--- a/crates/idaptik-core/src/scenario/sim/systems.rs
++++ b/crates/idaptik-core/src/scenario/sim/systems.rs
+@@ -970,3 +970,3 @@ pub(super) fn system_billy(&mut self) {
+                 if self.state.billy.state_timer <= 0.0 {
+-                    self.set_billy_mode(BillyMode::Assess);
++                    self.set_billy_mode(BillyMode::Investigate);
+                     self.state.billy.patrol_target = 320.0;

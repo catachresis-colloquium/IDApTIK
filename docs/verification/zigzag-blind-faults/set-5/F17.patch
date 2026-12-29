@@ -1,0 +1,12 @@
+SPDX-License-Identifier: AGPL-3.0-or-later
+Deliberate fault F17 for a testing experiment. Do not apply to a branch that ships. See ../README.md.
+
+diff --git a/crates/idaptik-core/src/scenario/sim/systems.rs b/crates/idaptik-core/src/scenario/sim/systems.rs
+index 67f000e..9be5f7c 100644
+--- a/crates/idaptik-core/src/scenario/sim/systems.rs
++++ b/crates/idaptik-core/src/scenario/sim/systems.rs
+@@ -705,3 +705,3 @@ pub(super) fn system_vacuum(&mut self) {
+         }
+-        self.state.vacuum.x += c::VAC_SPEED * self.state.vacuum.control.max(c::VAC_MOVE_MIN) * dt;
++        self.state.vacuum.x += c::VAC_SPEED * self.state.vacuum.control.min(c::VAC_MOVE_MIN) * dt;
+         if self.state.phase == Phase::Crisis

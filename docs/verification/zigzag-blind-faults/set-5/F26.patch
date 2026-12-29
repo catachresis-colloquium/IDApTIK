@@ -1,0 +1,12 @@
+SPDX-License-Identifier: AGPL-3.0-or-later
+Deliberate fault F26 for a testing experiment. Do not apply to a branch that ships. See ../README.md.
+
+diff --git a/crates/idaptik-core/src/scenario/state.rs b/crates/idaptik-core/src/scenario/state.rs
+index 9231a20..3d9d977 100644
+--- a/crates/idaptik-core/src/scenario/state.rs
++++ b/crates/idaptik-core/src/scenario/state.rs
+@@ -546,3 +546,3 @@ pub fn initial(
+                 call_timer: 0.0,
+-                snack_x: roll.snack_x,
++                snack_x: roll.note_x,
+                 mode: BillyMode::Offsite,

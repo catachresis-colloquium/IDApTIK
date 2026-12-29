@@ -1,0 +1,12 @@
+SPDX-License-Identifier: AGPL-3.0-or-later
+Deliberate fault F01 for a testing experiment. Do not apply to a branch that ships. See ../README.md.
+
+diff --git a/crates/idaptik-core/src/scenario/sim/mod.rs b/crates/idaptik-core/src/scenario/sim/mod.rs
+index 726b6a1..a2940d0 100644
+--- a/crates/idaptik-core/src/scenario/sim/mod.rs
++++ b/crates/idaptik-core/src/scenario/sim/mod.rs
+@@ -710,3 +710,3 @@ pub fn tick(&mut self, input: &TickInput) -> Vec<Event> {
+         // P3 — if ended, do not run the update.
+-        if !self.state.ended {
++        if !self.paused {
+             self.update(input);

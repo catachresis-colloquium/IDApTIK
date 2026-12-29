@@ -1,0 +1,12 @@
+SPDX-License-Identifier: AGPL-3.0-or-later
+Deliberate fault F22 for a testing experiment. Do not apply to a branch that ships. See ../README.md.
+
+diff --git a/crates/idaptik-core/src/scenario/sim/systems.rs b/crates/idaptik-core/src/scenario/sim/systems.rs
+index 67f000e..fdb8ed6 100644
+--- a/crates/idaptik-core/src/scenario/sim/systems.rs
++++ b/crates/idaptik-core/src/scenario/sim/systems.rs
+@@ -1031,3 +1031,3 @@ fn billy_assess(&mut self, sees: bool) {
+         }
+-        let noise_invest = self.state.player.noise > self.actor.stats.invest_noise
++        let noise_invest = self.state.player.noise < self.actor.stats.invest_noise
+             && dist(self.state.billy.x, self.state.player.x) < self.actor.stats.invest_dist

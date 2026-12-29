@@ -1,0 +1,12 @@
+SPDX-License-Identifier: AGPL-3.0-or-later
+Deliberate fault F06 for a testing experiment. Do not apply to a branch that ships. See ../README.md.
+
+diff --git a/crates/idaptik-core/src/scenario/sim/mod.rs b/crates/idaptik-core/src/scenario/sim/mod.rs
+index 726b6a1..6bd4f09 100644
+--- a/crates/idaptik-core/src/scenario/sim/mod.rs
++++ b/crates/idaptik-core/src/scenario/sim/mod.rs
+@@ -1273,3 +1273,3 @@ fn perform_action_on(&mut self, kind: ActionKind, target: Option<String>) {
+             if let Some(slot) = self.state.throttles.cd.get_mut(i)
+-                && t - *slot >= c::THROTTLE_CDBW
++                && t - *slot < c::THROTTLE_CDBW
+             {

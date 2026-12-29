@@ -1,0 +1,12 @@
+SPDX-License-Identifier: AGPL-3.0-or-later
+Deliberate fault F02 for a testing experiment. Do not apply to a branch that ships. See ../README.md.
+
+diff --git a/crates/idaptik-core/src/scenario/sim/mod.rs b/crates/idaptik-core/src/scenario/sim/mod.rs
+index 726b6a1..194f13b 100644
+--- a/crates/idaptik-core/src/scenario/sim/mod.rs
++++ b/crates/idaptik-core/src/scenario/sim/mod.rs
+@@ -638,3 +638,3 @@ pub fn tick(&mut self, input: &TickInput) -> Vec<Event> {
+             match imm {
+-                crate::scenario::command::Command::Pause { on } if *on != self.paused => {
++                crate::scenario::command::Command::Pause { on } if *on == self.paused => {
+                     self.paused = *on;

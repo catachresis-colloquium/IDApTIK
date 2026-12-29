@@ -1,0 +1,12 @@
+SPDX-License-Identifier: AGPL-3.0-or-later
+Deliberate fault F24 for a testing experiment. Do not apply to a branch that ships. See ../README.md.
+
+diff --git a/crates/idaptik-core/src/scenario/sim/systems.rs b/crates/idaptik-core/src/scenario/sim/systems.rs
+index 67f000e..d2c0d37 100644
+--- a/crates/idaptik-core/src/scenario/sim/systems.rs
++++ b/crates/idaptik-core/src/scenario/sim/systems.rs
+@@ -1329,3 +1329,3 @@ pub(super) fn system_collisions(&mut self) {
+         {
+-            self.state.stats.rescue_used = true;
++            self.state.stats.rescue_used = false;
+             self.state.bandwidth -= c::RESCUE_BW_COST;

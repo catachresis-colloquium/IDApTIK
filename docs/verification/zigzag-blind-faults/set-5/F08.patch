@@ -1,0 +1,15 @@
+SPDX-License-Identifier: AGPL-3.0-or-later
+Deliberate fault F08 for a testing experiment. Do not apply to a branch that ships. See ../README.md.
+
+diff --git a/crates/idaptik-core/src/scenario/agents.rs b/crates/idaptik-core/src/scenario/agents.rs
+index d9ca3ac..b177aab 100644
+--- a/crates/idaptik-core/src/scenario/agents.rs
++++ b/crates/idaptik-core/src/scenario/agents.rs
+@@ -37,3 +37,6 @@ pub fn initial(graph: &GroundedGraph, start_room: &str, trace_threshold: u32) ->
+         Self {
+-            hacker: AgentSession::new(van_vantage(graph), trace_threshold),
++            hacker: AgentSession::new(
++                inside_vantage(graph, start_room).unwrap_or_else(|| van_vantage(graph)),
++                trace_threshold,
++            ),
+             infiltrator: AgentSession::new(

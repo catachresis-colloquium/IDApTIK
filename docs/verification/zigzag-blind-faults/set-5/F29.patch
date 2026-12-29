@@ -1,0 +1,12 @@
+SPDX-License-Identifier: AGPL-3.0-or-later
+Deliberate fault F29 for a testing experiment. Do not apply to a branch that ships. See ../README.md.
+
+diff --git a/crates/idaptik-core/src/scenario/sim/mod.rs b/crates/idaptik-core/src/scenario/sim/mod.rs
+index 726b6a1..6b9c59c 100644
+--- a/crates/idaptik-core/src/scenario/sim/mod.rs
++++ b/crates/idaptik-core/src/scenario/sim/mod.rs
+@@ -856,3 +856,3 @@ fn update(&mut self, input: &TickInput) {
+     pub(crate) fn room_index_at(def: &ScenarioDefinition, x: f64) -> usize {
+-        let cx = x + def.world.room_offset;
++        let cx = x - def.world.room_offset;
+         def.rooms

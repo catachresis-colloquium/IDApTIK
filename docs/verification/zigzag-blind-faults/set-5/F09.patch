@@ -1,0 +1,12 @@
+SPDX-License-Identifier: AGPL-3.0-or-later
+Deliberate fault F09 for a testing experiment. Do not apply to a branch that ships. See ../README.md.
+
+diff --git a/crates/idaptik-core/src/scenario/agents.rs b/crates/idaptik-core/src/scenario/agents.rs
+index d9ca3ac..b3829bd 100644
+--- a/crates/idaptik-core/src/scenario/agents.rs
++++ b/crates/idaptik-core/src/scenario/agents.rs
+@@ -157,3 +157,3 @@ pub fn apply_effects(
+                 }
+-                let Some(door) = state.doors.iter_mut().find(|d| d.id == def_door.id) else {
++                let Some(door) = state.doors.iter_mut().find(|d| d.id != def_door.id) else {
+                     continue;

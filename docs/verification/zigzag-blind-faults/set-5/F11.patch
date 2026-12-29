@@ -1,0 +1,12 @@
+SPDX-License-Identifier: AGPL-3.0-or-later
+Deliberate fault F11 for a testing experiment. Do not apply to a branch that ships. See ../README.md.
+
+diff --git a/crates/idaptik-core/src/scenario/sim/systems.rs b/crates/idaptik-core/src/scenario/sim/systems.rs
+index 67f000e..f333eb6 100644
+--- a/crates/idaptik-core/src/scenario/sim/systems.rs
++++ b/crates/idaptik-core/src/scenario/sim/systems.rs
+@@ -39,3 +39,3 @@ pub(super) fn system_timers(&mut self) {
+         for loop_left in &mut s.camera_looped {
+-            *loop_left = (*loop_left - dt).max(0.0);
++            *loop_left = (*loop_left - dt).min(0.0);
+         }

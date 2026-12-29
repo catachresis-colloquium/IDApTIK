@@ -1,0 +1,32 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# The fifth fault author's own list, unedited: id, file, function, what the change does wrong.
+F01	sim/mod.rs	tick	The end-of-run gate before update tests paused instead of ended, so the systems keep running after the run has ended
+F02	sim/mod.rs	tick	The redundant-pause guard is inverted: a pause or resume that would change the state is ignored, and one that would not is announced
+F03	sim/mod.rs	begin_crisis	Entering crisis no longer emits the CrisisBegan event
+F04	sim/mod.rs	update	The quiet time remaining is computed with its operands swapped, so it is zero from the first tick
+F05	sim/mod.rs	update	When the infiltrator changes room the new vantage is given to the hacker's session instead of the infiltrator's
+F06	sim/mod.rs	perform_action_on	The cooldown-denial throttle comparison is reversed, so the first cooldown denial is suppressed
+F07	sim/mod.rs	perform_action_on	The escalating lights alert surcharge uses || for &&, so it is charged from the first lights use
+F08	agents.rs	Agents::initial	The hacker's session opens from the start room's inside vantage instead of the van
+F09	agents.rs	apply_effects	A door hold is routed to the first door that is not the targeted one
+F10	agents.rs	apply_effects	LightsFlickered flags the second use of the lights as the third
+F11	sim/systems.rs	system_timers	Looped camera footage is clamped with min instead of max, so a loop ends on the next tick and the timer goes on falling below zero
+F12	sim/systems.rs	system_timers	When a routed door hold lands, the hold duration is scaled by dt, so the door is open for about one tick
+F13	sim/systems.rs	system_player	The hard-landing test is reversed, so landing from a jump makes no landing noise
+F14	sim/systems.rs	system_player	The sprint test for base speed is inverted, so walking uses the sprint speed
+F15	sim/systems.rs	move_player_through_doors	The door-constrained position is never written back, so a closed door does not hold the player
+F16	command.rs	fold	The interact command is folded into a jump edge
+F17	sim/systems.rs	system_vacuum	The vacuum's minimum control factor is applied as a maximum, so it creeps
+F18	sim/systems.rs	system_vacuum	A chute revealed by the falling vacuum is recorded and reported as found by physical search
+F19	sim/systems.rs	system_cameras	The camera lock-on test is reversed, so a camera flags the player on the first frame of sight
+F20	sim/systems.rs	system_support	The support approach rate is not scaled by dt, so support jumps to its target in one tick
+F21	sim/systems.rs	system_billy	The guard leaves Shock for Investigate instead of Assess
+F22	sim/systems.rs	billy_assess	The noise test is reversed, so an assessing guard investigates a nearby quiet player and ignores a loud one
+F23	sim/mod.rs	still_pressed_at_door	The far-side test is reversed, so the guard abandons his door wait whenever he bounces off a door he wants to pass
+F24	sim/systems.rs	system_collisions	The automatic rescue is not recorded as used, so it can fire more than once
+F25	sim/systems.rs	system_collisions	The rescue displaces the player towards and past the guard instead of away from him
+F26	state.rs	RuntimeState::initial	The guard's snack position is taken from the note's rolled position
+F27	sim/mod.rs	restore	Restore sets the absolute crisis time from the relative quiet time remaining
+F28	sim/mod.rs	restore	Restore zeroes the player's velocity
+F29	sim/mod.rs	room_index_at	The body-centre offset is subtracted instead of added when finding which room a position is in
+F30	sim/mod.rs	fail_mission	The alert term of the failure score is added instead of subtracted

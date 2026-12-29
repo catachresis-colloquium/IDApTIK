@@ -1,0 +1,11 @@
+SPDX-License-Identifier: AGPL-3.0-or-later
+Deliberate fault F03 for a testing experiment. Do not apply to a branch that ships. See ../README.md.
+
+diff --git a/crates/idaptik-core/src/scenario/sim/mod.rs b/crates/idaptik-core/src/scenario/sim/mod.rs
+index 726b6a1..de80f15 100644
+--- a/crates/idaptik-core/src/scenario/sim/mod.rs
++++ b/crates/idaptik-core/src/scenario/sim/mod.rs
+@@ -1040,3 +1040,2 @@ pub(crate) fn begin_crisis(&mut self, reason: CrisisReason) {
+         self.set_billy_mode(BillyMode::Entering);
+-        self.events.push(Event::CrisisBegan { reason });
+     }
