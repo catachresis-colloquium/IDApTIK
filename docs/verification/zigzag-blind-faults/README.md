@@ -123,6 +123,29 @@ The correction above applies to this author too: it was started from
 the zigzag-testing directory, and the session titles in its context
 included "Guard and player rules".
 
+## A fourth set
+
+`set-4/` holds twenty more (`E01` to `E20`), written against `f4fa44e`
+by an author in a separate session whose checkout held none of the
+harness, the Idris model or the documents, and who was given the lists
+of the first three sets. They were used to test nine rules on events
+(PR #425). The write-up is zigzag-testing,
+`docs/experiments/E3-event-rules.adoc`.
+
+- 12 of the 20 change some run (not E02, E04, E11, E12, E13, E14, E18,
+  E20).
+- Owned invariants flag 5 of those 12: E01, E03, E06, E07, E19. None of
+  the five needs one of the nine new rules.
+- 7 are missed.
+
+The line set in advance was two in five, and it was met on the older
+rules alone.
+
+The patches are rebuilt. The author's message arrived with characters
+altered, so each was made again by applying the one edit it showed to
+clean source. The hunk positions and changed lines agree with what was
+sent.
+
 ## A fifth set
 
 `set-5/` holds thirty more (`F01` to `F30`), written against `ecd17c1`
@@ -143,6 +166,3 @@ zigzag-testing, `docs/experiments/E3-triage.adoc`.
 
 "Change some run" is wider here than for the sets above: it counts a
 difference at any step, not only at the end.
-
-The fourth set (`E01` to `E20`) is not kept here. Its list and checksums
-are in zigzag-testing, `docs/experiments/probes/event-rules/`.

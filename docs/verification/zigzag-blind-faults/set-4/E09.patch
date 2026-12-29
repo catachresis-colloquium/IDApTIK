@@ -1,0 +1,16 @@
+SPDX-License-Identifier: AGPL-3.0-or-later
+Deliberate fault E09 for a testing experiment. Do not apply to a branch that ships. See ../README.md.
+
+diff --git a/crates/idaptik-core/src/scenario/sim/systems.rs b/crates/idaptik-core/src/scenario/sim/systems.rs
+index 67f000e..dcc6868 100644
+--- a/crates/idaptik-core/src/scenario/sim/systems.rs
++++ b/crates/idaptik-core/src/scenario/sim/systems.rs
+@@ -220,7 +220,7 @@ pub(super) fn system_player(&mut self, input: &TickInput) {
+                 self.state.player.noise = self.state.player.noise.max(wade_noise);
+             }
+         }
+-        self.state.player.noise = (self.state.player.noise - c::NOISE_DECAY * dt).max(0.0);
++        self.state.player.noise = (self.state.player.noise + c::NOISE_DECAY * dt).max(0.0);
+     }
+ 
+     // 3. INTERACTIONS ------------------------------------------------------

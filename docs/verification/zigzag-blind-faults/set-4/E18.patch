@@ -1,0 +1,15 @@
+SPDX-License-Identifier: AGPL-3.0-or-later
+Deliberate fault E18 for a testing experiment. Do not apply to a branch that ships. See ../README.md.
+
+diff --git a/crates/idaptik-core/src/scenario/sim/systems.rs b/crates/idaptik-core/src/scenario/sim/systems.rs
+index 67f000e..9a009ed 100644
+--- a/crates/idaptik-core/src/scenario/sim/systems.rs
++++ b/crates/idaptik-core/src/scenario/sim/systems.rs
+@@ -899,7 +899,6 @@ pub(super) fn system_behaviour(&mut self) {
+                 );
+             }
+         } else {
+-            self.state.billy.last_seen_ago += dt;
+             self.state.billy.player_interest =
+                 (self.state.billy.player_interest - stats.pi_decay * dt).max(0.0);
+             self.state.billy.note_interest = belief::interest_unobserved(

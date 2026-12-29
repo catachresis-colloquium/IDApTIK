@@ -1,0 +1,15 @@
+SPDX-License-Identifier: AGPL-3.0-or-later
+Deliberate fault E16 for a testing experiment. Do not apply to a branch that ships. See ../README.md.
+
+diff --git a/crates/idaptik-core/src/scenario/sim/systems.rs b/crates/idaptik-core/src/scenario/sim/systems.rs
+index 67f000e..d3893ca 100644
+--- a/crates/idaptik-core/src/scenario/sim/systems.rs
++++ b/crates/idaptik-core/src/scenario/sim/systems.rs
+@@ -942,7 +942,6 @@ pub(super) fn system_billy(&mut self) {
+         }
+         if self.state.billy.stun > 0.0 {
+             self.state.billy.stun = (self.state.billy.stun - dt).max(0.0);
+-            return;
+         }
+         let sees = self.can_billy_see_player();
+         if sees {

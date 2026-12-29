@@ -1,0 +1,16 @@
+SPDX-License-Identifier: AGPL-3.0-or-later
+Deliberate fault E10 for a testing experiment. Do not apply to a branch that ships. See ../README.md.
+
+diff --git a/crates/idaptik-core/src/scenario/sim/systems.rs b/crates/idaptik-core/src/scenario/sim/systems.rs
+index 67f000e..3b0c730 100644
+--- a/crates/idaptik-core/src/scenario/sim/systems.rs
++++ b/crates/idaptik-core/src/scenario/sim/systems.rs
+@@ -1281,7 +1281,7 @@ fn move_player_through_doors(&mut self, from: f64, to: f64, via: CrossingCause)
+         let (end, blocked) = Self::constrain_by_doors(&self.state.doors, from, to, width);
+         self.state.player.x = end;
+         if blocked {
+-            self.state.player.vx = 0.0;
++            self.state.player.vy = 0.0;
+         }
+         let initial = from + width / 2.0;
+         let final_center = end + width / 2.0;

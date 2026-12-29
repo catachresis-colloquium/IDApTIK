@@ -1,0 +1,18 @@
+SPDX-License-Identifier: AGPL-3.0-or-later
+Deliberate fault E14 for a testing experiment. Do not apply to a branch that ships. See ../README.md.
+
+diff --git a/crates/idaptik-core/src/scenario/sim/systems.rs b/crates/idaptik-core/src/scenario/sim/systems.rs
+index 67f000e..36ac2fa 100644
+--- a/crates/idaptik-core/src/scenario/sim/systems.rs
++++ b/crates/idaptik-core/src/scenario/sim/systems.rs
+@@ -1418,8 +1418,8 @@ pub(crate) fn camera_sees_player(&self, i: usize) -> bool {
+         }
+         let cx = s.player.x + self.def.player.w / 2.0;
+         let sweep = sin(s.t * c::CAM_SWEEP_W + cam.phase) * c::CAM_SWEEP_A;
+-        let lo = cam.range.0 + sweep.min(0.0);
+-        let hi = cam.range.1 + sweep.max(0.0);
++        let lo = cam.range.0 + sweep.max(0.0);
++        let hi = cam.range.1 + sweep.min(0.0);
+         cx >= lo
+             && cx <= hi
+             && !s.player.hidden

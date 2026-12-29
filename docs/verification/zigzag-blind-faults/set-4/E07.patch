@@ -1,0 +1,16 @@
+SPDX-License-Identifier: AGPL-3.0-or-later
+Deliberate fault E07 for a testing experiment. Do not apply to a branch that ships. See ../README.md.
+
+diff --git a/crates/idaptik-core/src/scenario/sim/systems.rs b/crates/idaptik-core/src/scenario/sim/systems.rs
+index 67f000e..868a97d 100644
+--- a/crates/idaptik-core/src/scenario/sim/systems.rs
++++ b/crates/idaptik-core/src/scenario/sim/systems.rs
+@@ -59,7 +59,7 @@ pub(super) fn system_timers(&mut self) {
+         }
+         let regen_factor = c::BW_REGEN_A + s.support * c::BW_REGEN_B;
+         s.bandwidth = clamp(
+-            s.bandwidth + self.preset.bandwidth_regen * regen_factor * dt,
++            s.bandwidth - self.preset.bandwidth_regen * regen_factor * dt,
+             0.0,
+             100.0,
+         );

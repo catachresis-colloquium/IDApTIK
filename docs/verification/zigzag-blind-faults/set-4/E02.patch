@@ -1,0 +1,16 @@
+SPDX-License-Identifier: AGPL-3.0-or-later
+Deliberate fault E02 for a testing experiment. Do not apply to a branch that ships. See ../README.md.
+
+diff --git a/crates/idaptik-core/src/scenario/sim/mod.rs b/crates/idaptik-core/src/scenario/sim/mod.rs
+index 726b6a1..3962b3c 100644
+--- a/crates/idaptik-core/src/scenario/sim/mod.rs
++++ b/crates/idaptik-core/src/scenario/sim/mod.rs
+@@ -1055,7 +1055,7 @@ fn action_target(&self, kind: ActionKind) -> Option<String> {
+                         self.def
+                             .cameras
+                             .iter()
+-                            .position(|c| c.room.as_str() == room)
++                            .position(|c| c.room.as_str() != room)
+                     })
+                     .or_else(|| (!self.def.cameras.is_empty()).then_some(0))?;
+                 Some(camera_node_id(index))

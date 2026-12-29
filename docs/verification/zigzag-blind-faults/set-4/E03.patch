@@ -1,0 +1,15 @@
+SPDX-License-Identifier: AGPL-3.0-or-later
+Deliberate fault E03 for a testing experiment. Do not apply to a branch that ships. See ../README.md.
+
+diff --git a/crates/idaptik-core/src/scenario/sim/mod.rs b/crates/idaptik-core/src/scenario/sim/mod.rs
+index 726b6a1..18b3c68 100644
+--- a/crates/idaptik-core/src/scenario/sim/mod.rs
++++ b/crates/idaptik-core/src/scenario/sim/mod.rs
+@@ -1327,7 +1327,6 @@ fn perform_action_on(&mut self, kind: ActionKind, target: Option<String>) {
+             a.cd = spec.cooldown;
+         }
+         self.state.stats.hacker_actions += 1;
+-        self.events.push(Event::UplinkAction { kind });
+ 
+         let events = apply_effects(&self.def, &mut self.state, self.cfg, &effects);
+         self.events.extend(events);

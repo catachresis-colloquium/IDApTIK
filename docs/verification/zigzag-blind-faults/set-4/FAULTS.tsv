@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# The fourth fault author's own list, unedited: id, file, function, what the change does wrong.
+E01	crates/idaptik-core/src/scenario/sim/mod.rs	tick	The pause handler always sets paused to true, so a resume emits Resumed but the run stays paused
+E02	crates/idaptik-core/src/scenario/sim/mod.rs	action_target	The camera uplink picks the first camera that is NOT watching the agent's room instead of the one that is
+E03	crates/idaptik-core/src/scenario/sim/mod.rs	perform_action_on	A successful uplink action no longer emits the UplinkAction event (it is still charged and applied)
+E04	crates/idaptik-core/src/scenario/agents.rs	apply_effects	Routing a door hold no longer counts it in stats.doors_held
+E05	crates/idaptik-core/src/scenario/agents.rs	apply_effects	CameraPinged reports laundry_view true when the agent is anywhere except the laundry, and false in it
+E06	crates/idaptik-core/src/scenario/sim/systems.rs	system_timers	Each action's cooldown is recomputed from its maximum instead of its remaining time, so cooldowns never run down
+E07	crates/idaptik-core/src/scenario/sim/systems.rs	system_timers	Bandwidth regeneration is subtracted instead of added, so bandwidth drains over time
+E08	crates/idaptik-core/src/scenario/sim/systems.rs	system_player	The jump guard is inverted: a jump is refused on the ground and allowed only while airborne
+E09	crates/idaptik-core/src/scenario/sim/systems.rs	system_player	The player's noise decay is added instead of subtracted, so the noise meter climbs every tick
+E10	crates/idaptik-core/src/scenario/sim/systems.rs	move_player_through_doors	A player blocked by a closed door has vertical instead of horizontal velocity zeroed, so vx is kept while pressed against the door
+E11	crates/idaptik-core/src/scenario/sim/systems.rs	system_vacuum	The vacuum loses control before the lag line and regains it past it (comparison reversed), so it slows and warns of lag at once
+E12	crates/idaptik-core/src/scenario/sim/systems.rs	system_vacuum	A guard distracted by the vacuum records the player's position as last known instead of the vacuum's
+E13	crates/idaptik-core/src/scenario/sim/systems.rs	system_cameras	Cameras are suppressed only when lockout AND lights-out are both running, so they keep detecting during either alone
+E14	crates/idaptik-core/src/scenario/sim/systems.rs	camera_sees_player	The camera sweep narrows the frame instead of widening it (min and max swapped on the two edges)
+E15	crates/idaptik-core/src/scenario/sim/systems.rs	system_support	approach() is called with support and target swapped, so support jumps to within one step of the target instead of easing toward it
+E16	crates/idaptik-core/src/scenario/sim/systems.rs	system_billy	The stunned branch no longer returns early, so a stunned guard still runs his state machine and moves
+E17	crates/idaptik-core/src/scenario/sim/systems.rs	system_billy	The shock timer test is >= 0 instead of <= 0, so the guard leaves shock on its first tick
+E18	crates/idaptik-core/src/scenario/sim/systems.rs	system_behaviour	While the guard cannot see the player, last_seen_ago is no longer advanced
+E19	crates/idaptik-core/src/scenario/sim/mod.rs	restore	Restore takes the objective ledger from the fresh run instead of the snapshot, so a restored run can re-announce objectives
+E20	crates/idaptik-core/src/scenario/sim/mod.rs	can_billy_see_player	The high-alert sight bonus applies when alert is below the threshold instead of above it
