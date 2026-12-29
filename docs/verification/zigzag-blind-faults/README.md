@@ -122,3 +122,27 @@ send a wrong event while leaving the state right or nearly so.
 The correction above applies to this author too: it was started from
 the zigzag-testing directory, and the session titles in its context
 included "Guard and player rules".
+
+## A fifth set
+
+`set-5/` holds thirty more (`F01` to `F30`), written against `ecd17c1`
+by an author in a separate session whose checkout held none of the
+harness, the Idris model or the documents. It was given the list of the
+eighty earlier faults and told to choose different sites. The file names
+in its `FAULTS.tsv` are relative to `crates/idaptik-core/src/scenario/`.
+
+They were used to test something other than the rules: when a changed
+build first differs from the unchanged one, does the owner of whatever
+differs match the owner of the code that was changed? The write-up is
+zigzag-testing, `docs/experiments/E3-triage.adoc`.
+
+- 23 of the 30 change some run (not F01, F05, F09, F12, F17, F18, F19).
+- The owner was named correctly for 18 of those 23. The line set in
+  advance was two in three.
+- Owned invariants stop 6 of the 23: F02, F03, F04, F15, F27, F28.
+
+"Change some run" is wider here than for the sets above: it counts a
+difference at any step, not only at the end.
+
+The fourth set (`E01` to `E20`) is not kept here. Its list and checksums
+are in zigzag-testing, `docs/experiments/probes/event-rules/`.

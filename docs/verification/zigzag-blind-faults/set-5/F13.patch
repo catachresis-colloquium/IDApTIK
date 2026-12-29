@@ -1,0 +1,12 @@
+SPDX-License-Identifier: AGPL-3.0-or-later
+Deliberate fault F13 for a testing experiment. Do not apply to a branch that ships. See ../README.md.
+
+diff --git a/crates/idaptik-core/src/scenario/sim/systems.rs b/crates/idaptik-core/src/scenario/sim/systems.rs
+index 67f000e..fc60063 100644
+--- a/crates/idaptik-core/src/scenario/sim/systems.rs
++++ b/crates/idaptik-core/src/scenario/sim/systems.rs
+@@ -158,3 +158,3 @@ pub(super) fn system_player(&mut self, input: &TickInput) {
+         if self.state.player.y + h >= ground {
+-            if !self.state.player.grounded && self.state.player.vy > c::LAND_VY {
++            if !self.state.player.grounded && self.state.player.vy < c::LAND_VY {
+                 self.state.player.noise = self.state.player.noise.max(c::NOISE_LAND);

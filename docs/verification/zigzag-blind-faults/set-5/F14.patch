@@ -1,0 +1,12 @@
+SPDX-License-Identifier: AGPL-3.0-or-later
+Deliberate fault F14 for a testing experiment. Do not apply to a branch that ships. See ../README.md.
+
+diff --git a/crates/idaptik-core/src/scenario/sim/systems.rs b/crates/idaptik-core/src/scenario/sim/systems.rs
+index 67f000e..c5f70a8 100644
+--- a/crates/idaptik-core/src/scenario/sim/systems.rs
++++ b/crates/idaptik-core/src/scenario/sim/systems.rs
+@@ -114,3 +114,3 @@ pub(super) fn system_player(&mut self, input: &TickInput) {
+ 
+-        let base = if self.state.player.sprinting {
++        let base = if !self.state.player.sprinting {
+             self.preset.sprint

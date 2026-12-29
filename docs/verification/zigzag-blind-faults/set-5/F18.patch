@@ -1,0 +1,12 @@
+SPDX-License-Identifier: AGPL-3.0-or-later
+Deliberate fault F18 for a testing experiment. Do not apply to a branch that ships. See ../README.md.
+
+diff --git a/crates/idaptik-core/src/scenario/sim/systems.rs b/crates/idaptik-core/src/scenario/sim/systems.rs
+index 67f000e..20b2fca 100644
+--- a/crates/idaptik-core/src/scenario/sim/systems.rs
++++ b/crates/idaptik-core/src/scenario/sim/systems.rs
+@@ -725,3 +725,3 @@ pub(super) fn system_vacuum(&mut self) {
+             self.state.vacuum.fallen = true;
+-            self.reveal_chute(ChuteMethod::Vacuum);
++            self.reveal_chute(ChuteMethod::Physical);
+             self.events.push(Event::VacuumFell);

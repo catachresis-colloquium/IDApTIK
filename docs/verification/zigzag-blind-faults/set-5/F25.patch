@@ -1,0 +1,12 @@
+SPDX-License-Identifier: AGPL-3.0-or-later
+Deliberate fault F25 for a testing experiment. Do not apply to a branch that ships. See ../README.md.
+
+diff --git a/crates/idaptik-core/src/scenario/sim/systems.rs b/crates/idaptik-core/src/scenario/sim/systems.rs
+index 67f000e..6169892 100644
+--- a/crates/idaptik-core/src/scenario/sim/systems.rs
++++ b/crates/idaptik-core/src/scenario/sim/systems.rs
+@@ -1334,3 +1334,3 @@ pub(super) fn system_collisions(&mut self) {
+             let from = self.state.player.x;
+-            let displacement = if from < self.state.billy.x {
++            let displacement = if from > self.state.billy.x {
+                 -c::RESCUE_DISPLACE

@@ -1,0 +1,12 @@
+SPDX-License-Identifier: AGPL-3.0-or-later
+Deliberate fault F30 for a testing experiment. Do not apply to a branch that ships. See ../README.md.
+
+diff --git a/crates/idaptik-core/src/scenario/sim/mod.rs b/crates/idaptik-core/src/scenario/sim/mod.rs
+index 726b6a1..3d37dc4 100644
+--- a/crates/idaptik-core/src/scenario/sim/mod.rs
++++ b/crates/idaptik-core/src/scenario/sim/mod.rs
+@@ -1685,3 +1685,3 @@ pub(crate) fn fail_mission(&mut self, reason: FailReason) {
+         };
+-        let alert_term = -self.state.alert * sc.fail_alert_k;
++        let alert_term = self.state.alert * sc.fail_alert_k;
+         bd.note = note_term;

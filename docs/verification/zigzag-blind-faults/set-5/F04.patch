@@ -1,0 +1,12 @@
+SPDX-License-Identifier: AGPL-3.0-or-later
+Deliberate fault F04 for a testing experiment. Do not apply to a branch that ships. See ../README.md.
+
+diff --git a/crates/idaptik-core/src/scenario/sim/mod.rs b/crates/idaptik-core/src/scenario/sim/mod.rs
+index 726b6a1..9ce8b7a 100644
+--- a/crates/idaptik-core/src/scenario/sim/mod.rs
++++ b/crates/idaptik-core/src/scenario/sim/mod.rs
+@@ -827,3 +827,3 @@ fn update(&mut self, input: &TickInput) {
+         if self.state.phase == Phase::Quiet {
+-            self.state.quiet_remaining = (self.state.crisis_at - self.state.t).max(0.0);
++            self.state.quiet_remaining = (self.state.t - self.state.crisis_at).max(0.0);
+             if self.state.quiet_remaining <= 0.0 {

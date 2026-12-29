@@ -1,0 +1,12 @@
+SPDX-License-Identifier: AGPL-3.0-or-later
+Deliberate fault F16 for a testing experiment. Do not apply to a branch that ships. See ../README.md.
+
+diff --git a/crates/idaptik-core/src/scenario/command.rs b/crates/idaptik-core/src/scenario/command.rs
+index 89134b9..b85651f 100644
+--- a/crates/idaptik-core/src/scenario/command.rs
++++ b/crates/idaptik-core/src/scenario/command.rs
+@@ -247,3 +247,3 @@ pub fn fold(cmds: &[Command], held: &mut Buttons) -> TickInput {
+             Command::Jump => edges.push(Edge::JumpUp),
+-            Command::Interact => edges.push(Edge::InteractPress),
++            Command::Interact => edges.push(Edge::JumpUp),
+             Command::ThrowUsb => edges.push(Edge::Throw),
