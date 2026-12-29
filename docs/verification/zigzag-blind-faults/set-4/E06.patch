@@ -1,0 +1,16 @@
+SPDX-License-Identifier: AGPL-3.0-or-later
+Deliberate fault E06 for a testing experiment. Do not apply to a branch that ships. See ../README.md.
+
+diff --git a/crates/idaptik-core/src/scenario/sim/systems.rs b/crates/idaptik-core/src/scenario/sim/systems.rs
+index 67f000e..25aa099 100644
+--- a/crates/idaptik-core/src/scenario/sim/systems.rs
++++ b/crates/idaptik-core/src/scenario/sim/systems.rs
+@@ -40,7 +40,7 @@ pub(super) fn system_timers(&mut self) {
+             *loop_left = (*loop_left - dt).max(0.0);
+         }
+         for a in s.actions.values_mut() {
+-            a.cd = (a.cd - dt).max(0.0);
++            a.cd = (a.max - dt).max(0.0);
+         }
+         s.net_hack_cd = (s.net_hack_cd - dt).max(0.0);
+         let mut hold_events: Vec<Event> = Vec::new();

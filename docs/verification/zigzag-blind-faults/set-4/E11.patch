@@ -1,0 +1,16 @@
+SPDX-License-Identifier: AGPL-3.0-or-later
+Deliberate fault E11 for a testing experiment. Do not apply to a branch that ships. See ../README.md.
+
+diff --git a/crates/idaptik-core/src/scenario/sim/systems.rs b/crates/idaptik-core/src/scenario/sim/systems.rs
+index 67f000e..1cc130c 100644
+--- a/crates/idaptik-core/src/scenario/sim/systems.rs
++++ b/crates/idaptik-core/src/scenario/sim/systems.rs
+@@ -692,7 +692,7 @@ pub(super) fn system_vacuum(&mut self) {
+         if !self.state.vacuum.active || self.state.vacuum.fallen || self.power_holds_vacuum() {
+             return;
+         }
+-        if self.state.vacuum.x > self.vacuum_lag_x() {
++        if self.state.vacuum.x < self.vacuum_lag_x() {
+             self.state.vacuum.control =
+                 (self.state.vacuum.control - c::VAC_CTRL_LOSS * dt).max(c::VAC_CTRL_MIN);
+             if !self.state.vacuum.lag_warned && self.state.vacuum.control < c::VAC_LAG_WARN {

@@ -1,0 +1,15 @@
+SPDX-License-Identifier: AGPL-3.0-or-later
+Deliberate fault E04 for a testing experiment. Do not apply to a branch that ships. See ../README.md.
+
+diff --git a/crates/idaptik-core/src/scenario/agents.rs b/crates/idaptik-core/src/scenario/agents.rs
+index d9ca3ac..cb87839 100644
+--- a/crates/idaptik-core/src/scenario/agents.rs
++++ b/crates/idaptik-core/src/scenario/agents.rs
+@@ -161,7 +161,6 @@ pub fn apply_effects(
+                 door.pending = door.route_delay;
+                 door.badge_logged = false;
+                 let (door_id, delay) = (door.id.clone(), door.route_delay);
+-                state.stats.doors_held += 1;
+                 events.push(Event::DoorRouted {
+                     door: door_id,
+                     delay,

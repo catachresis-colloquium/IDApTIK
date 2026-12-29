@@ -1,0 +1,16 @@
+SPDX-License-Identifier: AGPL-3.0-or-later
+Deliberate fault E15 for a testing experiment. Do not apply to a branch that ships. See ../README.md.
+
+diff --git a/crates/idaptik-core/src/scenario/sim/systems.rs b/crates/idaptik-core/src/scenario/sim/systems.rs
+index 67f000e..166d0f6 100644
+--- a/crates/idaptik-core/src/scenario/sim/systems.rs
++++ b/crates/idaptik-core/src/scenario/sim/systems.rs
+@@ -808,7 +808,7 @@ pub(super) fn system_support(&mut self) {
+         // envelope still cannot leave [SUPPORT_CLAMP_MIN, 1].
+         target -= f64::from(self.state.agents.hacker.hops()) * c::SUPPORT_HOP_PEN;
+         target = clamp(target, c::SUPPORT_CLAMP_MIN, 1.0);
+-        self.state.support = approach(self.state.support, target, c::SUPPORT_APPROACH * dt);
++        self.state.support = approach(target, self.state.support, c::SUPPORT_APPROACH * dt);
+ 
+         if self.state.phase == Phase::Crisis
+             && self.state.support < c::ISO_GATE

@@ -1,0 +1,19 @@
+SPDX-License-Identifier: AGPL-3.0-or-later
+Deliberate fault E19 for a testing experiment. Do not apply to a branch that ships. See ../README.md.
+
+diff --git a/crates/idaptik-core/src/scenario/sim/mod.rs b/crates/idaptik-core/src/scenario/sim/mod.rs
+index 726b6a1..87711b1 100644
+--- a/crates/idaptik-core/src/scenario/sim/mod.rs
++++ b/crates/idaptik-core/src/scenario/sim/mod.rs
+@@ -212,7 +212,10 @@ pub fn restore(
+             seed: snap.seed,
+             rng: snap.rng,
+             tick: snap.tick,
+-            state: snap.state,
++            state: RuntimeState {
++                objective_ledger: fresh.state.objective_ledger,
++                ..snap.state
++            },
+             idx,
+             preset,
+             graph,

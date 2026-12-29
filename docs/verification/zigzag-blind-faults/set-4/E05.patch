@@ -1,0 +1,16 @@
+SPDX-License-Identifier: AGPL-3.0-or-later
+Deliberate fault E05 for a testing experiment. Do not apply to a branch that ships. See ../README.md.
+
+diff --git a/crates/idaptik-core/src/scenario/agents.rs b/crates/idaptik-core/src/scenario/agents.rs
+index d9ca3ac..889a33a 100644
+--- a/crates/idaptik-core/src/scenario/agents.rs
++++ b/crates/idaptik-core/src/scenario/agents.rs
+@@ -178,7 +178,7 @@ pub fn apply_effects(
+                 // Sitting inside the camera is intel as well as cover.
+                 state.camera_ping = c::PING_DUR;
+                 let laundry_view =
+-                    GhostLobbySim::room_id_at(def, state.player.x) == Some("laundry");
++                    GhostLobbySim::room_id_at(def, state.player.x) != Some("laundry");
+                 events.push(Event::CameraPinged { laundry_view });
+             }
+             Effect::CameraDisabled(id) => {

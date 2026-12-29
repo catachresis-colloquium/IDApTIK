@@ -1,0 +1,16 @@
+SPDX-License-Identifier: AGPL-3.0-or-later
+Deliberate fault E08 for a testing experiment. Do not apply to a branch that ships. See ../README.md.
+
+diff --git a/crates/idaptik-core/src/scenario/sim/systems.rs b/crates/idaptik-core/src/scenario/sim/systems.rs
+index 67f000e..c3ce8a8 100644
+--- a/crates/idaptik-core/src/scenario/sim/systems.rs
++++ b/crates/idaptik-core/src/scenario/sim/systems.rs
+@@ -137,7 +137,7 @@ pub(super) fn system_player(&mut self, input: &TickInput) {
+             self.state.player.facing = dir;
+         }
+ 
+-        if input.edges.contains(&Edge::JumpUp) && self.state.player.grounded && !crouch {
++        if input.edges.contains(&Edge::JumpUp) && !self.state.player.grounded && !crouch {
+             self.state.player.vy = c::JUMP_VY;
+             self.state.player.grounded = false;
+             self.state.player.noise = self.state.player.noise.max(c::NOISE_JUMP);

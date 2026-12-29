@@ -1,0 +1,16 @@
+SPDX-License-Identifier: AGPL-3.0-or-later
+Deliberate fault E20 for a testing experiment. Do not apply to a branch that ships. See ../README.md.
+
+diff --git a/crates/idaptik-core/src/scenario/sim/mod.rs b/crates/idaptik-core/src/scenario/sim/mod.rs
+index 726b6a1..ae1815f 100644
+--- a/crates/idaptik-core/src/scenario/sim/mod.rs
++++ b/crates/idaptik-core/src/scenario/sim/mod.rs
+@@ -1002,7 +1002,7 @@ pub(crate) fn can_billy_see_player(&self) -> bool {
+         if let Some(room) = Self::room_at(&self.def, p.x) {
+             range *= room.sight_multiplier;
+         }
+-        if s.alert > a.sight_alert_hi {
++        if s.alert < a.sight_alert_hi {
+             range *= a.sight_alert;
+         }
+         dx.abs() <= range
